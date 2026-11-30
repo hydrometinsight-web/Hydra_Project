@@ -150,6 +150,22 @@ export default function Footer() {
                 Contact Us
               </Link>
             </nav>
+            <h3 className="text-white font-semibold text-sm mt-7 mb-3 tracking-wide uppercase">Topics</h3>
+            <nav aria-label="News topics" className="flex flex-wrap gap-x-4 gap-y-2">
+              {[
+                ['rare-earths', 'Rare Earths'],
+                ['battery-recycling', 'Battery Recycling'],
+                ['hydrometallurgy', 'Hydrometallurgy'],
+                ['solvent-extraction', 'Solvent Extraction'],
+                ['lithium', 'Lithium'],
+                ['base-metals', 'Base Metals'],
+                ['markets-policy', 'Markets and Policy'],
+              ].map(([slug, label]) => (
+                <Link key={slug} href={`/category/${slug}`} className="text-gray-400 hover:text-[#93D419] transition-colors text-sm">
+                  {label}
+                </Link>
+              ))}
+            </nav>
           </div>
 
           {/* Newsletter Section - Right Column */}

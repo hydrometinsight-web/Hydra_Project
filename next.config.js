@@ -4,6 +4,12 @@ const nextConfig = {
     return [
       // Tag slug typo fixed in Nov 2026; keep the old URL working for search engines
       { source: '/tag/hydrometallugry', destination: '/tag/hydrometallurgy', permanent: true },
+      // Duplicate Aclara article (28 Nov 2026) merged into the original from 26 Nov
+      {
+        source: '/haber/aclara-magnet-grade-ndpr-metal-chile-demonstration-plant',
+        destination: '/haber/aclara-magnet-grade-ndpr-metal-huachipato-chile',
+        permanent: true,
+      },
     ]
   },
   reactStrictMode: true,

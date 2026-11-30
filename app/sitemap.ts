@@ -56,6 +56,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'monthly',
       priority: 0.7,
     },
+    ...['molecular-weight', 'unit-converter', 'battery-recycling-acid'].map((slug) => ({
+      url: `${baseUrl}/calculator/${slug}`,
+      lastModified: new Date('2026-11-30'),
+      changeFrequency: 'monthly' as const,
+      priority: 0.6,
+    })),
     {
       url: `${baseUrl}/about`,
       lastModified: new Date(),
@@ -67,6 +73,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(),
       changeFrequency: 'monthly',
       priority: 0.6,
+    },
+    {
+      url: `${baseUrl}/sponsor/become`,
+      lastModified: new Date('2026-11-30'),
+      changeFrequency: 'monthly',
+      priority: 0.5,
     },
     {
       url: `${baseUrl}/privacy`,
