@@ -201,31 +201,16 @@ export default function ContactPage() {
             <h3 className="text-xl font-bold text-gray-900 mb-4">Contact Information</h3>
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-medium text-gray-700 mb-1">Email</p>
-                <a 
-                  href="mailto:contact@hydrometinsight.com" 
-                  className="text-lime-700 hover:text-lime-800 transition-colors text-sm"
+                <p className="text-sm font-medium text-gray-700 mb-1">Say hello</p>
+                <a
+                  href="mailto:hello@hydrometinsight.com"
+                  className="text-lime-700 hover:text-lime-800 transition-colors text-sm font-medium"
                 >
-                  contact@hydrometinsight.com
+                  hello@hydrometinsight.com
                 </a>
-              </div>
-              <div>
-                <p className="text-sm font-medium text-gray-700 mb-1">Partnership Inquiries</p>
-                <a 
-                  href="mailto:partnerships@hydrometinsight.com" 
-                  className="text-lime-700 hover:text-lime-800 transition-colors text-sm"
-                >
-                  partnerships@hydrometinsight.com
-                </a>
-              </div>
-              <div>
-                <p className="text-sm font-medium text-gray-700 mb-1">General Inquiries</p>
-                <a 
-                  href="mailto:info@hydrometinsight.com" 
-                  className="text-lime-700 hover:text-lime-800 transition-colors text-sm"
-                >
-                  info@hydrometinsight.com
-                </a>
+                <p className="text-xs text-gray-500 mt-1">
+                  News tips, partnerships, sponsorship and general questions all land in the same inbox.
+                </p>
               </div>
             </div>
           </div>

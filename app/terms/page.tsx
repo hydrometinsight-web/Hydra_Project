@@ -143,7 +143,7 @@ export default function TermsPage() {
             If you have any questions about these Terms of Service, please contact us:
           </p>
           <p className="text-gray-700 leading-relaxed">
-            <strong>Email:</strong> legal@hydrometinsight.com<br />
+            <strong>Email:</strong> hello@hydrometinsight.com<br />
             <strong>Website:</strong> <Link href="/" className="text-lime-700 hover:text-lime-800">www.hydrometinsight.com</Link>
           </p>
         </section>

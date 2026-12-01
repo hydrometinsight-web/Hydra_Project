@@ -168,7 +168,7 @@ export default function PrivacyPage() {
             If you have any questions about this Privacy Policy or wish to exercise your rights, please contact us:
           </p>
           <p className="text-gray-700 leading-relaxed">
-            <strong>Email:</strong> privacy@hydrometinsight.com<br />
+            <strong>Email:</strong> hello@hydrometinsight.com<br />
             <strong>Website:</strong> <Link href="/" className="text-lime-700 hover:text-lime-800">www.hydrometinsight.com</Link>
           </p>
         </section>

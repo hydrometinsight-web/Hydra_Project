@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
       })
       if (!sent.ok) {
         console.error('[contact] email failed:', sent.error)
-        return NextResponse.json({ error: 'Your message could not be sent. Please email contact@hydrometinsight.com.' }, { status: 502 })
+        return NextResponse.json({ error: 'Your message could not be sent. Please email hello@hydrometinsight.com.' }, { status: 502 })
       }
     } else {
       console.log('Contact form submission (email not configured):', {

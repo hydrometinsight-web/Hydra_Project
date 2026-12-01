@@ -783,8 +783,8 @@ export default function BecomeSponsorPage() {
               <div className="space-y-4 text-gray-700">
                 <div>
                   <strong className="text-gray-900 font-semibold block mb-1">Email:</strong>
-                  <a href="mailto:partners@hydrometinsight.com" className="text-lime-700 hover:text-lime-800 transition-colors font-medium inline-flex items-center gap-2">
-                    partners@hydrometinsight.com
+                  <a href="mailto:hello@hydrometinsight.com" className="text-lime-700 hover:text-lime-800 transition-colors font-medium inline-flex items-center gap-2">
+                    hello@hydrometinsight.com
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                     </svg>

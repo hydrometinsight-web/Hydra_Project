@@ -7,7 +7,8 @@ import crypto from 'crypto'
 const RESEND_URL = 'https://api.resend.com'
 
 export const EMAIL_FROM = process.env.EMAIL_FROM || 'HydroMetInsight <newsletter@hydrometinsight.com>'
-export const CONTACT_TO = process.env.CONTACT_TO_EMAIL || 'contact@hydrometinsight.com'
+export const CONTACT_TO = process.env.CONTACT_TO_EMAIL || 'hello@hydrometinsight.com'
+export const REPLY_TO = process.env.EMAIL_REPLY_TO || 'hello@hydrometinsight.com'
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.hydrometinsight.com').replace(/\/$/, '')
 
 export interface EmailMessage {
@@ -33,7 +34,7 @@ function toPayload(m: EmailMessage) {
     subject: m.subject,
     html: m.html,
     text: m.text,
-    reply_to: m.replyTo,
+    reply_to: m.replyTo || REPLY_TO,
     headers: m.headers,
   }
 }
