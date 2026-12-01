@@ -74,14 +74,17 @@ export default function CampaignEditor({
   async function insertLatest() {
     const n = Number(prompt('How many of the latest published articles?', '5') || 0)
     if (!n) return
-    const res = await fetch(`/api/admin/newsletter/latest-news?limit=${n}`, { headers: { Authorization: `Bearer ${token()}` } })
+    const fresh = !form.htmlContent.trim()
+    const res = await fetch(`/api/admin/newsletter/latest-news?limit=${n}&intro=${fresh ? 1 : 0}&atlas=${fresh ? 1 : 0}`, {
+      headers: { Authorization: `Bearer ${token()}` },
+    })
     const data = await res.json().catch(() => ({}))
     if (!res.ok || !data.count) return setNotice({ ok: false, text: data.error || 'No published articles found' })
     setMode('html')
     setForm((f) => ({
       ...f,
-      htmlContent: `${f.htmlContent ? f.htmlContent + '\n' : '<h1 style="font-size:22px;margin:0 0 16px">This week in hydrometallurgy</h1>\n<p style="margin:0 0 20px">Hello! Here are the latest stories from HydroMetInsight.</p>\n'}${data.html}`,
-      content: f.content ? `${f.content}\n\n${data.text}` : `This week in hydrometallurgy\n\n${data.text}`,
+      htmlContent: f.htmlContent ? `${f.htmlContent}\n${data.html}` : data.html,
+      content: f.content ? `${f.content}\n\n${data.text}` : data.text,
     }))
     setDirty(true)
     setNotice({ ok: true, text: `Inserted ${data.count} articles` })

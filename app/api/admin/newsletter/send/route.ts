@@ -34,7 +34,8 @@ export async function POST(request: NextRequest) {
     const campaign = await prisma.newsletterCampaign.findUnique({ where: { id: campaignId } })
     if (!campaign) return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })
 
-    const build = (to: string, token: string) => ({ to, ...renderCampaign(campaign, token) })
+    const issue = (await prisma.newsletterCampaign.count({ where: { status: 'sent' } })) + 1
+    const build = (to: string, token: string) => ({ to, ...renderCampaign(campaign, token, { issue }) })
 
     // Test send: one email to the given address, campaign status unchanged.
     if (body.testEmail) {

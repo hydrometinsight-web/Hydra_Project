@@ -14,7 +14,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   const campaign = await prisma.newsletterCampaign.findUnique({ where: { id: params.id } })
   if (!campaign) return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })
   const confirmed = await prisma.newsletter.count({ where: { active: true, confirmed: true } })
-  const preview = renderCampaign(campaign, 'preview')
+  const issue = campaign.sentAt
+    ? await prisma.newsletterCampaign.count({ where: { status: 'sent', sentAt: { lte: campaign.sentAt } } })
+    : (await prisma.newsletterCampaign.count({ where: { status: 'sent' } })) + 1
+  const preview = renderCampaign(campaign, 'preview', { issue, date: campaign.sentAt || new Date() })
   return NextResponse.json({ campaign, previewHtml: preview.html, confirmedSubscribers: confirmed })
 }
 

@@ -104,17 +104,49 @@ export function textToHtml(s: string) {
     .join('')
 }
 
-// Shared layout for every outgoing email.
-export function layout(inner: string, footer?: string) {
-  return `<!DOCTYPE html><html><body style="margin:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#111827">
+const SOCIAL = [
+  { label: 'in', url: 'https://www.linkedin.com/company/hydrometinsight', title: 'LinkedIn' },
+  { label: '&#9654;', url: 'https://www.youtube.com/@hydrometinsight', title: 'YouTube' },
+  { label: 'X', url: 'https://x.com/hydrometinsight', title: 'X' },
+]
+
+// Shared layout for every outgoing email: dark header, element-colour bar, dark footer.
+// `kicker` is the small line under the logo (e.g. "WEEKLY BRIEF · ISSUE #3 · 4 DEC 2026").
+export function layout(inner: string, footer?: string, kicker?: string) {
+  const social = SOCIAL.map(
+    (x) =>
+      `<a href="${x.url}" title="${x.title}" style="display:inline-block;width:30px;height:30px;line-height:30px;border-radius:15px;background:#1f2937;color:#e5e7eb;font-weight:bold;font-size:12px;text-decoration:none;margin:0 4px">${x.label}</a>`
+  ).join('')
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
+<body style="margin:0;padding:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#111827">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:24px 0"><tr><td align="center">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;overflow:hidden">
-<tr><td style="background:#0b0f14;padding:18px 28px;color:#ffffff;font-size:18px;font-weight:bold">HydroMet<span style="color:#a3e635">Insight</span></td></tr>
-<tr><td style="padding:28px;font-size:15px;line-height:1.6">${inner}</td></tr>
-<tr><td style="padding:18px 28px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;line-height:1.5">${
-    footer || ''
-  }HydroMetInsight · <a href="${SITE_URL}" style="color:#4d7c0f">hydrometinsight.com</a></td></tr>
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:10px;overflow:hidden">
+<tr><td style="background:#0b0f14;padding:22px 28px 18px">
+<div style="color:#ffffff;font-size:20px;font-weight:bold;letter-spacing:-0.2px">HydroMet<span style="color:#a3e635">Insight</span></div>
+${kicker ? `<div style="color:#9ca3af;font-size:12px;letter-spacing:0.5px;margin-top:6px">${kicker}</div>` : ''}
+</td></tr>
+<tr><td style="height:4px;line-height:4px;font-size:0;background:#84cc16;background-image:linear-gradient(90deg,#84cc16,#3b82f6,#c084fc,#d97706)">&nbsp;</td></tr>
+<tr><td style="padding:26px 28px 14px;font-size:15px;line-height:1.6;color:#111827">${inner}</td></tr>
+<tr><td style="background:#0b0f14;padding:20px 28px;text-align:center;font-size:12px;line-height:1.7;color:#9ca3af">
+<div style="margin:0 0 10px">${social}</div>
+${footer || ''}<a href="${SITE_URL}" style="color:#a3e635;text-decoration:none">hydrometinsight.com</a> · <a href="mailto:hello@hydrometinsight.com" style="color:#a3e635;text-decoration:none">hello@hydrometinsight.com</a>
+</td></tr>
 </table></td></tr></table></body></html>`
+}
+
+// Section header used inside newsletters ("TOP STORY", "MORE NEWS").
+export function sectionHeader(label: string) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 14px"><tr>
+<td style="font-size:12px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;color:#4d7c0f;white-space:nowrap;padding-right:10px">${escapeHtml(label)}</td>
+<td width="100%" style="border-bottom:2px solid #ecfccb;font-size:0;line-height:0">&nbsp;</td></tr></table>`
+}
+
+export function chip(label: string) {
+  return `<span style="display:inline-block;font-size:10px;font-weight:bold;letter-spacing:0.8px;text-transform:uppercase;color:#4d7c0f;background:#f7fee7;border:1px solid #d9f99d;padding:2px 8px;border-radius:999px">${escapeHtml(label)}</span>`
+}
+
+export function buttonHtml(label: string, url: string) {
+  return `<a href="${url}" style="display:inline-block;background:#84cc16;color:#0b0f14;font-weight:bold;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:14px">${escapeHtml(label)}</a>`
 }
 
 export function unsubscribeUrl(token: string) {
@@ -133,23 +165,33 @@ export function confirmationEmail(token: string): Pick<EmailMessage, 'subject' |
   return {
     subject: 'Confirm your HydroMetInsight newsletter subscription',
     html: layout(
-      `<h1 style="font-size:20px;margin:0 0 14px">Please confirm your subscription</h1>
+      `<h1 style="font-size:22px;margin:0 0 12px">One click and you&rsquo;re in the solution &#9879;&#65039;</h1>
 <p style="margin:0 0 18px">Thanks for signing up for the HydroMetInsight newsletter on hydrometallurgy, battery recycling, rare earths and critical minerals. Click the button to confirm your email address.</p>
-<p style="margin:0 0 22px"><a href="${url}" style="display:inline-block;background:#65a30d;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:6px;font-weight:bold">Confirm subscription</a></p>
+<p style="margin:0 0 22px">${buttonHtml('Confirm subscription', url)}</p>
 <p style="margin:0;font-size:13px;color:#6b7280">If you did not sign up, ignore this email and you will not be added to the list.</p>`
     ),
     text: `Please confirm your HydroMetInsight newsletter subscription:\n${url}\n\nIf you did not sign up, ignore this email.`,
   }
 }
 
+export function issueKicker(issue?: number, date = new Date()) {
+  const d = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()
+  return `WEEKLY BRIEF${issue ? ` · ISSUE #${issue}` : ''} · ${d}`
+}
+
 // Builds the exact email a subscriber receives for a campaign.
-export function renderCampaign(c: { subject: string; content: string; htmlContent?: string | null }, token: string) {
+export function renderCampaign(
+  c: { subject: string; content: string; htmlContent?: string | null },
+  token: string,
+  opts: { issue?: number; date?: Date } = {}
+) {
   const inner = c.htmlContent?.trim() ? c.htmlContent : textToHtml(c.content)
   return {
     subject: c.subject,
     html: layout(
       inner,
-      `You receive this because you subscribed to the HydroMetInsight newsletter. <a href="${unsubscribeUrl(token)}" style="color:#4d7c0f">Unsubscribe</a>.<br>`
+      `You get this because you subscribed at hydrometinsight.com. <a href="${unsubscribeUrl(token)}" style="color:#a3e635;text-decoration:none">Unsubscribe</a><br>`,
+      issueKicker(opts.issue, opts.date)
     ),
     text: `${c.content}\n\n--\nUnsubscribe: ${unsubscribeUrl(token)}`,
     headers: unsubscribeHeaders(token),
