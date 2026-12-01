@@ -6,19 +6,11 @@ import Link from 'next/link'
 import Image from 'next/image'
 import SubscribersPanel, { type AdminSubscriber } from '@/components/admin/SubscribersPanel'
 import SendCampaignDialog from '@/components/admin/SendCampaignDialog'
-import { exportCampaignPdf } from '@/components/admin/campaignActions'
+import CampaignsPanel, { type AdminCampaign } from '@/components/admin/CampaignsPanel'
 
 type Subscriber = AdminSubscriber
 
-interface Campaign {
-  id: string
-  subject: string
-  content: string
-  status: string
-  recipients: number
-  sentAt: string | null
-  createdAt: string
-}
+type Campaign = AdminCampaign
 
 export default function NewsletterPage() {
   const router = useRouter()
@@ -188,78 +180,14 @@ export default function NewsletterPage() {
               }}
             />
           ) : (
-            <div>
-              {campaigns.length === 0 ? (
-                <div className="text-center py-8">
-                  <p className="text-gray-600 mb-4">No campaigns found. Create your first newsletter campaign!</p>
-                  <Link
-                    href="/admin/newsletter/new"
-                    className="inline-block bg-[#93D419] text-gray-900 px-4 py-2 rounded-lg hover:bg-[#7fb315] transition-colors font-semibold"
-                  >
-                    Create Campaign
-                  </Link>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {campaigns.map((campaign) => (
-                    <div key={campaign.id} className="border border-gray-200 rounded-lg p-4">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <h3 className="text-lg font-semibold text-gray-900 mb-2">{campaign.subject}</h3>
-                          <p className="text-sm text-gray-600 mb-2 line-clamp-2">{campaign.content}</p>
-                          <div className="flex items-center gap-4 text-sm text-gray-500">
-                            <span>
-                              Status: <span className="font-medium capitalize">{campaign.status}</span>
-                            </span>
-                            <span>
-                              Recipients: <span className="font-medium">{campaign.recipients}</span>
-                            </span>
-                            {campaign.sentAt && (
-                              <span>
-                                Sent: <span className="font-medium">{new Date(campaign.sentAt).toLocaleString()}</span>
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex gap-2 ml-4">
-                          {campaign.status === 'draft' && (
-                            <button
-                              onClick={() => handleTestSend(campaign.id)}
-                              className="border border-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors font-semibold text-sm"
-                            >
-                              Send test
-                            </button>
-                          )}
-                          {campaign.status === 'draft' && (
-                            <button
-                              onClick={() => handleSendCampaign(campaign.id)}
-                              className="bg-[#93D419] text-gray-900 px-4 py-2 rounded-lg hover:bg-[#7fb315] transition-colors font-semibold text-sm"
-                            >
-                              Send
-                            </button>
-                          )}
-                          <button
-                            onClick={async () => {
-                              const err = await exportCampaignPdf(campaign.id)
-                              if (err) alert(err)
-                            }}
-                            className="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors font-semibold text-sm"
-                          >
-                            Export PDF
-                          </button>
-                          <Link
-                            href={`/admin/newsletter/${campaign.id}`}
-                            className="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 transition-colors font-semibold text-sm"
-                          >
-                            View
-                          </Link>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <CampaignsPanel
+              campaigns={campaigns}
+              onSend={(c) => setSending(c)}
+              onChanged={() => {
+                const t = localStorage.getItem('adminToken')
+                if (t) fetchData(t)
+              }}
+            />
           )}
         </div>
       </div>

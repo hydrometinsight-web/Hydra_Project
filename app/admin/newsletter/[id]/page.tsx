@@ -57,6 +57,16 @@ export default function CampaignPage() {
     setNotice({ ok: r.ok, text: r.message })
   }
 
+  async function duplicate() {
+    const token = localStorage.getItem('adminToken')
+    setBusy(true)
+    const res = await fetch(`/api/admin/newsletter/campaigns/${id}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+    const data = await res.json().catch(() => ({}))
+    setBusy(false)
+    if (res.ok) router.push(`/admin/newsletter/${data.id}/edit`)
+    else setNotice({ ok: false, text: data.error || 'Duplicate failed' })
+  }
+
   async function pdf() {
     setBusy(true)
     const err = await exportCampaignPdf(id)
@@ -94,6 +104,14 @@ export default function CampaignPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {draft && (
+            <Link href={`/admin/newsletter/${id}/edit`} className={`${btn} border border-gray-300 text-gray-700 hover:bg-gray-50`}>
+              Edit
+            </Link>
+          )}
+          <button onClick={duplicate} disabled={busy} className={`${btn} border border-gray-300 text-gray-700 hover:bg-gray-50`}>
+            Duplicate
+          </button>
           <button onClick={test} disabled={busy} className={`${btn} border border-gray-300 text-gray-700 hover:bg-gray-50`}>
             Send test
           </button>
