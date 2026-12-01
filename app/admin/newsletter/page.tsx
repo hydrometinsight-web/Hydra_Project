@@ -32,6 +32,8 @@ export default function NewsletterPage() {
     total: 0,
     active: 0,
     inactive: 0,
+    confirmed: 0,
+    pending: 0,
   })
 
   useEffect(() => {
@@ -56,7 +58,7 @@ export default function NewsletterPage() {
       if (subscribersRes.ok) {
         const subscribersData = await subscribersRes.json()
         setSubscribers(subscribersData.subscribers || [])
-        setStats(subscribersData.stats || { total: 0, active: 0, inactive: 0 })
+        setStats({ total: 0, active: 0, inactive: 0, confirmed: 0, pending: 0, ...(subscribersData.stats || {}) })
       }
 
       // Fetch campaigns
@@ -77,8 +79,29 @@ export default function NewsletterPage() {
     }
   }
 
+  const handleTestSend = async (campaignId: string) => {
+    const testEmail = prompt('Send a test copy to which email address?')
+    if (!testEmail) return
+    const token = localStorage.getItem('adminToken')
+    if (!token) {
+      router.push('/admin')
+      return
+    }
+    try {
+      const res = await fetch('/api/admin/newsletter/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ campaignId, testEmail }),
+      })
+      const data = await res.json()
+      alert(res.ok ? data.message : data.error || 'Test send failed')
+    } catch {
+      alert('Test send failed')
+    }
+  }
+
   const handleSendCampaign = async (campaignId: string) => {
-    if (!confirm('Are you sure you want to send this newsletter to all active subscribers?')) {
+    if (!confirm(`Send this newsletter to ${stats.confirmed} confirmed subscribers? This cannot be undone.`)) {
       return
     }
 
@@ -145,8 +168,9 @@ export default function NewsletterPage() {
           <p className="text-3xl font-bold text-gray-900">{stats.total}</p>
         </div>
         <div className="bg-white rounded-lg shadow-md p-4">
-          <p className="text-sm font-medium text-gray-600">Active Subscribers</p>
-          <p className="text-3xl font-bold text-green-600">{stats.active}</p>
+          <p className="text-sm font-medium text-gray-600">Confirmed Subscribers</p>
+          <p className="text-3xl font-bold text-green-600">{stats.confirmed}</p>
+          {stats.pending > 0 && <p className="text-xs text-gray-500 mt-1">{stats.pending} awaiting email confirmation</p>}
         </div>
         <div className="bg-white rounded-lg shadow-md p-4">
           <p className="text-sm font-medium text-gray-600">Inactive Subscribers</p>
@@ -264,6 +288,14 @@ export default function NewsletterPage() {
                           </div>
                         </div>
                         <div className="flex gap-2 ml-4">
+                          {campaign.status === 'draft' && (
+                            <button
+                              onClick={() => handleTestSend(campaign.id)}
+                              className="border border-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors font-semibold text-sm"
+                            >
+                              Send test
+                            </button>
+                          )}
                           {campaign.status === 'draft' && (
                             <button
                               onClick={() => handleSendCampaign(campaign.id)}

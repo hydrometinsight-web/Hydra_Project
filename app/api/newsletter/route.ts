@@ -2,70 +2,54 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { rateLimit, getClientIdentifier } from '@/lib/rateLimit'
 import { sanitizeEmail } from '@/lib/validation'
+import { confirmationEmail, newToken, sendEmail } from '@/lib/email'
 
+const CHECK_INBOX = 'Almost done: check your inbox and click the link to confirm your subscription.'
+
+// Double opt-in: a new signup is stored unconfirmed and receives a confirmation email.
 export async function POST(request: NextRequest) {
   try {
-    // Rate limiting
     const clientId = getClientIdentifier(request)
-    const rateLimitResult = rateLimit(`newsletter:${clientId}`, {
-      windowMs: 60 * 1000, // 1 minute
-      maxRequests: 5, // 5 subscription attempts per minute
-    })
-
+    const rateLimitResult = rateLimit(`newsletter:${clientId}`, { windowMs: 60 * 1000, maxRequests: 5 })
     if (!rateLimitResult.allowed) {
       return NextResponse.json(
         { error: 'Too many subscription attempts. Please try again later.' },
-        { 
-          status: 429,
-          headers: {
-            'Retry-After': Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000).toString(),
-          },
-        }
+        { status: 429, headers: { 'Retry-After': Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000).toString() } }
       )
     }
 
     const { email } = await request.json()
+    if (!email) return NextResponse.json({ error: 'Email is required' }, { status: 400 })
 
-    if (!email) {
-      return NextResponse.json({ error: 'Email is required' }, { status: 400 })
-    }
-
-    // Sanitize and validate email
     const sanitizedEmail = sanitizeEmail(email)
-    if (!sanitizedEmail) {
-      return NextResponse.json({ error: 'Valid email is required' }, { status: 400 })
+    if (!sanitizedEmail) return NextResponse.json({ error: 'Valid email is required' }, { status: 400 })
+
+    const existing = await prisma.newsletter.findUnique({ where: { email: sanitizedEmail } })
+
+    if (existing?.active && existing.confirmed) {
+      return NextResponse.json({ message: 'You are already subscribed to our newsletter' }, { status: 200 })
     }
 
-    // Check if email already exists
-    const existing = await prisma.newsletter.findUnique({
-      where: { email: sanitizedEmail },
-    })
-
+    const token = newToken()
     if (existing) {
-      if (existing.active) {
-        return NextResponse.json({ message: 'You are already subscribed to our newsletter' }, { status: 200 })
-      } else {
-        // Reactivate subscription
-        await prisma.newsletter.update({
-          where: { email: sanitizedEmail },
-          data: { active: true },
-        })
-        return NextResponse.json({ message: 'Successfully resubscribed to newsletter' }, { status: 200 })
-      }
+      await prisma.newsletter.update({
+        where: { email: sanitizedEmail },
+        data: { token, confirmed: false, active: true },
+      })
+    } else {
+      await prisma.newsletter.create({ data: { email: sanitizedEmail, active: true, confirmed: false, token } })
     }
 
-    // Create new subscription
-    await prisma.newsletter.create({
-      data: {
-        email: sanitizedEmail,
-        active: true,
-      },
-    })
+    const mail = confirmationEmail(token)
+    const sent = await sendEmail({ to: sanitizedEmail, ...mail })
+    if (!sent.ok && !('skipped' in sent && sent.skipped)) {
+      console.error('[newsletter] confirmation email failed:', sent.error)
+      return NextResponse.json({ error: 'Could not send the confirmation email. Please try again later.' }, { status: 502 })
+    }
 
-    return NextResponse.json({ message: 'Successfully subscribed to newsletter' }, { status: 201 })
+    return NextResponse.json({ message: CHECK_INBOX }, { status: existing ? 200 : 201 })
   } catch (error) {
     console.error('Error subscribing to newsletter:', error)
     return NextResponse.json({ error: 'Failed to subscribe to newsletter' }, { status: 500 })
   }
 }
-

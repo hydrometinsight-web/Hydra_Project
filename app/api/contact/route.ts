@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { CONTACT_TO, emailConfigured, escapeHtml, layout, sendEmail } from '@/lib/email'
 
 // Simple rate limiting (in-memory, resets on server restart)
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>()
@@ -77,18 +78,30 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Here you would typically send an email or save to database
-    // For now, we'll just return success
-    // TODO: Implement email sending (e.g., using Resend, SendGrid, etc.)
-    // TODO: Optionally save to database for record keeping
-
-    console.log('Contact form submission:', {
-      name: sanitizedName,
-      email: sanitizedEmail,
-      subject: sanitizedSubject,
-      message: sanitizedMessage,
-      timestamp: new Date().toISOString(),
-    })
+    if (emailConfigured()) {
+      const sent = await sendEmail({
+        to: CONTACT_TO,
+        replyTo: sanitizedEmail,
+        subject: `[Contact] ${sanitizedSubject}`,
+        html: layout(
+          `<p style="margin:0 0 10px"><strong>From:</strong> ${escapeHtml(sanitizedName)} &lt;${escapeHtml(sanitizedEmail)}&gt;</p>
+<p style="margin:0 0 10px"><strong>Subject:</strong> ${escapeHtml(sanitizedSubject)}</p>
+<div style="white-space:pre-wrap;border-left:3px solid #a3e635;padding-left:12px">${escapeHtml(sanitizedMessage)}</div>`
+        ),
+        text: `From: ${sanitizedName} <${sanitizedEmail}>\nSubject: ${sanitizedSubject}\n\n${sanitizedMessage}`,
+      })
+      if (!sent.ok) {
+        console.error('[contact] email failed:', sent.error)
+        return NextResponse.json({ error: 'Your message could not be sent. Please email contact@hydrometinsight.com.' }, { status: 502 })
+      }
+    } else {
+      console.log('Contact form submission (email not configured):', {
+        name: sanitizedName,
+        email: sanitizedEmail,
+        subject: sanitizedSubject,
+        timestamp: new Date().toISOString(),
+      })
+    }
 
     return NextResponse.json(
       { 

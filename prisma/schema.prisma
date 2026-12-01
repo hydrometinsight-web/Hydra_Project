@@ -150,9 +150,12 @@ model SponsorEvent {
 }
 
 model Newsletter {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  active    Boolean  @default(true)
+  id          String    @id @default(cuid())
+  email       String    @unique
+  active      Boolean   @default(true)
+  confirmed   Boolean   @default(false) // double opt-in
+  confirmedAt DateTime?
+  token       String?   @unique // confirm + unsubscribe link token
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

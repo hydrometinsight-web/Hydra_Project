@@ -23,6 +23,14 @@ const statements = [
   )`,
   'CREATE INDEX IF NOT EXISTS "SponsorEvent_sponsorId_createdAt_idx" ON "SponsorEvent"("sponsorId", "createdAt")',
   'CREATE INDEX IF NOT EXISTS "SponsorEvent_visitorHash_sponsorId_placement_type_createdAt_idx" ON "SponsorEvent"("visitorHash", "sponsorId", "placement", "type", "createdAt")',
+  // Email system with double opt-in (Dec 2026)
+  'ALTER TABLE "Newsletter" ADD COLUMN IF NOT EXISTS "confirmed" BOOLEAN NOT NULL DEFAULT false',
+  'ALTER TABLE "Newsletter" ADD COLUMN IF NOT EXISTS "confirmedAt" TIMESTAMP(3)',
+  'ALTER TABLE "Newsletter" ADD COLUMN IF NOT EXISTS "token" TEXT',
+  'CREATE UNIQUE INDEX IF NOT EXISTS "Newsletter_token_key" ON "Newsletter"("token")',
+  // Subscribers who signed up (with the footer consent box) before double opt-in existed count as confirmed.
+  `UPDATE "Newsletter" SET "confirmed" = true, "confirmedAt" = "createdAt" WHERE "confirmed" = false AND "confirmedAt" IS NULL AND "createdAt" < TIMESTAMP '2026-12-02 00:00:00'`,
+  `UPDATE "Newsletter" SET "token" = md5(random()::text || clock_timestamp()::text || "id") WHERE "token" IS NULL`,
 ]
 
 const prisma = new PrismaClient()

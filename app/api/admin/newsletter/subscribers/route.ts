@@ -37,6 +37,8 @@ export async function GET(request: NextRequest) {
     const total = await prisma.newsletter.count()
     const active = await prisma.newsletter.count({ where: { active: true } })
     const inactive = total - active
+    const confirmed = await prisma.newsletter.count({ where: { active: true, confirmed: true } })
+    const pending = await prisma.newsletter.count({ where: { active: true, confirmed: false } })
 
     return NextResponse.json({
       subscribers,
@@ -44,6 +46,8 @@ export async function GET(request: NextRequest) {
         total,
         active,
         inactive,
+        confirmed,
+        pending,
       },
     })
   } catch (error) {
