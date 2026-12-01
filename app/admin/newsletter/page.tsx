@@ -4,13 +4,9 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
+import SubscribersPanel, { type AdminSubscriber } from '@/components/admin/SubscribersPanel'
 
-interface Subscriber {
-  id: string
-  email: string
-  active: boolean
-  createdAt: string
-}
+type Subscriber = AdminSubscriber
 
 interface Campaign {
   id: string
@@ -34,6 +30,7 @@ export default function NewsletterPage() {
     inactive: 0,
     confirmed: 0,
     pending: 0,
+    unsubscribed: 0,
   })
 
   useEffect(() => {
@@ -58,7 +55,7 @@ export default function NewsletterPage() {
       if (subscribersRes.ok) {
         const subscribersData = await subscribersRes.json()
         setSubscribers(subscribersData.subscribers || [])
-        setStats({ total: 0, active: 0, inactive: 0, confirmed: 0, pending: 0, ...(subscribersData.stats || {}) })
+        setStats({ total: 0, active: 0, inactive: 0, confirmed: 0, pending: 0, unsubscribed: 0, ...(subscribersData.stats || {}) })
       }
 
       // Fetch campaigns
@@ -162,19 +159,22 @@ export default function NewsletterPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <div className="bg-white rounded-lg shadow-md p-4">
-          <p className="text-sm font-medium text-gray-600">Total Subscribers</p>
+          <p className="text-sm font-medium text-gray-600">Total</p>
           <p className="text-3xl font-bold text-gray-900">{stats.total}</p>
         </div>
         <div className="bg-white rounded-lg shadow-md p-4">
-          <p className="text-sm font-medium text-gray-600">Confirmed Subscribers</p>
+          <p className="text-sm font-medium text-gray-600">Confirmed (receive newsletters)</p>
           <p className="text-3xl font-bold text-green-600">{stats.confirmed}</p>
-          {stats.pending > 0 && <p className="text-xs text-gray-500 mt-1">{stats.pending} awaiting email confirmation</p>}
         </div>
         <div className="bg-white rounded-lg shadow-md p-4">
-          <p className="text-sm font-medium text-gray-600">Inactive Subscribers</p>
-          <p className="text-3xl font-bold text-red-600">{stats.inactive}</p>
+          <p className="text-sm font-medium text-gray-600">Awaiting confirmation</p>
+          <p className="text-3xl font-bold text-amber-600">{stats.pending}</p>
+        </div>
+        <div className="bg-white rounded-lg shadow-md p-4">
+          <p className="text-sm font-medium text-gray-600">Unsubscribed</p>
+          <p className="text-3xl font-bold text-gray-500">{stats.unsubscribed}</p>
         </div>
       </div>
 
@@ -190,7 +190,7 @@ export default function NewsletterPage() {
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
               }`}
             >
-              Subscribers ({stats.active})
+              Subscribers ({stats.total})
             </button>
             <button
               onClick={() => setActiveTab('campaigns')}
@@ -207,52 +207,13 @@ export default function NewsletterPage() {
 
         <div className="p-6">
           {activeTab === 'subscribers' ? (
-            <div>
-              {subscribers.length === 0 ? (
-                <p className="text-gray-600 text-center py-8">No subscribers found.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Email
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Status
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Subscribed
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {subscribers.map((subscriber) => (
-                        <tr key={subscriber.id}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {subscriber.email}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            {subscriber.active ? (
-                              <span className="px-2 py-1 text-xs font-medium rounded-full bg-green-100 text-green-800">
-                                Active
-                              </span>
-                            ) : (
-                              <span className="px-2 py-1 text-xs font-medium rounded-full bg-red-100 text-red-800">
-                                Inactive
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {new Date(subscriber.createdAt).toLocaleDateString()}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            <SubscribersPanel
+              subscribers={subscribers}
+              onChanged={() => {
+                const t = localStorage.getItem('adminToken')
+                if (t) fetchData(t)
+              }}
+            />
           ) : (
             <div>
               {campaigns.length === 0 ? (
