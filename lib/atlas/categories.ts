@@ -45,11 +45,11 @@ export const CATEGORIES: CategoryDef[] = [
     label: 'Rare earths',
     shortLabel: 'Rare earths',
     description:
-      'Rare earth processing outside the mine: cracking and leaching, solvent extraction separation, metal and alloy making, magnet manufacturing and magnet recycling.',
+      'Rare earth and scandium processing: mine-site concentrators, cracking and leaching, solvent extraction separation, metal and alloy making, magnet manufacturing, magnet recycling and scandium oxide recovery.',
     enabled: true,
-    processes: ['ree-cracking', 'sx-separation', 'ree-metal', 'magnet-making', 'magnet-recycling'],
+    processes: ['ree-concentrate', 'ree-cracking', 'sx-separation', 'ree-metal', 'magnet-making', 'magnet-recycling', 'sc-recovery'],
     title: 'Rare Earth Atlas',
-    tagline: 'Separation plants, metal makers, magnet factories and magnet recyclers, inside and outside China.',
+    tagline: 'Concentrators, separation plants, metal makers, magnet factories, recyclers and scandium producers, inside and outside China.',
     accent: '#c084fc',
     icon: 'magnet',
   },
@@ -90,11 +90,13 @@ export const PROCESS: Record<ProcessStep, string> = {
   pyrometallurgy: 'Pyrometallurgy',
   'cam-pcam': 'pCAM / CAM production',
   'r-and-d': 'Pilot / R&D',
+  'ree-concentrate': 'Mining & concentration',
   'ree-cracking': 'Cracking & leaching',
   'sx-separation': 'Solvent extraction separation',
   'ree-metal': 'Metal & alloy making',
   'magnet-making': 'Magnet manufacturing',
   'magnet-recycling': 'Magnet recycling',
+  'sc-recovery': 'Scandium recovery',
 }
 
 export function categoryById(id: FacilityCategoryId) {

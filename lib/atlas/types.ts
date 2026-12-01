@@ -31,11 +31,13 @@ export type ProcessStep =
   | 'cam-pcam'
   | 'r-and-d'
   // rare earths
+  | 'ree-concentrate'
   | 'ree-cracking'
   | 'sx-separation'
   | 'ree-metal'
   | 'magnet-making'
   | 'magnet-recycling'
+  | 'sc-recovery'
 
 export type Region = 'Europe' | 'North America' | 'Asia' | 'Oceania' | 'South America' | 'Africa' | 'Middle East'
 
