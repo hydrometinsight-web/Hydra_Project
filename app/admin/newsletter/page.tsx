@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import SubscribersPanel, { type AdminSubscriber } from '@/components/admin/SubscribersPanel'
+import SendCampaignDialog from '@/components/admin/SendCampaignDialog'
+import { exportCampaignPdf } from '@/components/admin/campaignActions'
 
 type Subscriber = AdminSubscriber
 
@@ -24,6 +26,7 @@ export default function NewsletterPage() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<'subscribers' | 'campaigns'>('subscribers')
+  const [sending, setSending] = useState<Campaign | null>(null)
   const [stats, setStats] = useState({
     total: 0,
     active: 0,
@@ -97,39 +100,9 @@ export default function NewsletterPage() {
     }
   }
 
-  const handleSendCampaign = async (campaignId: string) => {
-    if (!confirm(`Send this newsletter to ${stats.confirmed} confirmed subscribers? This cannot be undone.`)) {
-      return
-    }
-
-    const token = localStorage.getItem('adminToken')
-    if (!token) {
-      router.push('/admin')
-      return
-    }
-
-    try {
-      const res = await fetch('/api/admin/newsletter/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ campaignId }),
-      })
-
-      const data = await res.json()
-
-      if (res.ok) {
-        alert(`Newsletter sent successfully to ${data.recipients} subscribers!`)
-        fetchData(token)
-      } else {
-        alert(data.error || 'Failed to send newsletter')
-      }
-    } catch (error) {
-      console.error('Error sending newsletter:', error)
-      alert('Failed to send newsletter')
-    }
+  const handleSendCampaign = (campaignId: string) => {
+    const c = campaigns.find((x) => x.id === campaignId)
+    if (c) setSending(c)
   }
 
   if (loading) {
@@ -267,28 +240,8 @@ export default function NewsletterPage() {
                           )}
                           <button
                             onClick={async () => {
-                              try {
-                                const res = await fetch('/api/admin/newsletter/export-pdf', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ campaignId: campaign.id }),
-                                })
-                                const data = await res.json()
-                                if (data.success && data.pdf) {
-                                  // Create download link
-                                  const link = document.createElement('a')
-                                  link.href = data.pdf
-                                  link.download = data.filename
-                                  document.body.appendChild(link)
-                                  link.click()
-                                  document.body.removeChild(link)
-                                } else {
-                                  alert(data.error || 'Failed to generate PDF')
-                                }
-                              } catch (error) {
-                                console.error('Error exporting PDF:', error)
-                                alert('Failed to export PDF')
-                              }
+                              const err = await exportCampaignPdf(campaign.id)
+                              if (err) alert(err)
                             }}
                             className="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors font-semibold text-sm"
                           >
@@ -310,6 +263,19 @@ export default function NewsletterPage() {
           )}
         </div>
       </div>
+      {sending && (
+        <SendCampaignDialog
+          campaign={sending}
+          confirmedSubscribers={stats.confirmed}
+          onClose={() => setSending(null)}
+          onSent={(m) => {
+            setSending(null)
+            alert(m)
+            const t = localStorage.getItem('adminToken')
+            if (t) fetchData(t)
+          }}
+        />
+      )}
     </div>
   )
 }

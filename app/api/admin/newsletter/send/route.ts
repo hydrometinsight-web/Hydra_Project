@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import jwt from 'jsonwebtoken'
-import { emailConfigured, layout, newToken, sendBatch, textToHtml, unsubscribeHeaders, unsubscribeUrl } from '@/lib/email'
+import { emailConfigured, newToken, renderCampaign, sendBatch } from '@/lib/email'
 
 export const maxDuration = 60
 
@@ -34,17 +34,7 @@ export async function POST(request: NextRequest) {
     const campaign = await prisma.newsletterCampaign.findUnique({ where: { id: campaignId } })
     if (!campaign) return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })
 
-    const inner = campaign.htmlContent?.trim() ? campaign.htmlContent : textToHtml(campaign.content)
-    const build = (to: string, token: string) => ({
-      to,
-      subject: campaign.subject,
-      html: layout(
-        inner,
-        `You receive this because you subscribed to the HydroMetInsight newsletter. <a href="${unsubscribeUrl(token)}" style="color:#4d7c0f">Unsubscribe</a>.<br>`
-      ),
-      text: `${campaign.content}\n\n--\nUnsubscribe: ${unsubscribeUrl(token)}`,
-      headers: unsubscribeHeaders(token),
-    })
+    const build = (to: string, token: string) => ({ to, ...renderCampaign(campaign, token) })
 
     // Test send: one email to the given address, campaign status unchanged.
     if (body.testEmail) {

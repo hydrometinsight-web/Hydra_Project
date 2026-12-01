@@ -141,3 +141,17 @@ export function confirmationEmail(token: string): Pick<EmailMessage, 'subject' |
     text: `Please confirm your HydroMetInsight newsletter subscription:\n${url}\n\nIf you did not sign up, ignore this email.`,
   }
 }
+
+// Builds the exact email a subscriber receives for a campaign.
+export function renderCampaign(c: { subject: string; content: string; htmlContent?: string | null }, token: string) {
+  const inner = c.htmlContent?.trim() ? c.htmlContent : textToHtml(c.content)
+  return {
+    subject: c.subject,
+    html: layout(
+      inner,
+      `You receive this because you subscribed to the HydroMetInsight newsletter. <a href="${unsubscribeUrl(token)}" style="color:#4d7c0f">Unsubscribe</a>.<br>`
+    ),
+    text: `${c.content}\n\n--\nUnsubscribe: ${unsubscribeUrl(token)}`,
+    headers: unsubscribeHeaders(token),
+  }
+}
