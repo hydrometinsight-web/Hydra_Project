@@ -437,6 +437,60 @@ export const REE_FACILITIES: Facility[] = [
     lastVerified: V,
   },
 
+  {
+    slug: 'osmond-orion',
+    name: 'Osmond Resources Orión project (planned rare earth plant)',
+    category: C,
+    company: 'Osmond Resources',
+    companyType: 'startup',
+    status: 'planned',
+    statusNote: 'Scoping study published October 2026; Técnicas Reunidas running a prefeasibility-level study for mixed rare earth carbonate from monazite concentrate.',
+    processes: ['ree-cracking'],
+    city: 'Northern Jaén province, Andalucía',
+    country: 'Spain',
+    countryCode: 'ES',
+    region: 'Europe',
+    lat: 38.3,
+    lng: -3.6,
+    summary:
+      'Planned mine and processing plant for monazite, zircon and rutile in southern Spain. Técnicas Reunidas would build the plant with its RARETECH hydrometallurgical process to make mixed rare earth carbonate and oxides, which the partners call the EU\'s first fully integrated rare earth production project. The scoping study puts initial capex at US$299 million; contained output in concentrate is forecast at about 2,160 t/y NdPr oxide, 94 t/y Dy oxide and 24 t/y Tb oxide. Resource still largely Inferred.',
+    newsKeywords: ['Osmond', 'Orion', 'Orión'],
+    sources: [
+      { title: 'Técnicas Reunidas and Osmond Resources to carry out EU\'s first integrated rare earth project', url: 'https://www.tecnicasreunidas.es/?p=22415', date: '2026-02-23' },
+      { title: 'Mining Weekly: Osmond study confirms potential for EU\'s first rare earths, zircon, titanium mine', url: 'https://www.miningweekly.com/article/osmond-resources-study-confirms-potential-for-eus-first-rare-earths-zircon-titanium-mine-2026-10-02', date: '2026-10-02' },
+      { title: 'Kalkine: What do Orión project risks mean for Osmond?', url: 'https://kalkine.com.au/news/mining/osmond-resources-asxosm-what-do-orion-project-risks-mean-for-its-development-plans', date: '2026-10' },
+    ],
+    lastVerified: V,
+  },
+
+  // ---------------- South America ----------------
+  {
+    slug: 'st-george-araxa',
+    name: 'St George Mining Araxá pilot plant and project',
+    category: C,
+    company: 'St George Mining',
+    companyType: 'startup',
+    status: 'construction',
+    statusNote: 'Pilot plant at the CEFET-MG Araxá campus under construction, due for completion by December 2026. Permitting for a mine and industrial operation started August 2026; Worley leads the feasibility study.',
+    processes: ['r-and-d'],
+    city: 'Araxá, Minas Gerais',
+    country: 'Brazil',
+    countryCode: 'BR',
+    region: 'South America',
+    lat: -19.59,
+    lng: -46.94,
+    summary:
+      'Niobium and rare earth carbonatite project, described as the largest high-grade carbonatite-hosted rare earth resource in South America. The 200–300 kg/h pilot plant will produce rare earth concentrate and ferroniobium samples. Técnicas Reunidas is testing RARETECH on Araxá concentrate, and St George signed a protocol of intent in August 2026 with Lima & Pergher and the State of Minas Gerais to assess a rare earth processing centre at Uberlândia.',
+    newsKeywords: ['St George', 'Araxá', 'Araxa'],
+    sources: [
+      { title: 'Rare Earth Exchanges: Araxá project profile', url: 'https://rareearthexchanges.com/project/araxa', date: '2026-10' },
+      { title: 'The Motley Fool: St George announces rare earths processing centre in Brazil', url: 'https://www.fool.com.au/2026/08/27/st-george-mining-announces-rare-earths-processing-centre-in-brazil/', date: '2026-08-27' },
+      { title: 'Mining Technology: St George signs MoU with Técnicas Reunidas', url: 'https://www.mining-technology.com/newsletters/st-george-mou-tecnicas-reunidas-araxa', date: '2026-04-08' },
+      { title: 'St George ASX: permitting kicks off at Araxá', url: 'https://announcements.asx.com.au/asxpdf/20260825/pdf/0735mpdwg5tccv.pdf', date: '2026-08-25' },
+    ],
+    lastVerified: V,
+  },
+
   // ---------------- North America ----------------
   {
     slug: 'mp-mountain-pass',
