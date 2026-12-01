@@ -6,9 +6,9 @@ import { CATEGORIES, getFacilities, atlasStats, facilityHref } from '@/lib/atlas
 import MiniWorld from '@/components/atlas/MiniWorld'
 import HeroMap from '@/components/atlas/HeroMap'
 
-const TITLE = 'HydroMetInsight Atlas: Maps of Hydrometallurgy and Battery Recycling'
+const TITLE = 'HydroMetInsight Atlas: Maps of Battery Recycling and Rare Earth Processing'
 const DESCRIPTION =
-  'Interactive maps of the hydrometallurgy industry: battery recycling plants today, with HPAL, rare earth separation and lithium refining layers to follow.'
+  'Interactive maps of the hydrometallurgy industry: battery recycling and rare earth processing plants today, with HPAL and lithium refining layers to follow.'
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -164,7 +164,7 @@ export default function AtlasHub() {
           <h2 className="text-lg font-bold text-gray-900">How the atlas is built</h2>
           <ul className="mt-3 grid gap-x-8 gap-y-2 text-sm text-gray-700 list-disc pl-5 md:grid-cols-2">
             <li>Every facility comes from public sources: company releases, regulatory filings and trade press. Sources are listed on each profile.</li>
-            <li>Status and capacity are as reported by the company or the cited source. Capacities use different bases (battery feed, black mass or product), so they are labelled and not added up.</li>
+            <li>Status and capacity are as reported by the company or the cited source. Capacities use different bases (feed, intermediate or product, such as black mass, oxide or magnets), so they are labelled and not added up.</li>
             <li>Locations are shown at city level.</li>
             <li>Last checked: {total.lastVerified}. Spotted something out of date? <Link href="/contact" className="text-lime-700 hover:underline">Send us a correction</Link>.</li>
           </ul>

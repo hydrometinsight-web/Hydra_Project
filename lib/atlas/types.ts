@@ -7,7 +7,7 @@
 export type FacilityCategoryId =
   | 'battery-recycling'
   | 'hpal'
-  | 'ree-separation'
+  | 'rare-earths'
   | 'lithium-refining'
 
 export type FacilityStatus =
@@ -30,6 +30,12 @@ export type ProcessStep =
   | 'pyrometallurgy'
   | 'cam-pcam'
   | 'r-and-d'
+  // rare earths
+  | 'ree-cracking'
+  | 'sx-separation'
+  | 'ree-metal'
+  | 'magnet-making'
+  | 'magnet-recycling'
 
 export type Region = 'Europe' | 'North America' | 'Asia' | 'Oceania' | 'South America' | 'Africa' | 'Middle East'
 

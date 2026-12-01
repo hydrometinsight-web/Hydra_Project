@@ -202,7 +202,7 @@ export default function WorldMap({
         viewBox={`0 0 ${W} ${H}`}
         className={`w-full h-auto block touch-none ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
         role="img"
-        aria-label="Map of battery recycling facilities. Scroll or pinch to zoom, drag to pan."
+        aria-label="Map of facilities. Scroll or pinch to zoom, drag to pan."
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

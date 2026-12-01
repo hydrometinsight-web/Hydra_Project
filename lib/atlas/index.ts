@@ -1,6 +1,9 @@
-import { FACILITIES } from './facilities'
+import { FACILITIES as BATTERY } from './facilities'
+import { REE_FACILITIES } from './rare-earths'
 import { CATEGORIES, STATUS } from './categories'
 import type { Facility, FacilityCategoryId } from './types'
+
+const FACILITIES: Facility[] = [...BATTERY, ...REE_FACILITIES]
 
 export * from './types'
 export * from './categories'

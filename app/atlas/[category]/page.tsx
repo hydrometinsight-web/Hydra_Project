@@ -18,6 +18,13 @@ const COPY: Record<string, { title: string; description: string; intro: string }
     intro:
       'Where lithium-ion batteries are recycled, and by whom. The map covers pre-treatment, black mass and refining plants run by start-ups and by industrial groups. Each site shows its status and capacity, with public sources.',
   },
+  'rare-earths': {
+    title: 'Rare Earth Atlas: Separation Plants, Metal Makers, Magnet Factories and Recyclers',
+    description:
+      'Interactive map of rare earth processing: solvent extraction separation plants, metal and alloy producers, NdFeB magnet factories and magnet recyclers, with status, capacity and sources.',
+    intro:
+      'Where rare earths are separated, turned into metal and made into magnets, and who is building the capacity outside China. The map covers cracking and separation plants, metal and alloy makers, magnet factories and magnet recyclers. Each site shows its status and capacity, with public sources.',
+  },
 }
 
 export function generateMetadata({ params }: { params: { category: string } }): Metadata {

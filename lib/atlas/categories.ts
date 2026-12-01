@@ -41,14 +41,15 @@ export const CATEGORIES: CategoryDef[] = [
     icon: 'industry',
   },
   {
-    id: 'ree-separation',
-    label: 'Rare earth separation',
+    id: 'rare-earths',
+    label: 'Rare earths',
     shortLabel: 'Rare earths',
-    description: 'Solvent extraction and separation of rare earth elements, including magnet recycling.',
-    enabled: false,
-    processes: ['hydrometallurgy'],
-    title: 'Rare Earth Separation Atlas',
-    tagline: 'SX separation plants, metal makers and magnet recyclers outside and inside China.',
+    description:
+      'Rare earth processing outside the mine: cracking and leaching, solvent extraction separation, metal and alloy making, magnet manufacturing and magnet recycling.',
+    enabled: true,
+    processes: ['ree-cracking', 'sx-separation', 'ree-metal', 'magnet-making', 'magnet-recycling'],
+    title: 'Rare Earth Atlas',
+    tagline: 'Separation plants, metal makers, magnet factories and magnet recyclers, inside and outside China.',
     accent: '#c084fc',
     icon: 'magnet',
   },
@@ -89,6 +90,11 @@ export const PROCESS: Record<ProcessStep, string> = {
   pyrometallurgy: 'Pyrometallurgy',
   'cam-pcam': 'pCAM / CAM production',
   'r-and-d': 'Pilot / R&D',
+  'ree-cracking': 'Cracking & leaching',
+  'sx-separation': 'Solvent extraction separation',
+  'ree-metal': 'Metal & alloy making',
+  'magnet-making': 'Magnet manufacturing',
+  'magnet-recycling': 'Magnet recycling',
 }
 
 export function categoryById(id: FacilityCategoryId) {
