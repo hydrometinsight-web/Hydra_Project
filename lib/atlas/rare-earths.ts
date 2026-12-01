@@ -1075,6 +1075,39 @@ export const REE_FACILITIES: Facility[] = [
     lastVerified: V,
   },
 
+  // ---------------- Europe / Türkiye (mine + processing) ----------------
+  {
+    slug: 'eti-maden-beylikova',
+    name: 'Eti Maden Beylikova fluorite, barite and rare earths plant',
+    category: C,
+    company: 'Eti Maden',
+    parent: 'Republic of Türkiye (state-owned)',
+    companyType: 'corporate',
+    status: 'operating',
+    statusNote: 'Pilot plant running since April 2023 (1,200 t/y ore). An industrial plant to treat 570,000 t/y of ore and make about 10,000 t/y of rare earth oxides is targeted for groundbreaking in 2026 and start-up within two years; urgent expropriation of the licence area was approved in August 2026.',
+    processes: ['ree-concentrate', 'ree-cracking'],
+    capacity: { value: 1200, unit: 't/y', basis: 'ore (pilot); industrial plant planned at 570,000 t/y ore for ~10,000 t/y REO' },
+    startYear: 2023,
+    city: 'Beylikova, Eskişehir',
+    country: 'Türkiye',
+    countryCode: 'TR',
+    region: 'Europe',
+    lat: 39.65,
+    lng: 31.12,
+    summary:
+      'State-run pilot plant on the Beylikova fluorite-barite-rare earth-thorium deposit, which the government puts at 694 Mt of resource and about 12.5 Mt of rare earth oxides, second only to Bayan Obo. The pilot makes an initial rare earth concentrate by physical and chemical methods; separation and purification technology for the industrial phase is still being developed.',
+    website: 'https://www.etimaden.gov.tr',
+    newsKeywords: ['Eti Maden', 'Beylikova'],
+    sources: [
+      { title: 'Milliyet: Bayraktar targets 2026 groundbreaking for Beylikova industrial plant', url: 'https://www.milliyet.com.tr/haber/7495555/', date: '2026' },
+      { title: 'Türkiye Gazetesi: 570,000 t/y ore, ~10,000 t/y REO industrial plant', url: 'https://www.turkiyegazetesi.com.tr/ekonomi/bakan-bayraktar-duyurdu-turkiye-nte-uretebilen-5-ulkeden-biri-1011224' },
+      { title: 'Gazete Vatan: urgent expropriation decision in Resmî Gazete (31 August 2026)', url: 'https://gazetevatan.com/yerel-haberler/eskisehir/eskisehir-icin-kritik-karar-resmi-gazetede-dev-alan-acele-kamulastirilacak-2402853', date: '2026-08-31' },
+      { title: 'Middle East Forum: Turkey\'s rare earth bid hits technology limits', url: 'https://www.meforum.org/mef-online/turkeys-bid-to-develop-rare-earth-minerals-hits-wall-of-technology-restrictions' },
+      { title: 'Daily Sabah: Türkiye eyes top-5 rank among rare earth producers', url: 'https://www.dailysabah.com/business/energy/turkiye-eyes-top-5-rank-among-rare-earth-producers-via-partnerships' },
+    ],
+    lastVerified: V,
+  },
+
   // ---------------- Scandium ----------------
   {
     slug: 'rio-tinto-sorel-tracy-scandium',
