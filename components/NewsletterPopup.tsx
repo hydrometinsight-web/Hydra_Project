@@ -55,7 +55,7 @@ export default function NewsletterPopup() {
     const onScroll = () => {
       const doc = document.documentElement
       const seen = window.scrollY + window.innerHeight
-      if (doc.scrollHeight > 0 && seen / doc.scrollHeight >= SCROLL_RATIO) fire()
+      if (window.scrollY > 300 && doc.scrollHeight > 0 && seen / doc.scrollHeight >= SCROLL_RATIO) fire()
     }
     const timer = window.setTimeout(fire, DELAY_MS)
     window.addEventListener('scroll', onScroll, { passive: true })
