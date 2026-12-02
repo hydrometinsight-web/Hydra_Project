@@ -15,6 +15,7 @@ import StructuredData from '@/components/StructuredData'
 import SocialShare from '@/components/SocialShare'
 import RelatedContent from '@/components/RelatedContent'
 import PDFExportButton from '@/components/PDFExportButton'
+import NewsletterPopup from '@/components/NewsletterPopup'
 
 async function getNews(slug: string) {
   const news = await prisma.news.findUnique({
@@ -234,6 +235,8 @@ export default async function NewsDetailPage({ params }: { params: { slug: strin
           </div>
         </div>
       </article>
+
+      <NewsletterPopup />
 
       {/* AdSense Ad */}
       <div className="my-8">

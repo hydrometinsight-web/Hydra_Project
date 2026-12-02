@@ -36,6 +36,7 @@ export default function Footer() {
 
       if (response.ok) {
         setSubmitStatus('success')
+        try { window.localStorage.setItem('hmi_nl_subscribed', '1') } catch {}
         setSubmitMessage(data.message || 'Successfully subscribed to newsletter!')
         setEmail('')
         setConsent(false)
