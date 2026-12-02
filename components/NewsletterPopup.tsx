@@ -59,6 +59,7 @@ export default function NewsletterPopup() {
     }
     const timer = window.setTimeout(fire, DELAY_MS)
     window.addEventListener('scroll', onScroll, { passive: true })
+    onScroll()
     function cleanup() {
       window.clearTimeout(timer)
       window.removeEventListener('scroll', onScroll)
@@ -136,7 +137,7 @@ export default function NewsletterPopup() {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@company.com"
             autoComplete="email"
-            className="h-12 min-w-0 flex-1 rounded-xl border border-[#2a3a57] bg-[#0b1220] px-4 text-base text-white placeholder-gray-500 focus:border-[#93D419] focus:outline-none focus:ring-1 focus:ring-[#93D419]"
+            className={`h-12 min-w-0 ${mobile ? 'w-full' : 'flex-1'} rounded-xl border border-[#2a3a57] bg-[#0b1220] px-4 text-base text-white placeholder-gray-500 focus:border-[#93D419] focus:outline-none focus:ring-1 focus:ring-[#93D419]`}
           />
           <button
             type="submit"
