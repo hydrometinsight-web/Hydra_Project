@@ -96,6 +96,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        <link rel="alternate" type="application/rss+xml" title="HydroMetInsight news" href="/rss.xml" />
         <meta name="google-adsense-account" content="ca-pub-2342049878330495" />
         <Script
           async

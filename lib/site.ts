@@ -24,3 +24,9 @@ export const SOCIAL_PROFILES = [
   'https://www.instagram.com/hydrometinsight/',
   'https://www.youtube.com/@hydrometinsight',
 ]
+
+// Byline used on articles and in structured data until named authors are added
+export const EDITORIAL_AUTHOR = {
+  name: 'HydroMetInsight Editorial',
+  path: '/editorial',
+}

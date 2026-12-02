@@ -1,4 +1,4 @@
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL, EDITORIAL_AUTHOR } from '@/lib/site'
 import { prisma } from '@/lib/prisma'
 import { notFound } from 'next/navigation'
 import { format } from 'date-fns'
@@ -67,7 +67,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     title: news.title,
     description: news.excerpt || 'Read the latest news in hydrometallurgy and critical metals.',
     keywords: news.category ? [news.category.name, 'hydrometallurgy', 'critical metals', 'mining'] : ['hydrometallurgy', 'critical metals', 'mining'],
-    authors: [{ name: news.author.name }],
+    authors: [{ name: EDITORIAL_AUTHOR.name, url: `${SITE_URL}${EDITORIAL_AUTHOR.path}` }],
     openGraph: {
       type: 'article',
       url,
@@ -83,7 +83,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
       ],
       publishedTime: news.createdAt.toISOString(),
       modifiedTime: news.updatedAt.toISOString(),
-      authors: [news.author.name],
+      authors: [EDITORIAL_AUTHOR.name],
       section: news.category?.name,
       tags: news.category ? [news.category.name] : [],
     },
@@ -125,8 +125,9 @@ export default async function NewsDetailPage({ params }: { params: { slug: strin
         datePublished: news.createdAt.toISOString(),
         dateModified: news.updatedAt.toISOString(),
         author: {
-          '@type': 'Person',
-          name: news.author.name,
+          '@type': 'Organization',
+          name: EDITORIAL_AUTHOR.name,
+          url: `${baseUrl}${EDITORIAL_AUTHOR.path}`,
         },
         publisher: {
           '@type': 'Organization',
@@ -156,7 +157,7 @@ export default async function NewsDetailPage({ params }: { params: { slug: strin
         </Link>
 
         <article className="bg-white rounded-xl shadow-md overflow-hidden" itemScope itemType="https://schema.org/NewsArticle">
-        <div className="relative w-full h-96">
+        <div className="relative w-full aspect-[16/9] bg-[#0b1220]">
           <SafeImage
             src={news.imageUrl}
             alt={news.title}
@@ -213,7 +214,7 @@ export default async function NewsDetailPage({ params }: { params: { slug: strin
             <PDFExportButton
               elementId="news-content"
               title={news.title}
-              author={news.author.name}
+              author={EDITORIAL_AUTHOR.name}
               date={format(new Date(news.createdAt), 'MMMM d, yyyy', { locale: enUS })}
               filename={`${news.slug}.pdf`}
             />
@@ -227,7 +228,7 @@ export default async function NewsDetailPage({ params }: { params: { slug: strin
 
           <div className="border-t border-gray-200 pt-4 mt-8">
             <p className="text-sm text-gray-500">
-              By <span itemProp="author">{news.author.name}</span> • 
+              By <Link href={EDITORIAL_AUTHOR.path} className="text-gray-700 hover:text-lime-700 underline-offset-2 hover:underline" itemProp="author">{EDITORIAL_AUTHOR.name}</Link> • 
               <time itemProp="datePublished" dateTime={news.createdAt.toISOString()}>
                 {format(new Date(news.createdAt), 'MMMM d, yyyy', { locale: enUS })}
               </time>
