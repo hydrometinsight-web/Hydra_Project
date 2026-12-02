@@ -5,6 +5,7 @@ import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import HomePageClient from '@/components/HomePageClient'
 import StructuredData from '@/components/StructuredData'
+import NewsletterPopup from '@/components/NewsletterPopup'
 
 export const dynamic = 'force-dynamic'
 
@@ -205,6 +206,7 @@ export default async function Home() {
           sponsors={sponsors}
         />
       </Suspense>
+      <NewsletterPopup />
     </>
   )
 }
