@@ -24,14 +24,12 @@ export async function GET(request: NextRequest) {
       where.categoryId = categoryId
     }
 
-    // Search filter (title, excerpt, content)
-    // Note: SQLite doesn't support case-insensitive mode, so we'll use contains
+    // Search filter (title, excerpt, content), case-insensitive on PostgreSQL
     if (search) {
-      const searchLower = search.toLowerCase()
       where.OR = [
-        { title: { contains: search } },
-        { excerpt: { contains: search } },
-        { content: { contains: search } },
+        { title: { contains: search, mode: 'insensitive' } },
+        { excerpt: { contains: search, mode: 'insensitive' } },
+        { content: { contains: search, mode: 'insensitive' } },
       ]
     }
 

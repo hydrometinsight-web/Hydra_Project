@@ -6,6 +6,9 @@ import type { Metadata } from 'next'
 import HomePageClient from '@/components/HomePageClient'
 import StructuredData from '@/components/StructuredData'
 import NewsletterPopup from '@/components/NewsletterPopup'
+import ElementNav from '@/components/home/ElementNav'
+import AtlasPreview from '@/components/home/AtlasPreview'
+import ExplainedShelf from '@/components/home/ExplainedShelf'
 
 export const dynamic = 'force-dynamic'
 
@@ -204,6 +207,9 @@ export default async function Home() {
           techInsights={techInsights}
           events={events}
           sponsors={sponsors}
+          elementNav={<ElementNav />}
+          atlasPreview={<AtlasPreview />}
+          explained={<ExplainedShelf />}
         />
       </Suspense>
       <NewsletterPopup />

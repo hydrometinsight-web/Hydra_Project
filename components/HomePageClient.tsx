@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { format } from 'date-fns'
 import { enUS } from 'date-fns/locale'
 import ImagePlaceholder from './ImagePlaceholder'
+import type { ReactNode } from 'react'
 
 interface HomePageClientProps {
   latestNews: any[]
@@ -13,6 +14,10 @@ interface HomePageClientProps {
   techInsights: any[]
   events: any[]
   sponsors: any[]
+  // Server-rendered homepage sections passed in from app/page.tsx
+  elementNav?: ReactNode
+  atlasPreview?: ReactNode
+  explained?: ReactNode
 }
 
 // Headline cards write the title over the image, so prefer the text-free headline image
@@ -48,6 +53,9 @@ export default function HomePageClient({
   techInsights,
   events,
   sponsors,
+  elementNav,
+  atlasPreview,
+  explained,
 }: HomePageClientProps) {
   // Separate main featured and secondary featured
   const mainFeatured = latestNews.find((news: any) => news.featuredType === 'main') || latestNews[0]
@@ -212,6 +220,8 @@ export default function HomePageClient({
       </section>
 
 
+      {elementNav}
+
       {/* TechInsight Section */}
       <section className="mb-6">
         <div className="flex items-center gap-4 mb-4">
@@ -313,6 +323,10 @@ export default function HomePageClient({
       </section>
       )}
 
+
+      {atlasPreview}
+
+      {explained}
 
       {/* Events Section */}
       <section className="mb-6">
