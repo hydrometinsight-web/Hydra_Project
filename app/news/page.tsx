@@ -50,13 +50,14 @@ function NewsPageInner() {
   const [news, setNews] = useState<NewsItem[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
-  const [currentPage, setCurrentPage] = useState(1)
+  const [currentPage, setCurrentPage] = useState(() => parseInt(searchParams.get('page') || '1', 10))
   const [pagination, setPagination] = useState<Pagination | null>(null)
   const [loading, setLoading] = useState(true)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [sortBy, setSortBy] = useState('date-desc')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
+  // Start from the URL so links like /news?search=lithium load filtered on the first fetch
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('search') || '')
+  const [sortBy, setSortBy] = useState(() => searchParams.get('sortBy') || 'date-desc')
+  const [dateFrom, setDateFrom] = useState(() => searchParams.get('dateFrom') || '')
+  const [dateTo, setDateTo] = useState(() => searchParams.get('dateTo') || '')
   const [showFilters, setShowFilters] = useState(false)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
 
@@ -101,6 +102,8 @@ function NewsPageInner() {
   }, [searchParams])
 
   useEffect(() => {
+    // Ignore responses from earlier requests that finish after a newer one
+    let stale = false
     setLoading(true)
     // Fetch news with pagination and filters
     const params = new URLSearchParams()
@@ -124,7 +127,7 @@ function NewsPageInner() {
     fetch(`/api/news?${params.toString()}`)
       .then((res) => res.json())
       .then((data) => {
-        if (data && !data.error) {
+        if (!stale && data && !data.error) {
           setNews(data.news || [])
           setPagination(data.pagination || null)
         }
@@ -132,7 +135,12 @@ function NewsPageInner() {
       .catch((error) => {
         console.error('Error fetching news:', error)
       })
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (!stale) setLoading(false)
+      })
+    return () => {
+      stale = true
+    }
   }, [currentPage, selectedCategory, searchQuery, sortBy, dateFrom, dateTo])
 
   const handleCategoryChange = (categoryId: string) => {
