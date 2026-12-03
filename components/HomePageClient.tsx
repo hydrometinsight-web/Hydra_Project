@@ -17,7 +17,6 @@ interface HomePageClientProps {
   // Server-rendered homepage sections passed in from app/page.tsx
   elementNav?: ReactNode
   atlasPreview?: ReactNode
-  explained?: ReactNode
 }
 
 // Headline cards write the title over the image, so prefer the text-free headline image
@@ -55,7 +54,6 @@ export default function HomePageClient({
   sponsors,
   elementNav,
   atlasPreview,
-  explained,
 }: HomePageClientProps) {
   // Separate main featured and secondary featured
   const mainFeatured = latestNews.find((news: any) => news.featuredType === 'main') || latestNews[0]
@@ -325,8 +323,6 @@ export default function HomePageClient({
 
 
       {atlasPreview}
-
-      {explained}
 
       {/* Events Section */}
       <section className="mb-6">

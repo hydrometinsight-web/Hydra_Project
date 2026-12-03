@@ -1,13 +1,21 @@
 import Link from 'next/link'
+import { geoEqualEarth, geoGraticule10, geoPath } from 'd3-geo'
+import { feature } from 'topojson-client'
+import world from 'world-atlas/countries-110m.json'
 import { CATEGORIES, STATUS, getFacilities, getFacility } from '@/lib/atlas'
 
-// Map frame: equirectangular, cropped to latitudes 72N to 50S where the plants are.
+// Static world map (Natural Earth 1:110m via world-atlas), Antarctica left out.
 const W = 720
-const H = 420
-const LAT_TOP = 72
-const LAT_BOTTOM = -50
-const px = (lng: number) => ((lng + 180) / 360) * W
-const py = (lat: number) => ((LAT_TOP - lat) / (LAT_TOP - LAT_BOTTOM)) * H
+const H = 380
+const LAND: any = (() => {
+  const fc: any = feature(world as any, (world as any).objects.countries)
+  return { ...fc, features: fc.features.filter((f: any) => f.id !== '010') }
+})()
+const projection = geoEqualEarth().fitExtent([[8, 8], [W - 8, H - 8]], LAND)
+const path = geoPath(projection)
+const LAND_PATH = path(LAND) || ''
+const GRATICULE_PATH = path(geoGraticule10()) || ''
+const xy = (lng: number, lat: number) => projection([lng, lat]) || [-100, -100]
 
 const FEATURED = [
   { slug: 'lindian-kangankunde', label: 'Kangankunde' },
@@ -69,24 +77,14 @@ export default function AtlasPreview() {
             aria-label={`Map of ${all.length} plants in the HydroMetInsight Atlas`}
           >
             <rect x="0" y="0" width={W} height={H} rx="8" fill="#0f1a2e" stroke="#2a3a57" />
-            <g stroke="#1c2a44" strokeWidth="1">
-              {[-150, -120, -90, -60, -30, 0, 30, 60, 90, 120, 150].map((lng) => (
-                <line key={lng} x1={px(lng)} y1="0" x2={px(lng)} y2={H} />
-              ))}
-              {[60, 40, 20, -20, -40].map((lat) => (
-                <line key={lat} x1="0" y1={py(lat)} x2={W} y2={py(lat)} />
-              ))}
-            </g>
-            <line x1="0" y1={py(0)} x2={W} y2={py(0)} stroke="#2a3a57" strokeDasharray="4 4" />
-            <text x="10" y={py(0) - 6} fill="#6b7280" fontFamily="ui-monospace, monospace" fontSize="11">
-              EQUATOR
-            </text>
+            <path d={GRATICULE_PATH} fill="none" stroke="#1c2a44" strokeWidth="0.6" />
+            <path d={LAND_PATH} fill="#1f2a3d" stroke="#334155" strokeWidth="0.6" />
             <g>
               {all.map((f) => (
                 <circle
                   key={f.slug}
-                  cx={px(f.lng)}
-                  cy={py(f.lat)}
+                  cx={xy(f.lng, f.lat)[0]}
+                  cy={xy(f.lng, f.lat)[1]}
                   r="4"
                   fill={accent[f.category] || '#9ca3af'}
                   fillOpacity="0.75"
@@ -95,11 +93,11 @@ export default function AtlasPreview() {
             </g>
             {featured.map((f) => (
               <g key={f.slug}>
-                <circle cx={px(f.lng)} cy={py(f.lat)} r="14" fill="#ffffff" fillOpacity="0.12" />
-                <circle cx={px(f.lng)} cy={py(f.lat)} r="6" fill={accent[f.category]} stroke="#fff" strokeWidth="1.5" />
+                <circle cx={xy(f.lng, f.lat)[0]} cy={xy(f.lng, f.lat)[1]} r="14" fill="#ffffff" fillOpacity="0.12" />
+                <circle cx={xy(f.lng, f.lat)[0]} cy={xy(f.lng, f.lat)[1]} r="6" fill={accent[f.category]} stroke="#fff" strokeWidth="1.5" />
                 <text
-                  x={px(f.lng) + 16}
-                  y={py(f.lat) + 5}
+                  x={xy(f.lng, f.lat)[0] + 14}
+                  y={xy(f.lng, f.lat)[1] + 5}
                   fill="#fff"
                   fontFamily="Inter, system-ui, sans-serif"
                   fontSize="14"
