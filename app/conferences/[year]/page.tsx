@@ -131,7 +131,6 @@ export default async function ConferencesYearPage({ params }: { params: { year: 
                             <span> · {e.location}</span>
                           </p>
                         </div>
-                        <span className="font-mono text-xs text-lime-800 shrink-0">{eventShortName(e.title)}</span>
                       </div>
                       {e.description && <p className="text-sm text-gray-600 mt-3 leading-relaxed">{plain(e.description)}</p>}
                       <div className="flex flex-wrap gap-4 mt-3 text-sm font-semibold">
