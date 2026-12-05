@@ -130,7 +130,7 @@ async function getEvents() {
       ...upcomingEventsWhere(),
     },
     orderBy: { startDate: 'asc' },
-    take: 3,
+    take: 20,
   })
   return events
 }

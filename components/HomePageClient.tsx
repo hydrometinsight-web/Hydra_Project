@@ -3,10 +3,9 @@
 import Link from 'next/link'
 import SponsorTracker from '@/components/SponsorTracker'
 import Image from 'next/image'
-import { format } from 'date-fns'
-import { enUS } from 'date-fns/locale'
 import ImagePlaceholder from './ImagePlaceholder'
 import type { ReactNode } from 'react'
+import EventsCarousel from './home/EventsCarousel'
 
 interface HomePageClientProps {
   latestNews: any[]
@@ -324,60 +323,8 @@ export default function HomePageClient({
 
       {atlasPreview}
 
-      {/* Events Section */}
-      <section className="mb-6">
-        <div className="flex items-center gap-4 mb-4">
-          <h2 className="text-2xl lg:text-3xl font-bold text-gray-900">Events</h2>
-          <div className="flex-1 border-b border-gray-300"></div>
-          <Link href="/events" className="text-gray-600 hover:text-lime-700 font-medium text-sm transition-colors">
-            View All →
-          </Link>
-        </div>
-        {events.length === 0 && (
-          <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-600">
-            No upcoming events at the moment.{' '}
-            <Link href="/events" className="font-medium text-gray-900 hover:text-lime-700 transition-colors">
-              Browse all events →
-            </Link>
-          </div>
-        )}
-        <div className={`grid grid-cols-1 ${gridColsFor(events.length)} gap-4`}>
-          {events.map((event) => (
-            <Link key={event.id} href={`/event/${event.slug}`} className="block h-full">
-              <div className="bg-white rounded-xl shadow-md overflow-hidden hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col h-full border border-gray-200">
-                {event.imageUrl ? (
-                  <div className="relative w-full h-48 flex-shrink-0 overflow-hidden bg-gray-100">
-                    <Image
-                      src={event.imageUrl}
-                      alt={event.title}
-                      fill
-                      className="object-contain"
-                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 33vw, 400px"
-                    />
-                  </div>
-                ) : (
-                  <div className="relative w-full h-48 flex-shrink-0">
-                    <ImagePlaceholder />
-                  </div>
-                )}
-                <div className="p-4 flex flex-col flex-grow">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-2 line-clamp-2">
-                    {event.title}
-                  </h3>
-                  {event.description && (
-                    <p className="text-gray-600 text-sm mb-2 line-clamp-2 flex-grow">
-                      {htmlToText(event.description)}
-                    </p>
-                  )}
-                  <div className="text-xs text-gray-500 mt-auto">
-                    {format(new Date(event.startDate), 'MMM d, yyyy', { locale: enUS })} - {event.location}
-                  </div>
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </section>
+      {/* Events Section: horizontal carousel */}
+      <EventsCarousel events={events} htmlToText={htmlToText} />
 
 
       {/* Sponsors Section */}
