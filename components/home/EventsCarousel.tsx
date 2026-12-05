@@ -171,7 +171,7 @@ export default function EventsCarousel({
                       {event.title}
                     </h3>
                     {event.description && (
-                      <p className="text-gray-600 text-sm mb-3 line-clamp-2 flex-grow">{htmlToText(event.description)}</p>
+                      <p className="text-gray-600 text-sm mb-3 line-clamp-2">{htmlToText(event.description)}</p>
                     )}
                     <div className="text-xs text-gray-600 mt-auto">
                       {dateRange(event.startDate, event.endDate)} · {shortPlace(event.location)}
@@ -181,12 +181,15 @@ export default function EventsCarousel({
               )
             })}
           </div>
-          {!atEnd && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute right-0 top-0 bottom-2 w-16 sm:w-24 bg-gradient-to-r from-transparent to-gray-50"
-            />
-          )}
+          {/* Soft fade on whichever edge has more cards behind it */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute left-0 top-0 bottom-2 w-16 sm:w-24 bg-gradient-to-l from-transparent to-gray-50 transition-opacity duration-300 ${atStart ? 'opacity-0' : 'opacity-100'}`}
+          />
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute right-0 top-0 bottom-2 w-16 sm:w-24 bg-gradient-to-r from-transparent to-gray-50 transition-opacity duration-300 ${atEnd ? 'opacity-0' : 'opacity-100'}`}
+          />
         </div>
       )}
 
