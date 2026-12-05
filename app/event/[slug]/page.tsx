@@ -10,6 +10,7 @@ import ImagePlaceholder from '@/components/ImagePlaceholder'
 import SocialShare from '@/components/SocialShare'
 import PDFExportButton from '@/components/PDFExportButton'
 import StructuredData from '@/components/StructuredData'
+import { eventSeoDescription, eventSeoTitle, eventShortName } from '@/lib/eventSeo'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,15 +34,18 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const url = `${baseUrl}/event/${event.slug}`
   const imageUrl = event.imageUrl || `${baseUrl}/og-image.png`
 
+  const seoTitle = eventSeoTitle(event)
+  const seoDescription = eventSeoDescription(event)
+
   return {
-    title: event.title,
-    description: event.description.replace(/<[^>]*>/g, '').substring(0, 160) || 'Learn about upcoming events in hydrometallurgy and critical metals.',
-    keywords: ['hydrometallurgy', 'events', 'conferences', 'critical metals', 'mining events'],
+    title: seoTitle,
+    description: seoDescription,
+    keywords: [eventShortName(event.title), `${eventShortName(event.title)} dates`, 'hydrometallurgy conference', 'battery recycling conference', 'critical metals events'],
     openGraph: {
       type: 'article',
       url,
-      title: event.title,
-      description: event.description.replace(/<[^>]*>/g, '').substring(0, 160) || 'Learn about upcoming events in hydrometallurgy and critical metals.',
+      title: seoTitle,
+      description: seoDescription,
       images: [
         {
           url: imageUrl,
@@ -55,8 +59,8 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     },
     twitter: {
       card: 'summary_large_image',
-      title: event.title,
-      description: event.description.replace(/<[^>]*>/g, '').substring(0, 160) || 'Learn about upcoming events in hydrometallurgy and critical metals.',
+      title: seoTitle,
+      description: seoDescription,
       images: [imageUrl],
     },
     alternates: {
@@ -155,9 +159,14 @@ export default async function EventDetailPage({ params }: { params: { slug: stri
     <>
       <StructuredData data={eventStructuredData} />
       <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12 py-8 max-w-7xl mx-auto">
-        <Link href="/events" className="text-gray-600 hover:text-lime-700 mb-4 inline-block text-sm transition-colors">
-          ← Back to Events
-        </Link>
+        <div className="flex flex-wrap gap-x-6 gap-y-1 mb-4 text-sm">
+          <Link href="/events" className="text-gray-600 hover:text-lime-700 transition-colors">
+            ← Back to Events
+          </Link>
+          <Link href={`/conferences/${event.startDate.getUTCFullYear()}`} className="text-lime-800 hover:text-lime-900 font-semibold transition-colors">
+            All {event.startDate.getUTCFullYear()} conferences →
+          </Link>
+        </div>
 
         <article className="bg-white rounded-xl shadow-md overflow-hidden">
           {event.imageUrl ? (

@@ -218,7 +218,12 @@ function EventsPageInner() {
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12 py-8 max-w-7xl mx-auto">
-      <h1 className="text-4xl font-bold text-gray-900 mb-6">Events</h1>
+      <h1 className="text-4xl font-bold text-gray-900 mb-3">Events</h1>
+      <p className="mb-6 text-sm">
+        <Link href="/conferences/2027" className="font-semibold text-lime-800 hover:text-lime-900">
+          2027 conference guide: every event by month →
+        </Link>
+      </p>
 
       {/* Upcoming / Past tabs */}
       <div className="mb-8 inline-flex rounded-lg border border-gray-200 bg-white p-1 shadow-sm" role="tablist">
