@@ -1,24 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { put } from '@vercel/blob'
-import jwt from 'jsonwebtoken'
 import { sanitizeFilename, validateFileType } from '@/lib/validation'
+import { verifyAdminRequest } from '@/lib/adminAuth'
 
-const JWT_SECRET = process.env.NEXTAUTH_SECRET || 'your-secret-key'
 
-async function verifyToken(request: NextRequest) {
-  const authHeader = request.headers.get('authorization')
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return null
-  }
-
-  try {
-    const token = authHeader.substring(7)
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; role: string }
-    return decoded
-  } catch {
-    return null
-  }
-}
+const verifyToken = verifyAdminRequest
 
 export async function POST(request: NextRequest) {
   const user = await verifyToken(request)

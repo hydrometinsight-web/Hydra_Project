@@ -1,21 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import jwt from 'jsonwebtoken'
 import { emailConfigured, newToken, renderCampaign, sendBatch } from '@/lib/email'
+import { verifyAdminRequest } from '@/lib/adminAuth'
 
 export const maxDuration = 60
 
-const JWT_SECRET = process.env.NEXTAUTH_SECRET || 'your-secret-key'
 
-async function verifyToken(request: NextRequest) {
-  const authHeader = request.headers.get('authorization')
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null
-  try {
-    return jwt.verify(authHeader.substring(7), JWT_SECRET) as { userId: string; role: string }
-  } catch {
-    return null
-  }
-}
+const verifyToken = verifyAdminRequest
 
 export async function POST(request: NextRequest) {
   const user = await verifyToken(request)

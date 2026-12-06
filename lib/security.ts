@@ -1,10 +1,9 @@
 // Security utilities and middleware
 
 import { NextRequest, NextResponse } from 'next/server'
-import jwt from 'jsonwebtoken'
 import { rateLimit, getClientIdentifier } from './rateLimit'
+import { verifyAdminRequest } from '@/lib/adminAuth'
 
-const JWT_SECRET = process.env.NEXTAUTH_SECRET || 'your-secret-key'
 
 export interface AuthUser {
   userId: string
@@ -15,18 +14,7 @@ export interface AuthUser {
  * Verify JWT token from request
  */
 export async function verifyToken(request: NextRequest): Promise<AuthUser | null> {
-  const authHeader = request.headers.get('authorization')
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return null
-  }
-
-  try {
-    const token = authHeader.substring(7)
-    const decoded = jwt.verify(token, JWT_SECRET) as AuthUser
-    return decoded
-  } catch {
-    return null
-  }
+  return verifyAdminRequest(request)
 }
 
 /**

@@ -1,22 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
-import jwt from 'jsonwebtoken'
 import { prisma } from '@/lib/prisma'
+import { verifyAdminRequest } from '@/lib/adminAuth'
 
 export const dynamic = 'force-dynamic'
 
-const JWT_SECRET = process.env.NEXTAUTH_SECRET || 'your-secret-key'
 
-function isAdmin(request: NextRequest) {
-  const auth = request.headers.get('authorization')
-  if (!auth?.startsWith('Bearer ')) return false
-  try {
-    const decoded = jwt.verify(auth.slice(7), JWT_SECRET) as { role?: string }
-    return decoded.role === 'admin'
-  } catch {
-    return false
-  }
-}
 
 function parseDay(value: string | null): Date | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
@@ -29,7 +18,7 @@ const n = (v: unknown) => Number(v ?? 0)
 // Measured analytics for a date range (UTC days, inclusive).
 // Every number returned here is counted, never estimated.
 export async function GET(request: NextRequest) {
-  if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!(await verifyAdminRequest(request))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { searchParams } = new URL(request.url)
   const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z')

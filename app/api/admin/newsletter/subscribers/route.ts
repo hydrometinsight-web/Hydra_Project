@@ -1,21 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import jwt from 'jsonwebtoken'
 import { sanitizeEmail } from '@/lib/validation'
 import { confirmationEmail, newToken, sendEmail } from '@/lib/email'
+import { verifyAdminRequest } from '@/lib/adminAuth'
 
-const JWT_SECRET = process.env.NEXTAUTH_SECRET || 'your-secret-key'
 
-function verifyToken(request: NextRequest) {
-  const authHeader = request.headers.get('authorization')
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null
-  try {
-    const decoded = jwt.verify(authHeader.substring(7), JWT_SECRET) as { userId: string; role: string }
-    return decoded.role === 'admin' ? decoded : null
-  } catch {
-    return null
-  }
-}
+const verifyToken = verifyAdminRequest
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
@@ -30,7 +20,7 @@ async function stats() {
 }
 
 export async function GET(request: NextRequest) {
-  if (!verifyToken(request)) return unauthorized()
+  if (!await verifyToken(request)) return unauthorized()
   try {
     const subscribers = await prisma.newsletter.findMany({
       orderBy: { createdAt: 'desc' },
@@ -46,7 +36,7 @@ export async function GET(request: NextRequest) {
 // Add a subscriber by hand. Default: pending + confirmation email (double opt-in).
 // `confirmed: true` is for people who gave consent another way (e.g. in writing).
 export async function POST(request: NextRequest) {
-  if (!verifyToken(request)) return unauthorized()
+  if (!await verifyToken(request)) return unauthorized()
   try {
     const body = (await request.json()) as { email?: string; confirmed?: boolean }
     const email = sanitizeEmail(body.email || '')
@@ -77,7 +67,7 @@ export async function POST(request: NextRequest) {
 
 // Row actions: unsubscribe, reactivate, resend (confirmation email).
 export async function PATCH(request: NextRequest) {
-  if (!verifyToken(request)) return unauthorized()
+  if (!await verifyToken(request)) return unauthorized()
   try {
     const { ids, action } = (await request.json()) as { ids?: string[]; action?: string }
     if (!ids?.length) return NextResponse.json({ error: 'No subscribers selected' }, { status: 400 })
@@ -122,7 +112,7 @@ export async function PATCH(request: NextRequest) {
 
 // Permanent deletion (GDPR erasure request).
 export async function DELETE(request: NextRequest) {
-  if (!verifyToken(request)) return unauthorized()
+  if (!await verifyToken(request)) return unauthorized()
   try {
     const { ids } = (await request.json()) as { ids?: string[] }
     if (!ids?.length) return NextResponse.json({ error: 'No subscribers selected' }, { status: 400 })

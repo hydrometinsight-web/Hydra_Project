@@ -44,6 +44,19 @@ const statements = [
   )`,
   'CREATE UNIQUE INDEX IF NOT EXISTS "Waitlist_email_product_key" ON "Waitlist"("email", "product")',
   'CREATE INDEX IF NOT EXISTS "Waitlist_product_createdAt_idx" ON "Waitlist"("product", "createdAt")',
+  // Admin security: session revocation, two-factor sign-in, persistent login lockout (Dec 2026)
+  'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "tokenVersion" INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpSecret" TEXT',
+  'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpPendingSecret" TEXT',
+  'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpEnabled" BOOLEAN NOT NULL DEFAULT false',
+  'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "backupCodes" TEXT',
+  `CREATE TABLE IF NOT EXISTS "LoginAttempt" (
+    "key" TEXT NOT NULL,
+    "count" INTEGER NOT NULL DEFAULT 0,
+    "firstAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lockedUntil" TIMESTAMP(3),
+    CONSTRAINT "LoginAttempt_pkey" PRIMARY KEY ("key")
+  )`,
 ]
 
 const prisma = new PrismaClient()

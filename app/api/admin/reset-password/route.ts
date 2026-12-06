@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
     // Update user password
     await prisma.user.update({
       where: { id: user.id },
-      data: { password: hashedPassword },
+      data: { password: hashedPassword, tokenVersion: { increment: 1 } },
     })
 
     // Mark token as used

@@ -16,6 +16,7 @@ import {
   HiChatAlt,
   HiCollection,
   HiClipboardList,
+  HiShieldCheck,
 } from 'react-icons/hi'
 import { getSessionInfo, saveSessionInfo, updateActivity, isSessionValid, clearSession, trackActivity } from '@/lib/adminSecurity'
 
@@ -256,6 +257,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           >
             <HiClipboardList className="w-5 h-5" />
             Waitlist
+          </Link>
+          <Link
+            href="/admin/security"
+            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
+              pathname?.startsWith('/admin/security')
+                ? 'bg-[#93D419] text-white'
+                : 'text-gray-300 hover:bg-gray-800 hover:text-[#93D419]'
+            }`}
+          >
+            <HiShieldCheck className="w-5 h-5" />
+            Security
           </Link>
         </nav>
         <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-gray-800">

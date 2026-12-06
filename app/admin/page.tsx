@@ -10,6 +10,8 @@ function AdminLoginInner() {
   const searchParams = useSearchParams()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const [needsCode, setNeedsCode] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [sessionExpired, setSessionExpired] = useState(false)
@@ -20,6 +22,8 @@ function AdminLoginInner() {
       // Clear any existing session data
       localStorage.removeItem('adminToken')
       localStorage.removeItem('adminSession')
+      // End the server-side session too, so the cookie stops working right away
+      fetch('/api/admin/logout', { method: 'POST' }).catch(() => {})
     }
   }, [searchParams])
 
@@ -34,10 +38,16 @@ function AdminLoginInner() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, ...(needsCode ? { code } : {}) }),
       })
 
       const data = await response.json()
+
+      if (data.requires2fa && !data.token) {
+        setNeedsCode(true)
+        setError(data.error ? 'That code did not work. Try the current code from your app, or a backup code.' : '')
+        return
+      }
 
       if (response.ok && data.token) {
         localStorage.setItem('adminToken', data.token)
@@ -46,18 +56,9 @@ function AdminLoginInner() {
         const { saveSessionInfo } = await import('@/lib/adminSecurity')
         const { trackActivity } = await import('@/lib/adminSecurity')
         
-        // Get IP (if available)
-        let ip = 'unknown'
-        try {
-          const ipResponse = await fetch('https://ipapi.co/json/')
-          const ipData = await ipResponse.json()
-          ip = ipData.ip || 'unknown'
-        } catch {
-          // Ignore IP fetch errors
-        }
-        
-        saveSessionInfo(ip)
-        trackActivity('login', { email, ip })
+        // The server sees the IP itself; no third-party lookup from the admin's browser
+        saveSessionInfo('server-side')
+        trackActivity('login', { email })
         
         // Navigate to dashboard
         router.push('/admin/dashboard')
@@ -148,6 +149,27 @@ function AdminLoginInner() {
             </div>
           </div>
 
+          {needsCode && (
+            <div>
+              <label htmlFor="code" className="block text-sm font-medium text-gray-700 mb-1">
+                Authentication code
+              </label>
+              <input
+                id="code"
+                name="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                required
+                className="appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-[#93D419] focus:border-[#93D419] sm:text-sm tracking-widest"
+                placeholder="6-digit code or backup code"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-gray-500">Open your authenticator app and enter the code for HydroMetInsight.</p>
+            </div>
+          )}
+
           {error && (
             <div className="rounded-md bg-red-50 p-4">
               <div className="text-sm text-red-800">{error}</div>
@@ -160,7 +182,7 @@ function AdminLoginInner() {
               disabled={loading}
               className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-[#93D419] hover:bg-[#7fb315] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#93D419] disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? 'Signing in...' : 'Sign in'}
+              {loading ? 'Signing in...' : needsCode ? 'Verify' : 'Sign in'}
             </button>
           </div>
         </form>

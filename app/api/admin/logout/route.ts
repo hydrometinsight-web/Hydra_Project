@@ -1,26 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
-import jwt from 'jsonwebtoken'
+import { prisma } from '@/lib/prisma'
+import { verifyAdminRequest, clearAdminCookie } from '@/lib/adminAuth'
 
-const JWT_SECRET = process.env.NEXTAUTH_SECRET || 'your-secret-key'
-
+// Signing out revokes every token issued so far for this admin, on every device.
 export async function POST(request: NextRequest) {
+  const res = NextResponse.json({ success: true, message: 'Logged out successfully' })
   try {
-    const authHeader = request.headers.get('authorization')
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7)
-      try {
-        const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; role: string }
-        // Log logout activity (you can extend this to store in database)
-        console.log(`[Admin Logout] User: ${decoded.userId}`)
-      } catch {
-        // Token invalid, but still allow logout
-      }
+    const admin = await verifyAdminRequest(request)
+    if (admin) {
+      await prisma.user.update({ where: { id: admin.userId }, data: { tokenVersion: { increment: 1 } } })
     }
-
-    return NextResponse.json({ success: true, message: 'Logged out successfully' })
   } catch (error) {
     console.error('Error during logout:', error)
-    return NextResponse.json({ success: true, message: 'Logged out successfully' })
   }
+  clearAdminCookie(res)
+  return res
 }
-
