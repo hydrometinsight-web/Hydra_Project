@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import Navbar from './Navbar'
+import AnnouncementBar from './AnnouncementBar'
 import Footer from './Footer'
 
 export default function LayoutWrapper({ children }: { children: React.ReactNode }) {
@@ -15,6 +16,7 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
 
   return (
     <div className="flex flex-col min-h-screen">
+      <AnnouncementBar />
       <Navbar />
       <main className="flex-grow bg-gray-50">
         {children}

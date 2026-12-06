@@ -31,6 +31,19 @@ const statements = [
   // Subscribers who signed up (with the footer consent box) before double opt-in existed count as confirmed.
   `UPDATE "Newsletter" SET "confirmed" = true, "confirmedAt" = "createdAt" WHERE "confirmed" = false AND "confirmedAt" IS NULL AND "createdAt" < TIMESTAMP '2026-12-02 00:00:00'`,
   `UPDATE "Newsletter" SET "token" = md5(random()::text || clock_timestamp()::text || "id") WHERE "token" IS NULL`,
+  // HydroCore simulator waitlist (Dec 2026)
+  `CREATE TABLE IF NOT EXISTS "Waitlist" (
+    "id" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "product" TEXT NOT NULL DEFAULT 'hydrocore',
+    "role" TEXT,
+    "interest" TEXT,
+    "source" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "Waitlist_pkey" PRIMARY KEY ("id")
+  )`,
+  'CREATE UNIQUE INDEX IF NOT EXISTS "Waitlist_email_product_key" ON "Waitlist"("email", "product")',
+  'CREATE INDEX IF NOT EXISTS "Waitlist_product_createdAt_idx" ON "Waitlist"("product", "createdAt")',
 ]
 
 const prisma = new PrismaClient()

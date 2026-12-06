@@ -160,6 +160,20 @@ model Newsletter {
   updatedAt DateTime @updatedAt
 }
 
+// Product waitlists (HydroCore simulator, Dec 2026)
+model Waitlist {
+  id        String   @id @default(cuid())
+  email     String
+  product   String   @default("hydrocore")
+  role      String?
+  interest  String?
+  source    String?
+  createdAt DateTime @default(now())
+
+  @@unique([email, product])
+  @@index([product, createdAt])
+}
+
 model NewsletterCampaign {
   id          String   @id @default(cuid())
   subject     String

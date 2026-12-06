@@ -5,12 +5,13 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 
-const links = [
+const links: { href: string; label: string; badge?: string }[] = [
   { href: '/', label: 'Home' },
   { href: '/news', label: 'News' },
   { href: '/techinsight', label: 'Tech Insights' },
   { href: '/atlas', label: 'Atlas' },
   { href: '/events', label: 'Events' },
+  { href: '/hydrocore', label: 'HydroCore', badge: 'Soon' },
   { href: '/sponsor', label: 'Sponsors' },
   { href: '/calculations', label: 'Calculations' },
 ]
@@ -52,14 +53,19 @@ export default function Navbar() {
             <span className="text-lg font-semibold text-white">HydroMetInsight</span>
           </Link>
 
-          <div className="hidden md:flex items-center space-x-8 ml-auto">
+          <div className="hidden md:flex items-center space-x-5 lg:space-x-8 ml-auto">
             {links.map((l) => (
               <Link
                 key={l.href}
                 href={l.href}
-                className="text-gray-300 hover:text-[#93D419] transition-colors text-sm font-medium"
+                className="inline-flex items-center text-gray-300 hover:text-[#93D419] transition-colors text-sm font-medium"
               >
                 {l.label}
+                {l.badge && (
+                  <span className="ml-1.5 rounded-full border border-[#93D419]/50 bg-[#93D419]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#93D419]">
+                    {l.badge}
+                  </span>
+                )}
               </Link>
             ))}
           </div>
@@ -97,11 +103,16 @@ export default function Navbar() {
                 key={l.href}
                 href={l.href}
                 onClick={() => setOpen(false)}
-                className={`py-3 text-base font-medium border-b border-gray-800/60 last:border-b-0 transition-colors ${
+                className={`flex items-center py-3 text-base font-medium border-b border-gray-800/60 last:border-b-0 transition-colors ${
                   isActive(l.href) ? 'text-[#93D419]' : 'text-gray-200 hover:text-[#93D419]'
                 }`}
               >
                 {l.label}
+                {l.badge && (
+                  <span className="ml-1.5 rounded-full border border-[#93D419]/50 bg-[#93D419]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#93D419]">
+                    {l.badge}
+                  </span>
+                )}
               </Link>
             ))}
           </div>

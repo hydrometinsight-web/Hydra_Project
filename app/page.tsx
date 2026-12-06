@@ -8,6 +8,7 @@ import StructuredData from '@/components/StructuredData'
 import NewsletterPopup from '@/components/NewsletterPopup'
 import ElementNav from '@/components/home/ElementNav'
 import AtlasPreview from '@/components/home/AtlasPreview'
+import HydroCoreTeaser from '@/components/home/HydroCoreTeaser'
 
 export const dynamic = 'force-dynamic'
 
@@ -208,6 +209,7 @@ export default async function Home() {
           sponsors={sponsors}
           elementNav={<ElementNav />}
           atlasPreview={<AtlasPreview />}
+          hydrocoreTeaser={<HydroCoreTeaser />}
         />
       </Suspense>
       <NewsletterPopup />
