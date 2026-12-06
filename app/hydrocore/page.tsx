@@ -10,7 +10,14 @@ export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: '/hydrocore' },
-  openGraph: { title, description, url: '/hydrocore', type: 'website' },
+  openGraph: {
+    title,
+    description,
+    url: '/hydrocore',
+    type: 'website',
+    images: [{ url: '/og-hydrocore.jpg', width: 1200, height: 630, alt: 'HydroCore: a flowsheet simulator built only for hydrometallurgy' }],
+  },
+  twitter: { card: 'summary_large_image', title, description, images: ['/og-hydrocore.jpg'] },
 }
 
 const features = [
