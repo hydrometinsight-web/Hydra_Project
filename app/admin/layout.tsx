@@ -15,6 +15,7 @@ import {
   HiTag,
   HiChatAlt,
   HiCollection,
+  HiClipboardList,
 } from 'react-icons/hi'
 import { getSessionInfo, saveSessionInfo, updateActivity, isSessionValid, clearSession, trackActivity } from '@/lib/adminSecurity'
 
@@ -244,6 +245,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           >
             <HiNewspaper className="w-5 h-5" />
             Newsletter
+          </Link>
+          <Link
+            href="/admin/waitlist"
+            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
+              pathname?.startsWith('/admin/waitlist')
+                ? 'bg-[#93D419] text-white'
+                : 'text-gray-300 hover:bg-gray-800 hover:text-[#93D419]'
+            }`}
+          >
+            <HiClipboardList className="w-5 h-5" />
+            Waitlist
           </Link>
         </nav>
         <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-gray-800">
