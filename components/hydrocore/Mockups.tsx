@@ -69,9 +69,17 @@ export function AppPreview() {
           </dl>
           <div className="mt-5 font-mono text-[11px] tracking-widest text-slate-500">McCABE-THIELE</div>
           <svg role="img" aria-label="Example McCabe-Thiele diagram with four extraction stages" viewBox="0 0 250 140" className="mt-2 w-full rounded-lg bg-[#0b1220]">
-            <path d="M20 125Q70 40 235 22" stroke="#93D419" strokeWidth="2" fill="none" />
-            <path d="M20 125L235 60" stroke="#38bdf8" strokeWidth="2" fill="none" />
-            <path d="M200 70V30H140V88V48H90V103V70H52V114V96H30V122" stroke="#e5e7eb" strokeWidth="1.2" fill="none" opacity=".8" />
+            <path d="M20.0 125.0 L25.4 119.4 L30.8 114.2 L36.1 109.3 L41.5 104.7 L46.9 100.4 L52.2 96.4 L57.6 92.5 L63.0 88.9 L68.4 85.5 L73.8 82.2 L79.1 79.1 L84.5 76.2 L89.9 73.4 L95.2 70.7 L100.6 68.2 L106.0 65.8 L111.4 63.4 L116.8 61.2 L122.1 59.1 L127.5 57.1 L132.9 55.1 L138.2 53.2 L143.6 51.4 L149.0 49.7 L154.4 48.0 L159.8 46.4 L165.1 44.8 L170.5 43.3 L175.9 41.9 L181.2 40.5 L186.6 39.1 L192.0 37.8 L197.4 36.6 L202.8 35.3 L208.1 34.2 L213.5 33.0 L218.9 31.9 L224.2 30.8 L229.6 29.8 L235.0 28.7" stroke="#93D419" strokeWidth="2" fill="none" />
+            <path d="M26.4 125 L235 51.5" stroke="#38bdf8" strokeWidth="2" fill="none" />
+            <path d="M235 51.5 L143.4 51.5 L143.4 83.8 L71.1 83.8 L71.1 109.3 L36.2 109.3 L36.2 121.6 L23.3 121.6" stroke="#e5e7eb" strokeWidth="1.2" fill="none" opacity=".85" />
+            <circle cx="143.4" cy="51.5" r="2.5" fill="#e5e7eb" />
+            <circle cx="71.1" cy="83.8" r="2.5" fill="#e5e7eb" />
+            <circle cx="36.2" cy="109.3" r="2.5" fill="#e5e7eb" />
+            <circle cx="23.3" cy="121.6" r="2.5" fill="#e5e7eb" />
+            <text x="139.4" y="47.5" fontSize="9" fill="#9ca3af" textAnchor="end" fontFamily="IBM Plex Mono, monospace">1</text>
+            <text x="67.1" y="79.8" fontSize="9" fill="#9ca3af" textAnchor="end" fontFamily="IBM Plex Mono, monospace">2</text>
+            <text x="32.2" y="105.3" fontSize="9" fill="#9ca3af" textAnchor="end" fontFamily="IBM Plex Mono, monospace">3</text>
+            <text x="19.3" y="117.6" fontSize="9" fill="#9ca3af" textAnchor="end" fontFamily="IBM Plex Mono, monospace">4</text>
           </svg>
           <p className="mt-2 text-[11px] text-slate-500">Illustrative mock-up, not model output.</p>
         </div>
