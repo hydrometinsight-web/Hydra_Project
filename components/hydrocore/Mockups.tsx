@@ -4,7 +4,7 @@
 export function AppPreview() {
   const units = ['Agitated leach', 'Thickener / CCD', 'Filter press', 'SX mixer-settler', 'Ion exchange', 'Precipitation', 'Crystalliser', 'Electrowinning']
   return (
-    <div className="mx-auto w-full max-w-6xl overflow-hidden rounded-t-2xl border border-[#23314d] bg-[#0f1a2e] shadow-[0_-10px_60px_rgba(147,212,25,0.10)]">
+    <div className="mx-auto w-full max-w-6xl overflow-hidden rounded-2xl border border-[#23314d] bg-[#0f1a2e] shadow-[0_0_60px_rgba(147,212,25,0.10)]">
       <div className="flex h-10 items-center gap-2 border-b border-[#23314d] px-4 text-xs text-slate-400">
         <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
         <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />

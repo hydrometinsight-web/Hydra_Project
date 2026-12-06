@@ -68,7 +68,7 @@ export default function HydroCorePage() {
             <WaitlistForm source="hydrocore-hero" />
           </div>
         </div>
-        <div className="mt-12">
+        <div className="mt-12 pb-16 sm:pb-20">
           <AppPreview />
         </div>
       </section>
