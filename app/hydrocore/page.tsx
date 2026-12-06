@@ -51,7 +51,7 @@ const roadmap = [
 
 export default function HydroCorePage() {
   return (
-    <div className="bg-[#0b1220] text-slate-50">
+    <div className="bg-[#111c33] text-slate-50">
       {/* Hero */}
       <section className="relative overflow-hidden bg-[radial-gradient(900px_500px_at_75%_20%,rgba(147,212,25,0.14),transparent_60%)] px-4 pt-16 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl text-center">
@@ -79,7 +79,7 @@ export default function HydroCorePage() {
           <h2 className="text-2xl font-extrabold sm:text-3xl">What the first release will cover</h2>
           <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {features.map((f) => (
-              <div key={f.k} className="rounded-2xl border border-[#23314d] bg-[#0f1a2e] p-6">
+              <div key={f.k} className="rounded-2xl border border-[#2a3a57] bg-[#16233d] p-6">
                 <div className="font-mono text-xs font-semibold text-[#93D419]">{f.k}</div>
                 <h3 className="mt-2 text-lg font-bold">{f.t}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-300">{f.d}</p>
@@ -131,8 +131,8 @@ export default function HydroCorePage() {
       </section>
 
       {/* Final CTA */}
-      <section id="waitlist" className="px-4 pb-20 pt-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-3xl rounded-3xl border border-[#23314d] bg-[#0f1a2e] p-8 sm:p-10">
+      <section id="waitlist" className="px-4 pb-24 pt-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-3xl rounded-3xl border border-[#2a3a57] bg-[#16233d] p-8 sm:p-10">
           <h2 className="text-2xl font-extrabold sm:text-3xl">Help shape HydroCore</h2>
           <p className="mt-3 text-slate-300">
             Join the waitlist for beta access. Tell us your role and the first circuit you would model, and we will build for it.
@@ -142,6 +142,7 @@ export default function HydroCorePage() {
           </div>
         </div>
       </section>
+      <div aria-hidden="true" className="h-px bg-gradient-to-r from-transparent via-[#93D419]/70 to-transparent" />
     </div>
   )
 }
