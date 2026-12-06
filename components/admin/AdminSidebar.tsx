@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { useEffect, useState } from 'react'
 import {
   HiHome,
@@ -74,11 +75,7 @@ export default function AdminSidebar({ pathname, onLogout }: { pathname: string 
   return (
     <aside className="fixed left-0 top-0 flex h-full w-64 flex-col border-r border-gray-200 bg-white">
       <Link href="/admin/dashboard" className="flex items-center gap-2.5 px-5 pb-4 pt-5 text-[17px] font-extrabold text-gray-900">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0b1220]">
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24">
-            <path d="M7 4l12 8-12 8z" fill="none" stroke="#93D419" strokeWidth="3" strokeLinejoin="round" />
-          </svg>
-        </span>
+        <Image src="/logo1.png" alt="" width={32} height={32} className="h-8 w-8 object-contain" priority />
         HydroMetInsight
       </Link>
       <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Admin">
