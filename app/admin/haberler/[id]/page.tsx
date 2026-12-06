@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import RichTextEditor from '@/components/RichTextEditor'
 import ImageUpload from '@/components/ImageUpload'
+import { PublishControls, PrePublishCheck, publishFields, toLocalInput, type PublishMode } from '@/components/admin/PublishPanel'
 
 interface News {
   id: string
@@ -15,6 +16,7 @@ interface News {
   imageUrl: string | null
   heroImageUrl?: string | null
   published: boolean
+  publishAt?: string | null
   createdAt?: string
   categoryId: string | null
   category: {
@@ -54,7 +56,8 @@ export default function EditNewsPage() {
   const [excerpt, setExcerpt] = useState('')
   const [imageUrl, setImageUrl] = useState('')
   const [heroImageUrl, setHeroImageUrl] = useState('')
-  const [published, setPublished] = useState(false)
+  const [publishMode, setPublishMode] = useState<PublishMode>('draft')
+  const [publishWhen, setPublishWhen] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [categories, setCategories] = useState<Category[]>([])
   const [tags, setTags] = useState<Tag[]>([])
@@ -101,7 +104,11 @@ export default function EditNewsPage() {
           setExcerpt(data.excerpt || '')
           setImageUrl(data.imageUrl || '')
           setHeroImageUrl(data.heroImageUrl || '')
-          setPublished(data.published)
+          if (data.published) setPublishMode('now')
+          else if (data.publishAt) {
+            setPublishMode('schedule')
+            setPublishWhen(toLocalInput(new Date(data.publishAt)))
+          } else setPublishMode('draft')
           setCategoryId(data.categoryId || '')
           // Set selected tags
           if (data.tags && Array.isArray(data.tags)) {
@@ -213,7 +220,7 @@ export default function EditNewsPage() {
           excerpt: excerpt || null,
           imageUrl: imageUrl || null,
           heroImageUrl: heroImageUrl || null,
-          published,
+          ...publishFields(publishMode, publishWhen),
           categoryId: categoryId || null,
           tagIds: selectedTagIds,
         }),
@@ -458,18 +465,17 @@ export default function EditNewsPage() {
             />
           </div>
 
-          <div className="flex items-center">
-            <input
-              id="published"
-              type="checkbox"
-              checked={published}
-              onChange={(e) => setPublished(e.target.checked)}
-              className="h-4 w-4 text-[#93D419] focus:ring-[#93D419] border-gray-300 rounded"
-            />
-            <label htmlFor="published" className="ml-2 block text-sm text-gray-700">
-              Publish immediately
-            </label>
-          </div>
+          <PrePublishCheck
+            title={title}
+            excerpt={excerpt}
+            imageUrl={imageUrl}
+            content={content}
+            categoryId={categoryId}
+            tagCount={selectedTagIds.length}
+            slug={slug}
+          />
+
+          <PublishControls mode={publishMode} setMode={setPublishMode} when={publishWhen} setWhen={setPublishWhen} />
 
           <div className="flex gap-3 pt-4 border-t border-gray-200">
             <button

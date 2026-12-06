@@ -57,6 +57,31 @@ const statements = [
     "lockedUntil" TIMESTAMP(3),
     CONSTRAINT "LoginAttempt_pkey" PRIMARY KEY ("key")
   )`,
+  // Scheduled publishing, approval-sheet sync, settings (Dec 2026)
+  'ALTER TABLE "News" ADD COLUMN IF NOT EXISTS "publishAt" TIMESTAMP(3)',
+  'ALTER TABLE "News" ADD COLUMN IF NOT EXISTS "sourceCode" TEXT',
+  'CREATE INDEX IF NOT EXISTS "News_published_publishAt_idx" ON "News"("published", "publishAt")',
+  `CREATE TABLE IF NOT EXISTS "ApprovalItem" (
+    "code" TEXT NOT NULL,
+    "date" TEXT,
+    "title" TEXT NOT NULL,
+    "sourceUrl" TEXT,
+    "summary" TEXT,
+    "category" TEXT,
+    "importance" INTEGER,
+    "approved" BOOLEAN NOT NULL DEFAULT false,
+    "sheetStatus" TEXT,
+    "sheetLink" TEXT,
+    "note" TEXT,
+    "syncedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ApprovalItem_pkey" PRIMARY KEY ("code")
+  )`,
+  `CREATE TABLE IF NOT EXISTS "Setting" (
+    "key" TEXT NOT NULL,
+    "value" TEXT NOT NULL,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "Setting_pkey" PRIMARY KEY ("key")
+  )`,
 ]
 
 const prisma = new PrismaClient()

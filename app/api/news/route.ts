@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { promoteDueNews } from '@/lib/scheduling'
 
 const ITEMS_PER_PAGE = 12
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
+  await promoteDueNews()
   try {
     const searchParams = request.nextUrl.searchParams
     const page = parseInt(searchParams.get('page') || '1', 10)

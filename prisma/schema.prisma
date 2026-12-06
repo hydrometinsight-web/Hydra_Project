@@ -62,6 +62,8 @@ model News {
   comments    Comment[]
   featuredType String?  // 'main' for main featured, 'secondary1', 'secondary2', 'secondary3' for smaller featured
   tags        NewsTag[]
+  publishAt   DateTime? // scheduled publication time; promoted to published when due
+  sourceCode  String?   // approval-sheet row id, e.g. H-20261206-01
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
@@ -185,6 +187,29 @@ model Waitlist {
 
   @@unique([email, product])
   @@index([product, createdAt])
+}
+
+// Rows mirrored from the Google approval sheet (Dec 2026)
+model ApprovalItem {
+  code        String   @id // H-YYYYMMDD-NN
+  date        String?
+  title       String
+  sourceUrl   String?
+  summary     String?
+  category    String?
+  importance  Int?
+  approved    Boolean  @default(false)
+  sheetStatus String?
+  sheetLink   String?
+  note        String?
+  syncedAt    DateTime @default(now())
+}
+
+// Small key-value settings (hashed sync token, last sync time, ...)
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }
 
 model NewsletterCampaign {

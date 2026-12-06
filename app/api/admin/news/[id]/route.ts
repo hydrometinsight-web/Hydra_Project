@@ -51,7 +51,13 @@ export async function PUT(
 
   try {
     const body = await request.json()
-    const { title, slug, content, excerpt, imageUrl, heroImageUrl, published, categoryId, tagIds } = body
+    const { title, slug, content, excerpt, imageUrl, heroImageUrl, published, categoryId, tagIds, publishAt, sourceCode } = body
+    // Scheduling: a future publishAt keeps the article unpublished until then
+    const scheduleAt = publishAt ? new Date(publishAt) : null
+    if (scheduleAt && (isNaN(scheduleAt.getTime()) || scheduleAt.getTime() < Date.now() - 60_000)) {
+      return NextResponse.json({ error: 'Scheduled time must be in the future' }, { status: 400 })
+    }
+    const isPublished = published === true && !scheduleAt
 
     // Validate required fields
     if (!title || !slug || !content) {
@@ -150,7 +156,9 @@ export async function PUT(
                   : null,
             }
           : {}),
-        published: published === true,
+        published: isPublished,
+        ...(publishAt !== undefined || published === true ? { publishAt: isPublished ? null : scheduleAt } : {}),
+        ...(typeof sourceCode === 'string' ? { sourceCode: sourceCode.trim().slice(0, 40) || null } : {}),
         categoryId: categoryId || null,
       },
       include: {

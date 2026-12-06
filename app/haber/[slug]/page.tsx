@@ -16,6 +16,7 @@ import SocialShare from '@/components/SocialShare'
 import RelatedContent from '@/components/RelatedContent'
 import PDFExportButton from '@/components/PDFExportButton'
 import NewsletterPopup from '@/components/NewsletterPopup'
+import { promoteDueNews } from '@/lib/scheduling'
 
 async function getNews(slug: string) {
   const news = await prisma.news.findUnique({
@@ -100,6 +101,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 }
 
 export default async function NewsDetailPage({ params }: { params: { slug: string } }) {
+  await promoteDueNews()
   const news = await getNews(params.slug)
 
   if (!news || !news.published) {

@@ -9,6 +9,7 @@ import NewsletterPopup from '@/components/NewsletterPopup'
 import ElementNav from '@/components/home/ElementNav'
 import AtlasPreview from '@/components/home/AtlasPreview'
 import HydroCoreTeaser from '@/components/home/HydroCoreTeaser'
+import { promoteDueNews } from '@/lib/scheduling'
 
 export const dynamic = 'force-dynamic'
 
@@ -145,6 +146,7 @@ async function getSponsors() {
 }
 
 export default async function Home() {
+  await promoteDueNews()
   const latestNews = await getFeaturedNews()
   const allNews = await getAllNews()
   const techInsights = await getTechInsights()

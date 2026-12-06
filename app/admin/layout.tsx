@@ -2,22 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
-import Link from 'next/link'
-import {
-  HiHome,
-  HiNewspaper,
-  HiFolder,
-  HiLightBulb,
-  HiCalendar,
-  HiUsers,
-  HiChartBar,
-  HiLogout,
-  HiTag,
-  HiChatAlt,
-  HiCollection,
-  HiClipboardList,
-  HiShieldCheck,
-} from 'react-icons/hi'
+import AdminSidebar from '@/components/admin/AdminSidebar'
 import { getSessionInfo, saveSessionInfo, updateActivity, isSessionValid, clearSession, trackActivity } from '@/lib/adminSecurity'
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -171,115 +156,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
-      {/* Sidebar */}
-      <aside className="w-64 bg-gradient-to-b from-gray-900 via-gray-900 to-black shadow-lg fixed h-full left-0 top-0 overflow-y-auto border-r border-gray-800">
-        <div className="p-6 border-b border-gray-800">
-          <Link href="/admin/dashboard" className="text-xl font-bold text-white">
-            Admin Panel
-          </Link>
-        </div>
-        <nav className="p-4 space-y-2">
-          <Link
-            href="/admin/dashboard"
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-              pathname === '/admin/dashboard'
-                ? 'bg-[#93D419] text-white'
-                : 'text-gray-300 hover:bg-gray-800 hover:text-[#93D419]'
-            }`}
-          >
-            <HiHome className="w-5 h-5" />
-            Dashboard
-          </Link>
-          
-          <Link
-            href="/admin/content"
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-              pathname?.startsWith('/admin/content')
-                ? 'bg-[#93D419] text-white'
-                : 'text-gray-300 hover:bg-gray-800 hover:text-[#93D419]'
-            }`}
-          >
-            <HiCollection className="w-5 h-5" />
-            Content
-          </Link>
-          <Link
-            href="/admin/sponsor"
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-              pathname?.startsWith('/admin/sponsor')
-                ? 'bg-[#93D419] text-white'
-                : 'text-gray-300 hover:bg-gray-800 hover:text-[#93D419]'
-            }`}
-          >
-            <HiUsers className="w-5 h-5" />
-            Sponsors
-          </Link>
-          <Link
-            href="/admin/statistics"
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-              pathname?.startsWith('/admin/statistics')
-                ? 'bg-[#93D419] text-white'
-                : 'text-gray-300 hover:bg-gray-800 hover:text-[#93D419]'
-            }`}
-          >
-            <HiChartBar className="w-5 h-5" />
-            Statistics
-          </Link>
-          <Link
-            href="/admin/yorumlar"
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-              pathname?.startsWith('/admin/yorumlar')
-                ? 'bg-[#93D419] text-white'
-                : 'text-gray-300 hover:bg-gray-800 hover:text-[#93D419]'
-            }`}
-          >
-            <HiChatAlt className="w-5 h-5" />
-            Comments
-          </Link>
-          <Link
-            href="/admin/newsletter"
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-              pathname?.startsWith('/admin/newsletter')
-                ? 'bg-[#93D419] text-white'
-                : 'text-gray-300 hover:bg-gray-800 hover:text-[#93D419]'
-            }`}
-          >
-            <HiNewspaper className="w-5 h-5" />
-            Newsletter
-          </Link>
-          <Link
-            href="/admin/waitlist"
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-              pathname?.startsWith('/admin/waitlist')
-                ? 'bg-[#93D419] text-white'
-                : 'text-gray-300 hover:bg-gray-800 hover:text-[#93D419]'
-            }`}
-          >
-            <HiClipboardList className="w-5 h-5" />
-            Waitlist
-          </Link>
-          <Link
-            href="/admin/security"
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-              pathname?.startsWith('/admin/security')
-                ? 'bg-[#93D419] text-white'
-                : 'text-gray-300 hover:bg-gray-800 hover:text-[#93D419]'
-            }`}
-          >
-            <HiShieldCheck className="w-5 h-5" />
-            Security
-          </Link>
-        </nav>
-        <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-gray-800">
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-300 hover:bg-gray-800 hover:text-[#93D419] transition-colors"
-          >
-            <HiLogout className="w-5 h-5" />
-            Logout
-          </button>
-        </div>
-      </aside>
+    <div className="min-h-screen bg-[#f9fafb] flex">
+      <AdminSidebar pathname={pathname} onLogout={handleLogout} />
 
       {/* Main Content */}
       <main className="flex-1 ml-64">

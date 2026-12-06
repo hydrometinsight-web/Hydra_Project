@@ -40,7 +40,13 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json()
-    const { title, slug, content, excerpt, imageUrl, heroImageUrl, published, categoryId, tagIds } = body
+    const { title, slug, content, excerpt, imageUrl, heroImageUrl, published, categoryId, tagIds, publishAt, sourceCode } = body
+    // Scheduling: a future publishAt keeps the article unpublished until then
+    const scheduleAt = publishAt ? new Date(publishAt) : null
+    if (scheduleAt && (isNaN(scheduleAt.getTime()) || scheduleAt.getTime() < Date.now() - 60_000)) {
+      return NextResponse.json({ error: 'Scheduled time must be in the future' }, { status: 400 })
+    }
+    const isPublished = published === true && !scheduleAt
 
     // Validate required fields
     if (!title || !slug || !content) {
@@ -110,7 +116,9 @@ export async function POST(request: NextRequest) {
           typeof heroImageUrl === 'string' && heroImageUrl.trim() && validateUrl(heroImageUrl.trim())
             ? heroImageUrl.trim()
             : null,
-        published: published === true,
+        published: isPublished,
+        publishAt: isPublished ? null : scheduleAt,
+        sourceCode: typeof sourceCode === 'string' && sourceCode.trim() ? sourceCode.trim().slice(0, 40) : null,
         categoryId: categoryId || null,
         authorId: user.userId,
         tags: tagIds && Array.isArray(tagIds) && tagIds.length > 0 ? {
