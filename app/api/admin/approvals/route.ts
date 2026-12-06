@@ -12,9 +12,9 @@ export async function GET(request: NextRequest) {
   const site = await siteStatusFor(items.map((i) => i.code))
   const last = await prisma.setting.findUnique({ where: { key: 'approvalLastSync' } })
   const rows = items.map((i) => {
-    const s = site[i.code]
+    const s = site[i.code] as (typeof site)[string] | undefined
     const sheetSaysLive = /yayında|sitede var/i.test(i.sheetStatus || '')
-    const state = s?.state || (sheetSaysLive ? 'live' : i.approved ? 'waiting' : 'not-approved')
+    const state: 'live' | 'scheduled' | 'draft' | 'waiting' | 'not-approved' = s?.state || (sheetSaysLive ? 'live' : i.approved ? 'waiting' : 'not-approved')
     return { ...i, state, siteLink: s?.link || i.sheetLink || null, newsId: s?.newsId || null }
   })
   return NextResponse.json({
