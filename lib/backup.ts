@@ -9,6 +9,8 @@ import { prisma } from '@/lib/prisma'
 const PREFIX = 'backups/'
 const KEEP_DAYS = 30
 const MAGIC = Buffer.from('HMIB1')
+// Same store as image uploads; this project names its token codejunx_READ_WRITE_TOKEN.
+const token = () => process.env.BLOB_READ_WRITE_TOKEN || process.env.codejunx_READ_WRITE_TOKEN
 
 function key(): Buffer {
   const base = process.env.BACKUP_KEY || process.env.NEXTAUTH_SECRET
@@ -66,7 +68,7 @@ async function dump() {
 export type BackupInfo = { pathname: string; url: string; size: number; uploadedAt: string }
 
 export async function listBackups(): Promise<BackupInfo[]> {
-  const { blobs } = await list({ prefix: PREFIX, limit: 200 })
+  const { blobs } = await list({ prefix: PREFIX, limit: 200, token: token() })
   return blobs
     .map((b) => ({ pathname: b.pathname, url: b.url, size: b.size, uploadedAt: new Date(b.uploadedAt).toISOString() }))
     .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
@@ -86,11 +88,12 @@ export async function runBackup(opts: { minHours?: number; reason?: string } = {
     access: 'public', // the file is encrypted; the URL alone reveals nothing
     addRandomSuffix: true,
     contentType: 'application/octet-stream',
+    token: token(),
   })
   // Retention
   const cutoff = Date.now() - KEEP_DAYS * 86400_000
   const old = existing.filter((b) => Date.parse(b.uploadedAt) < cutoff)
-  if (old.length) await del(old.map((b) => b.url))
+  if (old.length) await del(old.map((b) => b.url), { token: token() })
   await prisma.setting.upsert({
     where: { key: 'lastBackupAt' },
     create: { key: 'lastBackupAt', value: data.createdAt },

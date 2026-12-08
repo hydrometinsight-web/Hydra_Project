@@ -168,16 +168,16 @@ export default function ApprovalsPage() {
               )}
             </li>
             <li>
-              In the sheet open <b>Extensions → Apps Script</b>, replace the code with the script below and save.{' '}
+              In the sheet open <b>Extensions → Apps Script</b>, replace the code with the script below, save, and reload the sheet.{' '}
               <button type="button" onClick={() => copy(APPROVAL_SYNC_SCRIPT, 'script')} className="font-semibold text-lime-700 hover:underline">
                 {copied === 'script' ? 'Copied' : 'Copy script'}
               </button>
             </li>
             <li>
-              Run <code className="rounded bg-gray-100 px-1">setToken</code> once and paste the token.
+              In the sheet menu choose <b>HydroMetInsight → Set sync token</b> and paste the token.
             </li>
             <li>
-              Run <code className="rounded bg-gray-100 px-1">installTrigger</code> once and allow the Google permission prompt. The sheet then syncs every 15 minutes.
+              Choose <b>HydroMetInsight → Start auto-sync</b> and allow the Google permission prompt. The sheet then syncs every 15 minutes.
             </li>
           </ol>
           <details className="mt-3">

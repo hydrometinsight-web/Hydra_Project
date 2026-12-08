@@ -2,13 +2,26 @@
 // Shown in the admin (Approval queue → Connect the sheet). The token is never stored in the script code.
 export const APPROVAL_SYNC_SCRIPT = String.raw`/**
  * HydroMetInsight approval-sheet sync
- * 1. Extensions → Apps Script, paste this file, save.
- * 2. Run setToken once and paste the token from the admin panel.
- * 3. Run installTrigger once (approve the Google permission prompt).
- * The sheet then syncs every 15 minutes. Run syncApprovals to sync right away.
+ * 1. Extensions → Apps Script, paste this file, save, reload the sheet.
+ * 2. Menu HydroMetInsight → Set sync token (paste the token from the admin panel).
+ * 3. Menu HydroMetInsight → Start auto-sync (approve the Google permission prompt).
+ * The sheet then syncs every 15 minutes. "Sync now" syncs right away.
  */
 const SITE = 'https://www.hydrometinsight.com';
 const SHEET_NAME = 'Haberler';
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('HydroMetInsight')
+    .addItem('Set sync token', 'setToken')
+    .addItem('Start auto-sync (every 15 min)', 'installTrigger')
+    .addItem('Sync now', 'syncNow')
+    .addToUi();
+}
+
+function syncNow() {
+  syncApprovals();
+  SpreadsheetApp.getActive().toast('Synced with hydrometinsight.com');
+}
 
 function setToken() {
   const ui = SpreadsheetApp.getUi();
@@ -24,7 +37,7 @@ function installTrigger() {
     if (t.getHandlerFunction() === 'syncApprovals') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('syncApprovals').timeBased().everyMinutes(15).create();
-  syncApprovals();
+  syncNow();
 }
 
 function syncApprovals() {
