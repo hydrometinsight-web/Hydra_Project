@@ -1,7 +1,17 @@
 import { prisma } from '@/lib/prisma'
 import Image from 'next/image'
 import Link from 'next/link'
+import type { Metadata } from 'next'
 import SponsorTracker from '@/components/SponsorTracker'
+import { NOINDEX } from '@/lib/thinContent'
+
+export const revalidate = 600
+
+// With no active sponsors the page is only a placeholder, so it stays out of the index.
+export async function generateMetadata(): Promise<Metadata> {
+  const n = await prisma.sponsor.count({ where: { active: true } }).catch(() => 0)
+  return n === 0 ? { robots: NOINDEX } : {}
+}
 
 async function getSponsors() {
   const sponsors = await prisma.sponsor.findMany({

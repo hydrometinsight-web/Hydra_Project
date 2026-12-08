@@ -11,6 +11,7 @@ import SocialShare from '@/components/SocialShare'
 import PDFExportButton from '@/components/PDFExportButton'
 import StructuredData from '@/components/StructuredData'
 import { eventSeoDescription, eventSeoTitle, eventShortName } from '@/lib/eventSeo'
+import { isThinEvent, NOINDEX } from '@/lib/thinContent'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,6 +41,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   return {
     title: seoTitle,
     description: seoDescription,
+    ...(isThinEvent(event.description) ? { robots: NOINDEX } : {}),
     keywords: [eventShortName(event.title), `${eventShortName(event.title)} dates`, 'hydrometallurgy conference', 'battery recycling conference', 'critical metals events'],
     openGraph: {
       type: 'article',

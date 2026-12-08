@@ -7,6 +7,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import ImagePlaceholder from '@/components/ImagePlaceholder'
+import { isThinCategory, NOINDEX } from '@/lib/thinContent'
 
 // Category landing pages, e.g. /category/battery-recycling.
 // Refreshed every 5 minutes so new articles appear without a redeploy.
@@ -61,6 +62,7 @@ export async function generateMetadata({
     description,
     keywords: [category.name, `${category.name} news`, 'hydrometallurgy', 'critical metals'],
     alternates: { canonical: url },
+    ...(isThinCategory(data.total) ? { robots: NOINDEX } : {}),
     openGraph: { type: 'website', url, title: `${title} | ${SITE_NAME}`, description },
     twitter: { card: 'summary', title: `${title} | ${SITE_NAME}`, description },
   }

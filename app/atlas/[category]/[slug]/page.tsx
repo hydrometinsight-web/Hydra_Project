@@ -7,6 +7,7 @@ import { geoMercator, geoPath } from 'd3-geo'
 import { feature } from 'topojson-client'
 import world from 'world-atlas/countries-110m.json'
 import { prisma } from '@/lib/prisma'
+import { FACILITY_PAGES_INDEXED, NOINDEX } from '@/lib/thinContent'
 import { SITE_URL } from '@/lib/site'
 import { getFacilities, getFacility, formatCapacity, STATUS, COMPANY_TYPE, PROCESS, categoryById, facilityHref } from '@/lib/atlas'
 
@@ -30,6 +31,7 @@ export function generateMetadata({ params }: { params: { category: string; slug:
     title,
     description,
     alternates: { canonical: facilityHref(f) },
+    ...(FACILITY_PAGES_INDEXED ? {} : { robots: NOINDEX }),
     openGraph: { title, description, url: `${SITE_URL}${facilityHref(f)}`, type: 'article' },
   }
 }

@@ -2,6 +2,7 @@ import { SITE_URL } from '@/lib/site'
 import { MetadataRoute } from 'next'
 import { prisma } from '@/lib/prisma'
 import { getFacilities, CATEGORIES, facilityHref } from '@/lib/atlas'
+import { FACILITY_PAGES_INDEXED, isThinCategory, isThinEvent } from '@/lib/thinContent'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL
@@ -56,7 +57,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly' as const,
       priority: 0.8,
     })),
-    ...getFacilities().map((f) => ({
+    ...(FACILITY_PAGES_INDEXED ? getFacilities() : []).map((f) => ({
       url: `${baseUrl}${facilityHref(f)}`,
       lastModified: new Date(f.lastVerified),
       changeFrequency: 'monthly' as const,
@@ -82,12 +83,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
     {
       url: `${baseUrl}/about`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/sponsor`,
       lastModified: new Date(),
       changeFrequency: 'monthly',
       priority: 0.6,
@@ -125,9 +120,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const categories = await prisma.category.findMany({
     // 'platform-updates' only holds site announcements, so it stays out of the sitemap
     where: { news: { some: { published: true } }, slug: { not: 'platform-updates' } },
-    select: { slug: true, updatedAt: true, news: { where: { published: true }, select: { updatedAt: true }, orderBy: { updatedAt: 'desc' }, take: 1 } },
+    select: { slug: true, updatedAt: true, _count: { select: { news: { where: { published: true } } } }, news: { where: { published: true }, select: { updatedAt: true }, orderBy: { updatedAt: 'desc' }, take: 1 } },
   })
-  const categoryPages: MetadataRoute.Sitemap = categories.map((c) => ({
+  const categoryPages: MetadataRoute.Sitemap = categories.filter((c) => !isThinCategory(c._count.news)).map((c) => ({
     url: `${baseUrl}/category/${c.slug}`,
     lastModified: c.news[0]?.updatedAt || c.updatedAt,
     changeFrequency: 'daily' as const,
@@ -163,10 +158,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     select: {
       slug: true,
       updatedAt: true,
+      description: true,
     },
   })
 
-  const eventPages: MetadataRoute.Sitemap = events.map((item) => ({
+  const eventPages: MetadataRoute.Sitemap = events.filter((e) => !isThinEvent(e.description)).map((item) => ({
     url: `${baseUrl}/event/${item.slug}`,
     lastModified: item.updatedAt,
     changeFrequency: 'monthly' as const,

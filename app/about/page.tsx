@@ -26,76 +26,77 @@ export default function AboutPage() {
         </div>
       </div>
 
-      {/* Main Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
-        {/* Mission */}
-        <div className="bg-white rounded-xl shadow-md p-8 hover:shadow-xl transition-shadow">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-12 h-12 bg-[#93D419] rounded-lg flex items-center justify-center">
-              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <h2 className="text-2xl font-bold text-gray-900">Our Mission</h2>
-          </div>
-          <p className="text-gray-600 leading-relaxed">
-            To provide comprehensive, accurate, and timely information about hydrometallurgy, 
-            connecting professionals, researchers, and enthusiasts in the field.
-          </p>
-        </div>
-
-        {/* Vision */}
-        <div className="bg-white rounded-xl shadow-md p-8 hover:shadow-xl transition-shadow">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-12 h-12 bg-[#93D419] rounded-lg flex items-center justify-center">
-              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-              </svg>
-            </div>
-            <h2 className="text-2xl font-bold text-gray-900">Our Vision</h2>
-          </div>
-          <p className="text-gray-600 leading-relaxed">
-            To become the leading platform for hydrometallurgy knowledge sharing, 
-            fostering innovation and collaboration across the industry.
-          </p>
-        </div>
-
-        {/* Values */}
-        <div className="bg-white rounded-xl shadow-md p-8 hover:shadow-xl transition-shadow">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-12 h-12 bg-[#93D419] rounded-lg flex items-center justify-center">
-              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-              </svg>
-            </div>
-            <h2 className="text-2xl font-bold text-gray-900">Our Values</h2>
-          </div>
-          <p className="text-gray-600 leading-relaxed">
-            Excellence, integrity, and innovation guide everything we do. 
-            We are committed to delivering quality content and fostering a vibrant community.
-          </p>
-        </div>
-      </div>
-
-      {/* About Content */}
+      {/* What we cover and how we work */}
       <div className="bg-white rounded-xl shadow-md p-8 lg:p-12 mb-12">
-        <h2 className="text-3xl font-bold text-gray-900 mb-6">Who We Are</h2>
-        <div className="prose prose-lg max-w-none" style={{ textAlign: 'inherit' }}>
-          <p className="text-gray-600 leading-relaxed mb-6">
-            HydroMetInsight is a dedicated platform for professionals, researchers, and enthusiasts 
-            in the field of hydrometallurgy. We provide the latest news, technical insights, 
-            research developments, and industry updates to keep you informed and connected.
+        <div className="prose prose-lg max-w-none text-gray-700">
+          <h2>What HydroMetInsight is</h2>
+          <p>
+            HydroMetInsight is an independent news and reference site about hydrometallurgy: the water-based chemistry used to
+            recover metals from ores, concentrates and scrap. We follow the parts of the industry that are changing fastest:
+            battery recycling and black mass refining, lithium, nickel and cobalt chemicals, rare earth separation, and the
+            policies and supply contracts that decide where new plants are built.
           </p>
-          <p className="text-gray-600 leading-relaxed mb-6">
-            Our team consists of experienced professionals with deep knowledge in hydrometallurgy, 
-            materials science, and related fields. We are passionate about sharing knowledge 
-            and fostering collaboration within the hydrometallurgy community.
+          <p>
+            The site is written for process engineers, metallurgists, researchers and the people who fund and buy from these
+            plants. A typical article answers three questions: what happened, how the process works, and what it changes for
+            capacity, cost or supply.
           </p>
-          <p className="text-gray-600 leading-relaxed">
-            Whether you are a researcher looking for the latest developments, a professional 
-            seeking industry insights, or a student exploring the field, HydroMetInsight is 
-            your go-to resource for all things hydrometallurgy.
+
+          <h2>Who runs it</h2>
+          <p>
+            HydroMetInsight was founded by Emre Kaçaner, who edits the site and is responsible for what it publishes. Questions,
+            corrections and story tips reach him through the <a href="/sorular">contact page</a>.
+          </p>
+
+          <h2>How articles are made</h2>
+          <ul>
+            <li>
+              <strong>Primary sources first.</strong> Stories start from company releases, stock-exchange filings, government
+              decisions, patents and peer-reviewed papers. Every article ends with a list of the sources it used, with links.
+            </li>
+            <li>
+              <strong>Each story is reviewed before publication.</strong> Candidate stories go into an approval list; only approved
+              items are written up, and each one is checked for numbers, names and dates against its sources.
+            </li>
+            <li>
+              <strong>Context, not copies.</strong> We do not republish press releases. Articles explain the chemistry and the
+              equipment involved, compare the project with similar plants, and point out what is still unproven.
+            </li>
+            <li>
+              <strong>Images are credited.</strong> Cover photos come from the company in the story and are credited on the image.
+            </li>
+            <li>
+              <strong>Corrections.</strong> When we get something wrong we fix it in the article and say what changed.
+            </li>
+          </ul>
+          <p>
+            The full rules are in our <a href="/editorial">editorial policy</a>.
+          </p>
+
+          <h2>What else is on the site</h2>
+          <ul>
+            <li>
+              <a href="/atlas">Facility Atlas</a>: a map of battery recycling and rare earth plants with their status, capacity
+              and process route.
+            </li>
+            <li>
+              <a href="/techinsight">TechInsight</a>: longer technical articles on leaching, solvent extraction and other unit
+              operations.
+            </li>
+            <li>
+              <a href="/events">Events</a> and <a href="/conferences/2027">the 2027 conference calendar</a>.
+            </li>
+            <li>
+              <a href="/calculations">Engineering calculators</a> for molecular weights, units and acid demand in battery
+              recycling.
+            </li>
+          </ul>
+
+          <h2>Independence and advertising</h2>
+          <p>
+            HydroMetInsight is free to read and is paid for by advertising and clearly labelled sponsorships. Sponsors do not
+            choose or review our articles, and sponsored content is always marked as such. See our{' '}
+            <a href="/privacy">privacy policy</a> for how advertising cookies are used.
           </p>
         </div>
       </div>
@@ -155,7 +156,7 @@ export default function AboutPage() {
       <div className="bg-gray-900 rounded-xl shadow-lg p-8 lg:p-12 text-center">
         <h2 className="text-3xl font-bold text-white mb-4">Get in Touch</h2>
         <p className="text-gray-300 text-lg mb-6 max-w-2xl mx-auto">
-          Have questions or want to contribute? We'd love to hear from you!
+          Questions, corrections or a story we should look at? Write to us.
         </p>
         <a
           href="/sorular"
