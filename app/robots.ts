@@ -2,7 +2,7 @@ import { SITE_URL } from '@/lib/site'
 import { MetadataRoute } from 'next'
 
 // Search engines and AI search/answer engines that may read the public site.
-// Everything public is allowed; only the admin panel and API are excluded.
+// Everything public is allowed; the admin panel, the API and the invite-only HydroCore demo are excluded.
 const CRAWLERS = [
   '*',
   'Googlebot',
@@ -26,7 +26,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: CRAWLERS.map((userAgent) => ({
       userAgent,
       allow: '/',
-      disallow: ['/admin/', '/api/'],
+      disallow: ['/admin/', '/api/', '/hydrocore/demo'],
     })),
     sitemap: [`${SITE_URL}/sitemap.xml`, `${SITE_URL}/news-sitemap.xml`],
     host: SITE_URL,

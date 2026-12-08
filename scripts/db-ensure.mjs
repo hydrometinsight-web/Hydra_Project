@@ -44,6 +44,20 @@ const statements = [
   )`,
   'CREATE UNIQUE INDEX IF NOT EXISTS "Waitlist_email_product_key" ON "Waitlist"("email", "product")',
   'CREATE INDEX IF NOT EXISTS "Waitlist_product_createdAt_idx" ON "Waitlist"("product", "createdAt")',
+  // HydroCore demo invite codes (Dec 2026)
+  `CREATE TABLE IF NOT EXISTS "DemoInvite" (
+    "id" TEXT NOT NULL,
+    "codeHash" TEXT NOT NULL,
+    "codeHint" TEXT NOT NULL,
+    "label" TEXT NOT NULL,
+    "email" TEXT,
+    "uses" INTEGER NOT NULL DEFAULT 0,
+    "lastUsedAt" TIMESTAMP(3),
+    "revokedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "DemoInvite_pkey" PRIMARY KEY ("id")
+  )`,
+  'CREATE UNIQUE INDEX IF NOT EXISTS "DemoInvite_codeHash_key" ON "DemoInvite"("codeHash")',
   // Admin security: session revocation, two-factor sign-in, persistent login lockout (Dec 2026)
   'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "tokenVersion" INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpSecret" TEXT',

@@ -16,6 +16,7 @@ import {
   HiDatabase,
   HiShieldCheck,
   HiLogout,
+  HiKey,
 } from 'react-icons/hi'
 
 type Badges = { approvals: number; waitlist: number; name: string; twoFactor: boolean }
@@ -41,6 +42,7 @@ const groups: { title: string; items: { href: string; label: string; icon: typeo
     items: [
       { href: '/admin/newsletter', label: 'Newsletter', icon: HiMail },
       { href: '/admin/waitlist', label: 'HydroCore waitlist', icon: HiUserGroup, badge: 'waitlist' },
+      { href: '/admin/hydrocore-demo', label: 'HydroCore demo', icon: HiKey },
       { href: '/admin/yorumlar', label: 'Comments', icon: HiChatAlt },
     ],
   },

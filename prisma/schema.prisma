@@ -189,6 +189,19 @@ model Waitlist {
   @@index([product, createdAt])
 }
 
+// Invite codes for the HydroCore early demo (/hydrocore/demo). Only a hash of each code is stored.
+model DemoInvite {
+  id         String    @id @default(cuid())
+  codeHash   String    @unique
+  codeHint   String
+  label      String
+  email      String?
+  uses       Int       @default(0)
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+}
+
 // Rows mirrored from the Google approval sheet (Dec 2026)
 model ApprovalItem {
   code        String   @id // H-YYYYMMDD-NN
