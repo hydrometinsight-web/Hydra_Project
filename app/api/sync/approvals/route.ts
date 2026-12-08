@@ -31,22 +31,27 @@ export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { rows?: Row[] }
   const rows = (body.rows || []).filter((r) => r && /^H-\d{8}-\d{2}$/.test(String(r.code || '')) && r.title).slice(0, 2000)
 
-  for (const r of rows) {
-    const data = {
-      date: clip(r.date, 20),
-      title: String(r.title).slice(0, 500),
-      sourceUrl: clip(r.source, 1000),
-      summary: clip(r.summary, 4000),
-      category: clip(r.category, 80),
-      importance: r.importance ? Number(r.importance) || null : null,
-      approved: String(r.approval || '').trim().toLowerCase() === 'evet',
-      sheetStatus: clip(r.status, 200),
-      sheetLink: clip(r.link, 1000),
-      note: clip(r.note, 4000),
-      syncedAt: new Date(),
-    }
-    await prisma.approvalItem.upsert({ where: { code: r.code }, create: { code: r.code, ...data }, update: data })
-  }
+  // One transaction instead of one round trip per row: the sheet's request must finish well
+  // inside Apps Script's 60-second fetch limit.
+  const now = new Date()
+  await prisma.$transaction(
+    rows.map((r) => {
+      const data = {
+        date: clip(r.date, 20),
+        title: String(r.title).slice(0, 500),
+        sourceUrl: clip(r.source, 1000),
+        summary: clip(r.summary, 4000),
+        category: clip(r.category, 80),
+        importance: r.importance ? Number(r.importance) || null : null,
+        approved: String(r.approval || '').trim().toLowerCase() === 'evet',
+        sheetStatus: clip(r.status, 200),
+        sheetLink: clip(r.link, 1000),
+        note: clip(r.note, 4000),
+        syncedAt: now,
+      }
+      return prisma.approvalItem.upsert({ where: { code: r.code }, create: { code: r.code, ...data }, update: data })
+    })
+  )
   await backfillSourceCodes(rows.map((r) => ({ code: r.code, link: r.link })))
   await prisma.setting.upsert({
     where: { key: 'approvalLastSync' },

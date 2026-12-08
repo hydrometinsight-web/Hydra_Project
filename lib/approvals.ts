@@ -51,11 +51,11 @@ export async function siteStatusFor(codes: string[]) {
 
 /** Links articles to sheet rows when the sheet already holds the article's URL. */
 export async function backfillSourceCodes(rows: { code: string; link?: string | null }[]) {
-  for (const r of rows) {
+  const ops = rows.flatMap((r) => {
     const m = r.link?.match(/hydrometinsight\.com\/haber\/([a-z0-9-]+)/)
-    if (!m) continue
-    await prisma.news.updateMany({ where: { slug: m[1], sourceCode: null }, data: { sourceCode: r.code } })
-  }
+    return m ? [prisma.news.updateMany({ where: { slug: m[1], sourceCode: null }, data: { sourceCode: r.code } })] : []
+  })
+  if (ops.length) await prisma.$transaction(ops)
 }
 
 /** Approved sheet rows that are not on the site yet (no linked article and the sheet does not say live). */
