@@ -3,7 +3,7 @@
 // AdSense reviews the indexed site as a whole, so thin templated pages count against it.
 
 export const MIN_CATEGORY_ARTICLES = 3
-export const MIN_EVENT_DESCRIPTION_CHARS = 700
+export const MIN_EVENT_DESCRIPTION_CHARS = 1500
 
 const textLength = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length
 
