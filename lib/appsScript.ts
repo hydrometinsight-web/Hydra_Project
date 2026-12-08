@@ -70,7 +70,10 @@ function syncApprovals() {
     const s = statuses[r.code];
     if (!s) return;
     // Only write when the site knows more; richer notes like "Yayında (LinkedIn ...)" are kept.
-    if (s.status && r.status.indexOf(s.status) !== 0) sh.getRange(r._row, I.st + 1).setValue(s.status);
+    if (s.status && r.status.indexOf(s.status) !== 0) {
+      const note = r.status.match(/\s*\(.*\)\s*$/); // keep "(LinkedIn ...)" notes
+      sh.getRange(r._row, I.st + 1).setValue(s.status + (note ? ' ' + note[0].trim() : ''));
+    }
     if (s.link && r.link !== s.link) sh.getRange(r._row, I.link + 1).setValue(s.link);
   });
 }
