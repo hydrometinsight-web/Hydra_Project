@@ -36,23 +36,104 @@ function Badge() {
 
 function Flowsheet() {
   return (
-    <svg role="img" aria-label="Example solvent extraction circuit: PLS to extraction, stripping and electrowinning" viewBox="0 30 560 190" className="w-full max-w-[560px]" fill="none">
-      <path d="M70 110H150M250 110H310M410 110H470" stroke="#93D419" strokeWidth="2" />
-      <path d="M200 150V180H360V150" stroke="#38bdf8" strokeWidth="2" strokeDasharray="5 4" />
-      <g fill="#111c33" stroke="#475569" strokeWidth="1.5">
-        <rect x="10" y="80" width="60" height="60" rx="8" />
-        <rect x="150" y="70" width="100" height="80" rx="8" />
-        <rect x="310" y="70" width="100" height="80" rx="8" />
-        <rect x="470" y="80" width="80" height="60" rx="8" />
+    <svg
+      role="img"
+      aria-label="Example copper solvent extraction circuit: PLS feeds three extraction stages, loaded organic goes to two stripping stages, rich electrolyte goes to electrowinning"
+      viewBox="0 0 680 250"
+      className="w-full"
+      fill="none"
+      shapeRendering="geometricPrecision"
+      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+    >
+      <defs>
+        <marker id="aq" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0L8 4L0 8z" fill="#93D419" />
+        </marker>
+        <marker id="org" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0 0L8 4L0 8z" fill="#38bdf8" />
+        </marker>
+      </defs>
+
+      {/* section labels */}
+      <g fontSize="11" fontWeight="600" letterSpacing="1.5" fill="#94a3b8">
+        <text x="150" y="80">EXTRACTION</text>
+        <text x="410" y="80">STRIPPING</text>
+        <text x="604" y="80">EW</text>
       </g>
-      <g fontFamily="ui-monospace, monospace" fontSize="12" fill="#e5e7eb" textAnchor="middle">
-        <text x="40" y="114">PLS</text>
-        <text x="200" y="106">Extraction</text>
-        <text x="200" y="124" fill="#94a3b8">3 stages</text>
-        <text x="360" y="106">Stripping</text>
-        <text x="360" y="124" fill="#94a3b8">2 stages</text>
-        <text x="510" y="114">EW</text>
-        <text x="280" y="200" fill="#38bdf8">organic recycle</text>
+      <line x1="150" y1="86" x2="356" y2="86" stroke="#1f2b45" />
+      <line x1="410" y1="86" x2="544" y2="86" stroke="#1f2b45" />
+
+      {/* PLS tank */}
+      <path d="M28 96h64v44a6 6 0 01-6 6H34a6 6 0 01-6-6z" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+      <path d="M30 116h60" stroke="#93D419" strokeOpacity="0.5" />
+      <text x="60" y="166" fill="#e5e7eb" fontSize="12" textAnchor="middle">PLS</text>
+      <text x="60" y="181" fill="#94a3b8" fontSize="10" textAnchor="middle">Cu²⁺ leach liquor</text>
+
+      {/* aqueous: PLS into E1, out of E3 as raffinate */}
+      <path d="M92 113H146" stroke="#93D419" strokeWidth="2" markerEnd="url(#aq)" />
+      <path d="M212 113H222M284 113H294" stroke="#93D419" strokeWidth="2" />
+      <path d="M356 122V212H270" stroke="#93D419" strokeWidth="2" markerEnd="url(#aq)" />
+      <text x="262" y="216" fill="#94a3b8" fontSize="10" textAnchor="end">Raffinate → leach</text>
+
+        <g>
+          <rect x="150" y="96" width="22" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+          <rect x="172" y="96" width="40" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+          <line x1="172" y1="113" x2="212" y2="113" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
+          <text x="181" y="148" fill="#cbd5e1" fontSize="11" textAnchor="middle">E1</text>
+        </g>
+        <g>
+          <rect x="222" y="96" width="22" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+          <rect x="244" y="96" width="40" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+          <line x1="244" y1="113" x2="284" y2="113" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
+          <text x="253" y="148" fill="#cbd5e1" fontSize="11" textAnchor="middle">E2</text>
+        </g>
+        <g>
+          <rect x="294" y="96" width="22" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+          <rect x="316" y="96" width="40" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+          <line x1="316" y1="113" x2="356" y2="113" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
+          <text x="325" y="148" fill="#cbd5e1" fontSize="11" textAnchor="middle">E3</text>
+        </g>
+        <g>
+          <rect x="410" y="96" width="22" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+          <rect x="432" y="96" width="40" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+          <line x1="432" y1="113" x2="472" y2="113" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
+          <text x="441" y="148" fill="#cbd5e1" fontSize="11" textAnchor="middle">S1</text>
+        </g>
+        <g>
+          <rect x="482" y="96" width="22" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+          <rect x="504" y="96" width="40" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+          <line x1="504" y1="113" x2="544" y2="113" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
+          <text x="513" y="148" fill="#cbd5e1" fontSize="11" textAnchor="middle">S2</text>
+        </g>
+
+      {/* organic loop */}
+      <path d="M356 104H406" stroke="#38bdf8" strokeWidth="2" markerEnd="url(#org)" />
+      <text x="381" y="96" fill="#38bdf8" fontSize="10" textAnchor="middle">loaded</text>
+      <path d="M472 113H482" stroke="#38bdf8" strokeWidth="2" />
+      <path d="M540 96V40H136V104H146" stroke="#38bdf8" strokeWidth="2" strokeDasharray="6 4" markerEnd="url(#org)" />
+      <text x="352" y="34" fill="#38bdf8" fontSize="10" textAnchor="middle">Barren organic recycle</text>
+
+      {/* electrolyte to EW and back */}
+      <path d="M544 122H596" stroke="#93D419" strokeWidth="2" markerEnd="url(#aq)" />
+      <path d="M616 148V196H530V134" stroke="#93D419" strokeWidth="2" strokeOpacity="0.55" markerEnd="url(#aq)" />
+      <text x="572" y="190" fill="#94a3b8" fontSize="10" textAnchor="middle">Lean electrolyte</text>
+
+      {/* EW cell with plates */}
+      <rect x="600" y="96" width="60" height="52" rx="4" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
+      <g stroke="#cbd5e1" strokeWidth="2">
+        <line x1="614" y1="102" x2="614" y2="140" />
+        <line x1="626" y1="102" x2="626" y2="140" stroke="#f59e0b" />
+        <line x1="638" y1="102" x2="638" y2="140" />
+        <line x1="650" y1="102" x2="650" y2="140" stroke="#f59e0b" />
+      </g>
+      <text x="630" y="166" fill="#e5e7eb" fontSize="12" textAnchor="middle">Cathode Cu</text>
+
+      {/* legend */}
+      <g fontSize="10" fill="#94a3b8">
+        <line x1="28" y1="236" x2="48" y2="236" stroke="#93D419" strokeWidth="2" />
+        <text x="54" y="239">Aqueous</text>
+        <line x1="120" y1="236" x2="140" y2="236" stroke="#38bdf8" strokeWidth="2" />
+        <text x="146" y="239">Organic</text>
       </g>
     </svg>
   )
@@ -132,7 +213,7 @@ export default async function HydroCoreDemoPage() {
                 Example
               </span>
             </div>
-            <div className="flex justify-center px-4 py-3">
+            <div className="px-5 py-4">
               <Flowsheet />
             </div>
           </div>
