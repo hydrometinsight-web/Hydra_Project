@@ -55,7 +55,7 @@ export default function ToolCards() {
               </div>
               <p className="text-[13px] leading-relaxed text-slate-400">{t.text}</p>
               <span className={`mt-auto pt-2 text-[13px] font-semibold ${live ? 'text-[#93D419]' : 'text-slate-500'}`}>
-                {!live ? 'Planned' : t.slug === 'mass-balance' ? 'Start a project ↓' : 'Open tool →'}
+                {!live ? 'Planned' : t.slug === 'mass-balance' ? 'Open projects →' : 'Open tool →'}
               </span>
             </div>
           </>

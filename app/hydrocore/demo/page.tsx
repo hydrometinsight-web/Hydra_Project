@@ -7,7 +7,7 @@ import DemoSignOut from './DemoSignOut'
 import { Logo, Badge } from './ui'
 import ToolCards from './ToolCards'
 import AppShell from './AppShell'
-import Projects from './Projects'
+import LibraryPreview from './LibraryPreview'
 import { prisma } from '@/lib/prisma'
 
 export const dynamic = 'force-dynamic'
@@ -148,7 +148,7 @@ export default async function HydroCoreDemoPage() {
             </p>
           </div>
           <ToolCards />
-          <Projects projects={projects.map((p) => ({ ...p, updatedAt: p.updatedAt.toISOString() }))} />
+          <LibraryPreview />
           <section className="rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5 sm:p-6">
             <h2 className="text-base font-bold">Help shape HydroCore</h2>
             <p className="mt-1 text-sm text-slate-400">Tell us which circuit you want to model. The most requested tool is built next.</p>

@@ -43,7 +43,7 @@ export default function Projects({ projects }: { projects: P[] }) {
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h2 className="text-lg font-bold text-white">Projects</h2>
-          <p className="mt-1 text-sm text-slate-400">Each project holds one flowsheet and its mass balance. Projects are private to your invite.</p>
+          <p className="mt-1 text-sm text-slate-400">Each project holds one flowsheet and its mass balance. Your projects also appear in the left column. They are private to your invite.</p>
         </div>
       </div>
 

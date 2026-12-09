@@ -7,7 +7,7 @@
 // Recycle loops are solved by sequential substitution until the streams stop changing.
 
 export type UnitType =
-  | 'feed' | 'product' | 'leach' | 'thickener' | 'filter' | 'cyclone' | 'screen' | 'sx_extract' | 'sx_scrub' | 'sx_strip'
+  | 'feed' | 'product' | 'storage' | 'size_red' | 'conc' | 'magsep' | 'thermal' | 'leach' | 'thickener' | 'filter' | 'cyclone' | 'screen' | 'sx_extract' | 'sx_scrub' | 'sx_strip'
   | 'ix' | 'precip' | 'crystal' | 'ew' | 'mixer' | 'splitter'
 
 export type UnitSpec = { label: string; color: string; outlets: string[]; hint: string }
@@ -15,6 +15,11 @@ export type UnitSpec = { label: string; color: string; outlets: string[]; hint: 
 export const UNIT_TYPES: Record<UnitType, UnitSpec> = {
   feed: { label: 'Feed', color: '#38bdf8', outlets: ['Out'], hint: 'A stream entering the plant: set its flow and composition.' },
   product: { label: 'Product', color: '#93D419', outlets: [], hint: 'Collects streams leaving the plant and totals them.' },
+  storage: { label: 'Storage', color: '#64748b', outlets: ['Out'], hint: 'Holds material; at steady state everything that enters leaves.' },
+  size_red: { label: 'Size reduction', color: '#eab308', outlets: ['Product'], hint: 'Crushing or grinding: changes size, not the mass balance.' },
+  conc: { label: 'Concentrator', color: '#22d3ee', outlets: ['Concentrate', 'Tailings'], hint: 'Splits valuable mineral into a concentrate.' },
+  magsep: { label: 'Magnetic separator', color: '#22d3ee', outlets: ['Magnetics', 'Non-magnetics'], hint: 'Splits by magnetic susceptibility.' },
+  thermal: { label: 'Thermal unit', color: '#ef4444', outlets: ['Product', 'Off-gas / vapour'], hint: 'Roasting, calcining or drying; volatiles leave as off-gas.' },
   leach: { label: 'Leach tank', color: '#f59e0b', outlets: ['Slurry'], hint: 'Mixes ore, acid and recycle into one slurry.' },
   thickener: { label: 'Thickener / CCD', color: '#94a3b8', outlets: ['Overflow', 'Underflow'], hint: 'Solid-liquid separation.' },
   filter: { label: 'Filter', color: '#cbd5e1', outlets: ['Filtrate', 'Cake'], hint: 'Separates solids as a cake; wash water enters as a feed.' },
@@ -31,49 +36,132 @@ export const UNIT_TYPES: Record<UnitType, UnitSpec> = {
   splitter: { label: 'Splitter', color: '#64748b', outlets: ['A', 'B'], hint: 'Divides one stream in two.' },
 }
 
-/** Equipment library shown in the palette. Each item behaves like its unit type in the balance. */
-export type Equipment = { id: string; label: string; type: UnitType; category: string }
+/** Equipment library shown in the palette and the Library page. Each item behaves like its unit type in the balance. */
+export type Equipment = { id: string; label: string; type: UnitType; category: string; desc: string }
 
 export const CATEGORIES = [
-  'Inputs & outputs', 'Leaching', 'Solid-liquid separation', 'Filtration', 'Classification', 'Solvent extraction',
-  'Ion exchange', 'Precipitation & crystallisation', 'Electrometallurgy', 'Mixing & splitting',
+  'Inputs & outputs', 'Storage & handling', 'Comminution', 'Classification', 'Flotation', 'Gravity & magnetic',
+  'Thermal treatment', 'Leaching', 'Solid-liquid separation', 'Filtration', 'Solvent extraction', 'Ion exchange',
+  'Precipitation & crystallisation', 'Electrometallurgy', 'Mixing & splitting',
 ] as const
 
+const E = (category: string, type: UnitType, list: [string, string, string][]): Equipment[] =>
+  list.map(([id, label, desc]) => ({ id, label, type, category, desc }))
+
 export const EQUIPMENT: Equipment[] = [
-  { id: 'feed', label: 'Feed (input)', type: 'feed', category: 'Inputs & outputs' },
-  { id: 'reagent', label: 'Reagent addition', type: 'feed', category: 'Inputs & outputs' },
-  { id: 'water', label: 'Water / wash feed', type: 'feed', category: 'Inputs & outputs' },
-  { id: 'product', label: 'Product (output)', type: 'product', category: 'Inputs & outputs' },
-  { id: 'residue', label: 'Residue / tailings', type: 'product', category: 'Inputs & outputs' },
-  { id: 'bleed_out', label: 'Bleed / effluent', type: 'product', category: 'Inputs & outputs' },
-  { id: 'agitated_leach', label: 'Agitated leach tank', type: 'leach', category: 'Leaching' },
-  { id: 'autoclave', label: 'Autoclave (POX / HPAL)', type: 'leach', category: 'Leaching' },
-  { id: 'heap_leach', label: 'Heap / dump leach', type: 'leach', category: 'Leaching' },
-  { id: 'vat_leach', label: 'Vat leach', type: 'leach', category: 'Leaching' },
-  { id: 'thickener', label: 'Thickener', type: 'thickener', category: 'Solid-liquid separation' },
-  { id: 'ccd', label: 'CCD stage', type: 'thickener', category: 'Solid-liquid separation' },
-  { id: 'clarifier', label: 'Clarifier', type: 'thickener', category: 'Solid-liquid separation' },
-  { id: 'filter_press', label: 'Filter press', type: 'filter', category: 'Filtration' },
-  { id: 'belt_filter', label: 'Belt filter', type: 'filter', category: 'Filtration' },
-  { id: 'drum_filter', label: 'Vacuum drum filter', type: 'filter', category: 'Filtration' },
-  { id: 'candle_filter', label: 'Candle / pressure filter', type: 'filter', category: 'Filtration' },
-  { id: 'polish_filter', label: 'Polishing filter', type: 'filter', category: 'Filtration' },
-  { id: 'hydrocyclone', label: 'Hydrocyclone', type: 'cyclone', category: 'Classification' },
-  { id: 'screen', label: 'Screen', type: 'screen', category: 'Classification' },
-  { id: 'ms_extract', label: 'Mixer-settler, extraction', type: 'sx_extract', category: 'Solvent extraction' },
-  { id: 'column_extract', label: 'Pulsed column, extraction', type: 'sx_extract', category: 'Solvent extraction' },
-  { id: 'ms_scrub', label: 'Mixer-settler, scrubbing', type: 'sx_scrub', category: 'Solvent extraction' },
-  { id: 'ms_strip', label: 'Mixer-settler, stripping', type: 'sx_strip', category: 'Solvent extraction' },
-  { id: 'coalescer', label: 'Coalescer / after-settler', type: 'splitter', category: 'Solvent extraction' },
-  { id: 'ix_column', label: 'IX column, loading', type: 'ix', category: 'Ion exchange' },
-  { id: 'ix_carousel', label: 'IX carousel (CIX)', type: 'ix', category: 'Ion exchange' },
-  { id: 'precip_reactor', label: 'Precipitation reactor', type: 'precip', category: 'Precipitation & crystallisation' },
-  { id: 'iron_removal', label: 'Iron / aluminium removal', type: 'precip', category: 'Precipitation & crystallisation' },
-  { id: 'crystalliser', label: 'Evaporative crystalliser', type: 'crystal', category: 'Precipitation & crystallisation' },
-  { id: 'ew_cell', label: 'Electrowinning cell', type: 'ew', category: 'Electrometallurgy' },
-  { id: 'er_cell', label: 'Electrorefining cell', type: 'ew', category: 'Electrometallurgy' },
-  { id: 'mix_tank', label: 'Mix tank / pump box', type: 'mixer', category: 'Mixing & splitting' },
-  { id: 'splitter', label: 'Splitter / bleed', type: 'splitter', category: 'Mixing & splitting' },
+  ...E('Inputs & outputs', 'feed', [
+    ['feed', 'Feed (input)', 'Any stream entering the plant: ore, solution or organic.'],
+    ['ore_feed', 'Run-of-mine ore', 'Ore as delivered from the mine, before crushing.'],
+    ['reagent', 'Reagent addition', 'Acid, base, oxidant, collector or flocculant dosing.'],
+    ['water', 'Water / wash feed', 'Process water, wash water or make-up water.'],
+  ]),
+  ...E('Inputs & outputs', 'product', [
+    ['product', 'Product (output)', 'A saleable product or a stream sent to the next plant.'],
+    ['residue', 'Residue / tailings', 'Solids sent to the tailings storage facility.'],
+    ['bleed_out', 'Bleed / effluent', 'Solution bled to control impurities, or treated effluent.'],
+  ]),
+  ...E('Storage & handling', 'storage', [
+    ['stockpile', 'Stockpile', 'Coarse ore or concentrate stockpile.'],
+    ['bin', 'Bin / silo', 'Surge bin or silo between process steps.'],
+    ['conveyor', 'Conveyor', 'Belt conveyor; no change to the balance.'],
+    ['storage_tank', 'Storage tank', 'Solution or slurry holding tank.'],
+    ['pond', 'Pond', 'PLS, raffinate or event pond.'],
+  ]),
+  ...E('Comminution', 'size_red', [
+    ['jaw_crusher', 'Jaw crusher', 'Primary crushing of run-of-mine ore.'],
+    ['gyratory_crusher', 'Gyratory crusher', 'High-capacity primary crushing.'],
+    ['cone_crusher', 'Cone crusher', 'Secondary and tertiary crushing.'],
+    ['hpgr', 'HPGR', 'High-pressure grinding rolls; micro-cracks aid later leaching.'],
+    ['sag_mill', 'SAG mill', 'Semi-autogenous grinding of crushed ore.'],
+    ['ball_mill', 'Ball mill', 'Fine grinding, usually in closed circuit with cyclones.'],
+    ['rod_mill', 'Rod mill', 'Coarse grinding with a narrow size distribution.'],
+    ['regrind_mill', 'Regrind / stirred mill', 'Fine regrinding of concentrate before cleaning or leaching.'],
+  ]),
+  ...E('Classification', 'cyclone', [
+    ['hydrocyclone', 'Hydrocyclone', 'Splits slurry by size; fines to overflow.'],
+  ]),
+  ...E('Classification', 'screen', [
+    ['screen', 'Vibrating screen', 'Splits by particle size at the aperture.'],
+    ['trommel', 'Trommel', 'Rotating screen at the mill discharge.'],
+  ]),
+  ...E('Flotation', 'conc', [
+    ['rougher', 'Rougher flotation cells', 'First flotation stage; recovers most of the mineral.'],
+    ['scavenger', 'Scavenger flotation cells', 'Recovers what the rougher left in its tailings.'],
+    ['cleaner', 'Cleaner flotation cells', 'Upgrades rougher concentrate to final grade.'],
+    ['column_flot', 'Column flotation', 'Tall cell with wash water for a cleaner concentrate.'],
+    ['jameson', 'Jameson / high-intensity cell', 'High-shear contact cell for fast flotation.'],
+  ]),
+  ...E('Gravity & magnetic', 'conc', [
+    ['spiral', 'Spiral concentrator', 'Gravity separation of heavy minerals in slurry.'],
+    ['jig', 'Jig', 'Gravity separation of coarse particles by pulsing water.'],
+    ['shaking_table', 'Shaking table', 'Fine gravity separation, often for cleaning.'],
+    ['dms', 'Dense media separation', 'Sink-float separation in a heavy medium.'],
+    ['centrifugal', 'Centrifugal concentrator', 'Enhanced-gravity recovery of fine heavy particles.'],
+    ['sorter', 'Ore sorter', 'Sensor-based rejection of waste rock before grinding.'],
+  ]),
+  ...E('Gravity & magnetic', 'magsep', [
+    ['lims', 'LIMS magnetic separator', 'Low-intensity, for magnetite and ferrosilicon.'],
+    ['whims', 'WHIMS magnetic separator', 'Wet high-intensity, for weakly magnetic minerals.'],
+  ]),
+  ...E('Thermal treatment', 'thermal', [
+    ['roaster', 'Roaster', 'Oxidising or sulfating roast of concentrate.'],
+    ['calciner', 'Calciner / kiln', 'Thermal decomposition, e.g. spodumene conversion.'],
+    ['dryer', 'Dryer', 'Removes moisture from concentrate or product.'],
+  ]),
+  ...E('Leaching', 'leach', [
+    ['agitated_leach', 'Agitated leach tank', 'Stirred tank leaching of ground ore or concentrate.'],
+    ['autoclave', 'Autoclave (POX / HPAL)', 'Leaching at high temperature and pressure.'],
+    ['heap_leach', 'Heap / dump leach', 'Solution percolates through stacked ore.'],
+    ['vat_leach', 'Vat leach', 'Flooded leaching of coarse ore in vats.'],
+  ]),
+  ...E('Solid-liquid separation', 'thickener', [
+    ['thickener', 'Thickener', 'Settles solids to an underflow; clear overflow.'],
+    ['ccd', 'CCD stage', 'Counter-current decantation stage for washing.'],
+    ['clarifier', 'Clarifier', 'Removes fine suspended solids from solution.'],
+  ]),
+  ...E('Filtration', 'filter', [
+    ['filter_press', 'Filter press', 'Batch pressure filtration to a dry cake.'],
+    ['belt_filter', 'Belt filter', 'Continuous vacuum filtration with cake washing.'],
+    ['drum_filter', 'Vacuum drum filter', 'Continuous filtration on a rotating drum.'],
+    ['candle_filter', 'Candle / pressure filter', 'Fine solids removal under pressure.'],
+    ['polish_filter', 'Polishing filter', 'Removes traces of solids before SX, IX or EW.'],
+  ]),
+  ...E('Solvent extraction', 'sx_extract', [
+    ['ms_extract', 'Mixer-settler, extraction', 'Metal transfers from aqueous to organic.'],
+    ['column_extract', 'Pulsed column, extraction', 'Extraction in a column with pulsed mixing.'],
+  ]),
+  ...E('Solvent extraction', 'sx_scrub', [
+    ['ms_scrub', 'Mixer-settler, scrubbing', 'Washes co-extracted impurities off the loaded organic.'],
+  ]),
+  ...E('Solvent extraction', 'sx_strip', [
+    ['ms_strip', 'Mixer-settler, stripping', 'Metal transfers from organic back to a strong acid.'],
+  ]),
+  ...E('Solvent extraction', 'splitter', [
+    ['coalescer', 'Coalescer / after-settler', 'Recovers entrained organic from aqueous streams.'],
+  ]),
+  ...E('Ion exchange', 'ix', [
+    ['ix_column', 'IX column, loading', 'Metal loads onto resin in a fixed bed.'],
+    ['ix_carousel', 'IX carousel (CIX)', 'Continuous ion exchange with rotating columns.'],
+    ['rip', 'Resin-in-pulp', 'Resin contacts slurry directly, without filtration.'],
+  ]),
+  ...E('Precipitation & crystallisation', 'precip', [
+    ['precip_reactor', 'Precipitation reactor', 'Hydroxide, sulfide or carbonate precipitation.'],
+    ['iron_removal', 'Iron / aluminium removal', 'Raises pH to drop Fe and Al before metal recovery.'],
+    ['cementation', 'Cementation', 'Metal displacement, e.g. Cu onto scrap iron.'],
+  ]),
+  ...E('Precipitation & crystallisation', 'crystal', [
+    ['crystalliser', 'Evaporative crystalliser', 'Salt product such as NiSO4, CoSO4 or Li2CO3.'],
+  ]),
+  ...E('Electrometallurgy', 'ew', [
+    ['ew_cell', 'Electrowinning cell', 'Plates metal from electrolyte onto cathodes.'],
+    ['er_cell', 'Electrorefining cell', 'Dissolves impure anodes and plates pure cathode.'],
+  ]),
+  ...E('Mixing & splitting', 'mixer', [
+    ['mix_tank', 'Mix tank / pump box', 'Combines streams.'],
+  ]),
+  ...E('Mixing & splitting', 'splitter', [
+    ['splitter', 'Splitter / bleed', 'Divides one stream in two at a set ratio.'],
+  ]),
 ]
 
 export const equipmentLabel = (u: { type: UnitType; equip?: string }) =>

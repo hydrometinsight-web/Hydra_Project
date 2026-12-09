@@ -5,11 +5,14 @@ import { currentDemoInvite } from '@/lib/demoAuth'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import AppShell from '../../AppShell'
 import { SxTool, EwTool, NeutTool, SlurryTool } from './Tools'
+import Projects from '../../Projects'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Tools · HydroCore', robots: { index: false, follow: false } }
 
-const VIEWS: Record<string, () => JSX.Element> = {
+type ViewProps = { projects: { id: string; name: string; updatedAt: string }[] }
+const VIEWS: Record<string, (p: ViewProps) => JSX.Element> = {
+  'mass-balance': ({ projects }) => <Projects projects={projects} />,
   'sx-staging': () => <SxTool />,
   electrowinning: () => <EwTool />,
   neutralisation: () => <NeutTool />,
@@ -33,7 +36,7 @@ export default async function ToolPage({ params }: { params: { slug: string } })
           <h1 className="mt-1 text-2xl font-bold tracking-tight">{tool.title}</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-400">{tool.text}</p>
         </div>
-        <View />
+        <View projects={projects.map((p) => ({ ...p, updatedAt: p.updatedAt.toISOString() }))} />
       </main>
     </AppShell>
   )

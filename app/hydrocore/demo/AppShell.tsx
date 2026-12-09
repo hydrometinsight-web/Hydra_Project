@@ -24,7 +24,7 @@ export default function AppShell({ label, projects, active, children }: { label:
         </div>
         <div className="px-4"><Badge /></div>
         <div className="px-3 pt-5">
-          <Link href="/hydrocore/demo#new" className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#93D419] text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c]">
+          <Link href="/hydrocore/demo/tools/mass-balance#new" className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#93D419] text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c]">
             + New project
           </Link>
         </div>
@@ -46,7 +46,13 @@ export default function AppShell({ label, projects, active, children }: { label:
               </li>
             ))}
           </ul>
-          <div className="border-t border-[#1f2b45] px-4 pb-2 pt-4 text-[11px] font-bold tracking-widest text-slate-500">TOOLS</div>
+          <div className="border-t border-[#1f2b45] px-2 pt-3">
+            <Link href="/hydrocore/demo/library" className={`flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] ${active === 'library' ? 'bg-[#1a2744] font-semibold text-white' : 'text-slate-300 hover:bg-white/5'}`}>
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h6v16H4zM14 4h6v16h-6" /></svg>
+              Library
+            </Link>
+          </div>
+          <div className="px-4 pb-2 pt-3 text-[11px] font-bold tracking-widest text-slate-500">TOOLS</div>
           <ul className="px-2 pb-3">
             {TOOLS.map((t) => {
               const on = active === t.slug
