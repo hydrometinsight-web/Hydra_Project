@@ -55,7 +55,7 @@ function Flowsheet() {
       </defs>
 
       {/* section labels */}
-      <g fontSize="11" fontWeight="600" letterSpacing="1.5" fill="#94a3b8">
+      <g fontSize="12.5" fontWeight="600" letterSpacing="1.5" fill="#94a3b8">
         <text x="150" y="80">EXTRACTION</text>
         <text x="410" y="80">STRIPPING</text>
         <text x="604" y="80">EW</text>
@@ -66,57 +66,57 @@ function Flowsheet() {
       {/* PLS tank */}
       <path d="M28 96h64v44a6 6 0 01-6 6H34a6 6 0 01-6-6z" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
       <path d="M30 116h60" stroke="#93D419" strokeOpacity="0.5" />
-      <text x="60" y="166" fill="#e5e7eb" fontSize="12" textAnchor="middle">PLS</text>
-      <text x="60" y="181" fill="#94a3b8" fontSize="10" textAnchor="middle">Cu²⁺ leach liquor</text>
+      <text x="60" y="166" fill="#e5e7eb" fontSize="14" textAnchor="middle">PLS</text>
+      <text x="60" y="183" fill="#94a3b8" fontSize="12" textAnchor="middle">leach liquor</text>
 
       {/* aqueous: PLS into E1, out of E3 as raffinate */}
       <path d="M92 113H146" stroke="#93D419" strokeWidth="2" markerEnd="url(#aq)" />
       <path d="M212 113H222M284 113H294" stroke="#93D419" strokeWidth="2" />
       <path d="M356 122V212H270" stroke="#93D419" strokeWidth="2" markerEnd="url(#aq)" />
-      <text x="262" y="216" fill="#94a3b8" fontSize="10" textAnchor="end">Raffinate → leach</text>
+      <text x="262" y="216" fill="#94a3b8" fontSize="12" textAnchor="end">Raffinate → leach</text>
 
         <g>
           <rect x="150" y="96" width="22" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
           <rect x="172" y="96" width="40" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
           <line x1="172" y1="113" x2="212" y2="113" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
-          <text x="181" y="148" fill="#cbd5e1" fontSize="11" textAnchor="middle">E1</text>
+          <text x="181" y="148" fill="#cbd5e1" fontSize="12.5" textAnchor="middle">E1</text>
         </g>
         <g>
           <rect x="222" y="96" width="22" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
           <rect x="244" y="96" width="40" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
           <line x1="244" y1="113" x2="284" y2="113" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
-          <text x="253" y="148" fill="#cbd5e1" fontSize="11" textAnchor="middle">E2</text>
+          <text x="253" y="148" fill="#cbd5e1" fontSize="12.5" textAnchor="middle">E2</text>
         </g>
         <g>
           <rect x="294" y="96" width="22" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
           <rect x="316" y="96" width="40" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
           <line x1="316" y1="113" x2="356" y2="113" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
-          <text x="325" y="148" fill="#cbd5e1" fontSize="11" textAnchor="middle">E3</text>
+          <text x="325" y="148" fill="#cbd5e1" fontSize="12.5" textAnchor="middle">E3</text>
         </g>
         <g>
           <rect x="410" y="96" width="22" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
           <rect x="432" y="96" width="40" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
           <line x1="432" y1="113" x2="472" y2="113" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
-          <text x="441" y="148" fill="#cbd5e1" fontSize="11" textAnchor="middle">S1</text>
+          <text x="441" y="148" fill="#cbd5e1" fontSize="12.5" textAnchor="middle">S1</text>
         </g>
         <g>
           <rect x="482" y="96" width="22" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
           <rect x="504" y="96" width="40" height="34" rx="3" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
           <line x1="504" y1="113" x2="544" y2="113" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
-          <text x="513" y="148" fill="#cbd5e1" fontSize="11" textAnchor="middle">S2</text>
+          <text x="513" y="148" fill="#cbd5e1" fontSize="12.5" textAnchor="middle">S2</text>
         </g>
 
       {/* organic loop */}
       <path d="M356 104H406" stroke="#38bdf8" strokeWidth="2" markerEnd="url(#org)" />
-      <text x="381" y="96" fill="#38bdf8" fontSize="10" textAnchor="middle">loaded</text>
+      <text x="381" y="96" fill="#38bdf8" fontSize="12" textAnchor="middle">loaded</text>
       <path d="M472 113H482" stroke="#38bdf8" strokeWidth="2" />
       <path d="M540 96V40H136V104H146" stroke="#38bdf8" strokeWidth="2" strokeDasharray="6 4" markerEnd="url(#org)" />
-      <text x="352" y="34" fill="#38bdf8" fontSize="10" textAnchor="middle">Barren organic recycle</text>
+      <text x="352" y="34" fill="#38bdf8" fontSize="12" textAnchor="middle">Barren organic recycle</text>
 
       {/* electrolyte to EW and back */}
       <path d="M544 122H596" stroke="#93D419" strokeWidth="2" markerEnd="url(#aq)" />
       <path d="M616 148V196H530V134" stroke="#93D419" strokeWidth="2" strokeOpacity="0.55" markerEnd="url(#aq)" />
-      <text x="572" y="190" fill="#94a3b8" fontSize="10" textAnchor="middle">Lean electrolyte</text>
+      <text x="573" y="214" fill="#94a3b8" fontSize="12" textAnchor="middle">Lean electrolyte</text>
 
       {/* EW cell with plates */}
       <rect x="600" y="96" width="60" height="52" rx="4" fill="#16213a" stroke="#64748b" strokeWidth="1.5" />
@@ -126,10 +126,10 @@ function Flowsheet() {
         <line x1="638" y1="102" x2="638" y2="140" />
         <line x1="650" y1="102" x2="650" y2="140" stroke="#f59e0b" />
       </g>
-      <text x="630" y="166" fill="#e5e7eb" fontSize="12" textAnchor="middle">Cathode Cu</text>
+      <text x="630" y="168" fill="#e5e7eb" fontSize="14" textAnchor="middle">Cathode Cu</text>
 
       {/* legend */}
-      <g fontSize="10" fill="#94a3b8">
+      <g fontSize="12" fill="#94a3b8">
         <line x1="28" y1="236" x2="48" y2="236" stroke="#93D419" strokeWidth="2" />
         <text x="54" y="239">Aqueous</text>
         <line x1="120" y1="236" x2="140" y2="236" stroke="#38bdf8" strokeWidth="2" />
@@ -191,7 +191,7 @@ export default async function HydroCoreDemoPage() {
           <Badge />
         </div>
 
-        <div className="relative mx-auto hidden w-full max-w-[640px] flex-1 flex-col items-center justify-center gap-10 text-center lg:flex">
+        <div className="relative mx-auto hidden w-full max-w-[640px] flex-1 flex-col items-center justify-center gap-8 text-center lg:flex">
           <div className="flex flex-col items-center gap-5">
             <span className="rounded-full border border-[#93D419]/30 bg-[#93D419]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#93D419]">
               Process simulation · early access
