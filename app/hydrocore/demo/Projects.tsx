@@ -48,7 +48,8 @@ export default function Projects({ projects }: { projects: P[] }) {
       </div>
 
       <form
-        className="mt-5 flex flex-col gap-3 rounded-xl border border-[#1f2b45] bg-[#0b1220] p-4 lg:flex-row lg:items-end"
+        id="new"
+        className="mt-5 flex scroll-mt-6 flex-col gap-3 rounded-xl border border-[#1f2b45] bg-[#0b1220] p-4 lg:flex-row lg:items-end"
         onSubmit={(e) => {
           e.preventDefault()
           create('blank')

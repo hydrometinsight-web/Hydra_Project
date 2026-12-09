@@ -1,0 +1,40 @@
+import type { Metadata } from 'next'
+import { notFound, redirect } from 'next/navigation'
+import { prisma } from '@/lib/prisma'
+import { currentDemoInvite } from '@/lib/demoAuth'
+import { TOOLS } from '@/lib/hydrocore/tools'
+import AppShell from '../../AppShell'
+import { SxTool, EwTool, NeutTool, SlurryTool } from './Tools'
+
+export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Tools · HydroCore', robots: { index: false, follow: false } }
+
+const VIEWS: Record<string, () => JSX.Element> = {
+  'sx-staging': () => <SxTool />,
+  electrowinning: () => <EwTool />,
+  neutralisation: () => <NeutTool />,
+  slurry: () => <SlurryTool />,
+}
+
+export default async function ToolPage({ params }: { params: { slug: string } }) {
+  const invite = await currentDemoInvite()
+  if (!invite) redirect('/hydrocore/demo')
+  const tool = TOOLS.find((t) => t.slug === params.slug)
+  const View = VIEWS[params.slug]
+  if (!tool || !View) notFound()
+  const projects = await prisma.demoProject.findMany({
+    where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, updatedAt: true },
+  })
+  return (
+    <AppShell label={invite.label} projects={projects} active={tool.slug}>
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
+        <div>
+          <div className="font-mono text-xs font-semibold" style={{ color: tool.color }}>{tool.short.toUpperCase()}</div>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight">{tool.title}</h1>
+          <p className="mt-1 max-w-2xl text-sm text-slate-400">{tool.text}</p>
+        </div>
+        <View />
+      </main>
+    </AppShell>
+  )
+}

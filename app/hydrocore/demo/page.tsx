@@ -6,6 +6,7 @@ import DemoLogin from './DemoLogin'
 import DemoSignOut from './DemoSignOut'
 import { Logo, Badge } from './ui'
 import ToolCards from './ToolCards'
+import AppShell from './AppShell'
 import Projects from './Projects'
 import { prisma } from '@/lib/prisma'
 
@@ -137,21 +138,13 @@ export default async function HydroCoreDemoPage() {
       select: { id: true, name: true, updatedAt: true },
     })
     return (
-      <div className="min-h-screen bg-[#0b1220] text-white">
-        <header className="flex items-center gap-4 border-b border-[#1f2b45] bg-[#111c33] px-4 py-3 sm:px-6">
-          <Logo />
-          <Badge />
-          <div className="ml-auto flex items-center gap-3 text-sm text-slate-300">
-            <span className="hidden sm:inline">Signed in as {invite.label}</span>
-            <DemoSignOut />
-          </div>
-        </header>
-        <main className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-10 sm:px-6 lg:px-10">
+      <AppShell label={invite.label} projects={projects}>
+        <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 lg:px-10">
           <div>
             <div className="font-mono text-xs font-semibold text-[#93D419]">HYDROCORE · PRIVATE PREVIEW</div>
             <h1 className="mt-2 text-3xl font-bold tracking-tight">Pick a tool to start</h1>
             <p className="mt-2 max-w-2xl text-[15px] text-slate-400">
-              Mass balance is the core of HydroCore: every other tool will plug into the same flowsheet. The others are on the way.
+              Mass balance is the core of HydroCore. The calculators below work on their own today and will plug into the same flowsheet.
             </p>
           </div>
           <ToolCards />
@@ -167,7 +160,7 @@ export default async function HydroCoreDemoPage() {
             </a>
           </section>
         </main>
-      </div>
+      </AppShell>
     )
   }
 

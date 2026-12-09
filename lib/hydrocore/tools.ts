@@ -1,0 +1,13 @@
+// HydroCore tool registry, shared by the sidebar, the home page cards and the tool pages.
+export type ToolStatus = 'available' | 'planned'
+export type Tool = { slug: string; title: string; short: string; text: string; status: ToolStatus; href: string; color: string }
+
+export const TOOLS: Tool[] = [
+  { slug: 'mass-balance', title: 'Mass balance', short: 'Flowsheet', text: 'Draw a flowsheet from the equipment library and close the balance with recycles.', status: 'available', href: '/hydrocore/demo#projects', color: '#93D419' },
+  { slug: 'sx-staging', title: 'SX staging', short: 'McCabe-Thiele', text: 'Enter isotherm points, O/A and targets; get the McCabe-Thiele steps and stage count.', status: 'available', href: '/hydrocore/demo/tools/sx-staging', color: '#38bdf8' },
+  { slug: 'electrowinning', title: 'Electrowinning', short: 'Faraday', text: 'Production, current efficiency and specific energy from current, cells and voltage.', status: 'available', href: '/hydrocore/demo/tools/electrowinning', color: '#93D419' },
+  { slug: 'neutralisation', title: 'Neutralisation', short: 'Reagent dose', text: 'Limestone, lime or caustic needed to neutralise free acid, with gypsum and CO2 formed.', status: 'available', href: '/hydrocore/demo/tools/neutralisation', color: '#f472b6' },
+  { slug: 'slurry', title: 'Slurry & pulp density', short: 'Pulp density', text: 'Slurry SG, volume % solids and flows from % solids and the SG of each phase.', status: 'available', href: '/hydrocore/demo/tools/slurry', color: '#94a3b8' },
+  { slug: 'leach-kinetics', title: 'Leach kinetics', short: 'Model fit', text: 'Fit shrinking-core or empirical models to lab leach data and compare them.', status: 'planned', href: '', color: '#f59e0b' },
+  { slug: 'ix-breakthrough', title: 'IX breakthrough', short: 'Column', text: 'Estimate breakthrough and resin capacity from column test data.', status: 'planned', href: '', color: '#a78bfa' },
+]
