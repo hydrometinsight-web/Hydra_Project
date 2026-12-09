@@ -58,6 +58,16 @@ const statements = [
     CONSTRAINT "DemoInvite_pkey" PRIMARY KEY ("id")
   )`,
   'CREATE UNIQUE INDEX IF NOT EXISTS "DemoInvite_codeHash_key" ON "DemoInvite"("codeHash")',
+  `CREATE TABLE IF NOT EXISTS "DemoProject" (
+    "id" TEXT NOT NULL,
+    "inviteId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "data" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "DemoProject_pkey" PRIMARY KEY ("id")
+  )`,
+  'CREATE INDEX IF NOT EXISTS "DemoProject_inviteId_updatedAt_idx" ON "DemoProject"("inviteId", "updatedAt")',
   // Admin security: session revocation, two-factor sign-in, persistent login lockout (Dec 2026)
   'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "tokenVersion" INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpSecret" TEXT',

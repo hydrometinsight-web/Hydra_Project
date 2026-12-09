@@ -4,34 +4,16 @@ import { cookies } from 'next/headers'
 import { DEMO_COOKIE, demoInviteFromToken } from '@/lib/demoAuth'
 import DemoLogin from './DemoLogin'
 import DemoSignOut from './DemoSignOut'
+import { Logo, Badge } from './ui'
+import ToolCards from './ToolCards'
+import Projects from './Projects'
+import { prisma } from '@/lib/prisma'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
   title: 'Sign in · HydroCore',
   robots: { index: false, follow: false },
-}
-
-function Logo() {
-  return (
-    <Link href="/hydrocore/demo" className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#93D419]">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0b1220" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M9 3h6M10 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-10V3" />
-        </svg>
-      </span>
-      <span>
-        <span className="block text-lg font-extrabold leading-tight tracking-tight text-white">HydroCore</span>
-        <span className="block font-mono text-[11px] text-slate-400">by HydroMetInsight</span>
-      </span>
-    </Link>
-  )
-}
-
-function Badge() {
-  return (
-    <span className="rounded-full bg-amber-400 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0b1220]">PREVIEW · v0.1</span>
-  )
 }
 
 function Flowsheet() {
@@ -149,9 +131,14 @@ export default async function HydroCoreDemoPage() {
   const invite = await demoInviteFromToken(cookies().get(DEMO_COOKIE)?.value)
 
   if (invite) {
+    const projects = await prisma.demoProject.findMany({
+      where: { inviteId: invite.id },
+      orderBy: { updatedAt: 'desc' },
+      select: { id: true, name: true, updatedAt: true },
+    })
     return (
       <div className="min-h-screen bg-[#0b1220] text-white">
-        <header className="flex items-center gap-4 border-b border-[#1f2b45] bg-[#111c33] px-6 py-3">
+        <header className="flex items-center gap-4 border-b border-[#1f2b45] bg-[#111c33] px-4 py-3 sm:px-6">
           <Logo />
           <Badge />
           <div className="ml-auto flex items-center gap-3 text-sm text-slate-300">
@@ -159,18 +146,26 @@ export default async function HydroCoreDemoPage() {
             <DemoSignOut />
           </div>
         </header>
-        <main className="mx-auto max-w-5xl px-6 py-14">
-          <h1 className="text-3xl font-bold sm:text-4xl">Welcome to HydroCore</h1>
-          <p className="mt-4 max-w-2xl leading-relaxed text-slate-300">
-            Your access is active. The first calculation tools are being added over the coming weeks, starting with solvent
-            extraction staging. You will get an email when there is something new to try.
-          </p>
-          <div className="mt-10 rounded-2xl border border-[#1f2b45] bg-[#111c33] p-8 text-slate-300">
-            <div className="font-semibold text-white">Workspace</div>
-            <p className="mt-2 text-sm">
-              Nothing to run yet. Your feedback shapes what comes first: reply to the invite email with the circuit you would model.
+        <main className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-10 sm:px-6 lg:px-10">
+          <div>
+            <div className="font-mono text-xs font-semibold text-[#93D419]">HYDROCORE · PRIVATE PREVIEW</div>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight">Pick a tool to start</h1>
+            <p className="mt-2 max-w-2xl text-[15px] text-slate-400">
+              Mass balance is the core of HydroCore: every other tool will plug into the same flowsheet. The others are on the way.
             </p>
           </div>
+          <ToolCards />
+          <Projects projects={projects.map((p) => ({ ...p, updatedAt: p.updatedAt.toISOString() }))} />
+          <section className="rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5 sm:p-6">
+            <h2 className="text-base font-bold">Help shape HydroCore</h2>
+            <p className="mt-1 text-sm text-slate-400">Tell us which circuit you want to model. The most requested tool is built next.</p>
+            <a
+              href="mailto:info@hydrometinsight.com?subject=HydroCore%20feedback"
+              className="mt-4 inline-flex h-10 items-center rounded-lg border border-[#1f2b45] px-4 text-sm font-semibold hover:bg-white/5"
+            >
+              Send feedback
+            </a>
+          </section>
         </main>
       </div>
     )

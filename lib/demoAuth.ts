@@ -35,3 +35,9 @@ export async function demoInviteFromToken(token: string | undefined | null) {
     return null
   }
 }
+
+/** The signed-in demo invite for a route handler or server component, or null. */
+export async function currentDemoInvite() {
+  const { cookies } = await import('next/headers')
+  return demoInviteFromToken(cookies().get(DEMO_COOKIE)?.value)
+}

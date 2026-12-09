@@ -11,7 +11,7 @@ export default function DemoSignOut() {
         await fetch('/api/hydrocore/demo/session', { method: 'DELETE' })
         router.refresh()
       }}
-      className="rounded-lg border border-white/15 px-3 py-1.5 text-sm hover:bg-white/10"
+      className="rounded-lg border border-[#1f2b45] px-3 py-1.5 text-sm hover:bg-white/5"
     >
       Sign out
     </button>

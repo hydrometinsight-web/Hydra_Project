@@ -37,7 +37,7 @@ export function open(sealed: Buffer): Buffer {
 // Every table that holds content or audience data. Short-lived security rows are left out.
 async function dump() {
   const [users, categories, news, newsTags, tags, techInsights, techInsightTags, events, comments, commentLikes,
-    questions, newsletter, campaigns, waitlist, sponsors, calculatorSponsors, sponsorEvents, pageViews, approvals, demoInvites] =
+    questions, newsletter, campaigns, waitlist, sponsors, calculatorSponsors, sponsorEvents, pageViews, approvals, demoInvites, demoProjects] =
     await Promise.all([
       prisma.user.findMany({ select: { id: true, email: true, name: true, role: true, createdAt: true, updatedAt: true } }),
       prisma.category.findMany(),
@@ -59,9 +59,10 @@ async function dump() {
       prisma.pageView.findMany(),
       prisma.approvalItem.findMany(),
       prisma.demoInvite.findMany(),
+      prisma.demoProject.findMany(),
     ])
   const tables = { users, categories, news, newsTags, tags, techInsights, techInsightTags, events, comments, commentLikes,
-    questions, newsletter, campaigns, waitlist, sponsors, calculatorSponsors, sponsorEvents, pageViews, approvals, demoInvites }
+    questions, newsletter, campaigns, waitlist, sponsors, calculatorSponsors, sponsorEvents, pageViews, approvals, demoInvites, demoProjects }
   const counts = Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, (v as unknown[]).length]))
   return { format: 'hydrometinsight-backup', version: 1, createdAt: new Date().toISOString(), counts, tables }
 }
