@@ -36,14 +36,10 @@ function Badge() {
 
 function Flowsheet() {
   return (
-    <svg role="img" aria-label="Example solvent extraction circuit: PLS to extraction, stripping and electrowinning" viewBox="0 0 560 220" className="w-full max-w-[560px]" fill="none">
-      <g stroke="#1f2b45" strokeWidth="1">
-        {Array.from({ length: 15 }, (_, i) => <line key={`v${i}`} x1={i * 40} y1="0" x2={i * 40} y2="220" />)}
-        {Array.from({ length: 6 }, (_, i) => <line key={`h${i}`} x1="0" y1={i * 40} x2="560" y2={i * 40} />)}
-      </g>
+    <svg role="img" aria-label="Example solvent extraction circuit: PLS to extraction, stripping and electrowinning" viewBox="0 30 560 190" className="w-full max-w-[560px]" fill="none">
       <path d="M70 110H150M250 110H310M410 110H470" stroke="#93D419" strokeWidth="2" />
       <path d="M200 150V180H360V150" stroke="#38bdf8" strokeWidth="2" strokeDasharray="5 4" />
-      <g fill="#111c33" stroke="#64748b" strokeWidth="1.5">
+      <g fill="#111c33" stroke="#475569" strokeWidth="1.5">
         <rect x="10" y="80" width="60" height="60" rx="8" />
         <rect x="150" y="70" width="100" height="80" rx="8" />
         <rect x="310" y="70" width="100" height="80" rx="8" />
@@ -63,9 +59,9 @@ function Flowsheet() {
 }
 
 const POINTS = [
-  'SX staging and McCabe-Thiele in minutes',
-  'Mass balances you can export to Excel',
-  'Built for hydrometallurgy, not generic chemistry',
+  { title: 'SX staging', text: 'McCabe-Thiele and stage counts in minutes' },
+  { title: 'Mass balance', text: 'Stream tables you can export to Excel' },
+  { title: 'Built for hydromet', text: 'Leach, SX, IX and EW, not generic chemistry' },
 ]
 
 export default async function HydroCoreDemoPage() {
@@ -101,28 +97,65 @@ export default async function HydroCoreDemoPage() {
 
   return (
     <div className="grid min-h-screen bg-[#0b1220] text-white lg:grid-cols-[1fr_560px]">
-      <section className="flex flex-col justify-between gap-10 border-b border-[#1f2b45] bg-[#111c33] px-6 py-8 sm:px-10 lg:border-b-0 lg:border-r lg:px-16 lg:py-14">
-        <div className="flex items-center justify-between gap-4">
+      <section
+        className="relative flex flex-col gap-10 overflow-hidden border-b border-[#1f2b45] bg-[#111c33] px-6 py-8 sm:px-10 lg:border-b-0 lg:border-r lg:px-14 lg:py-10"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(148,163,184,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.06) 1px, transparent 1px)',
+          backgroundSize: '48px 48px',
+        }}
+      >
+        <div className="relative flex items-center justify-between gap-4">
           <Logo />
           <Badge />
         </div>
-        <div className="hidden flex-col gap-7 lg:flex">
-          <h2 className="max-w-[620px] text-[44px] font-bold leading-[1.1] tracking-tight">
-            Process models for <span className="text-[#93D419]">hydrometallurgy</span>, in your browser.
-          </h2>
-          <ul className="flex flex-col gap-3 text-base text-slate-200">
+
+        <div className="relative mx-auto hidden w-full max-w-[640px] flex-1 flex-col items-center justify-center gap-10 text-center lg:flex">
+          <div className="flex flex-col items-center gap-5">
+            <span className="rounded-full border border-[#93D419]/30 bg-[#93D419]/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#93D419]">
+              Process simulation · early access
+            </span>
+            <h2 className="text-[40px] font-semibold leading-[1.15] tracking-tight text-white">
+              Process models for <span className="text-[#93D419]">hydrometallurgy</span>,<br />
+              right in your browser.
+            </h2>
+            <p className="max-w-[520px] text-base leading-relaxed text-slate-400">
+              Size solvent extraction circuits, check mass balances and compare flowsheet options without a desktop install.
+            </p>
+          </div>
+
+          <div className="w-full overflow-hidden rounded-xl border border-[#1f2b45] bg-[#0b1220]/80 text-left shadow-2xl shadow-black/30">
+            <div className="flex items-center justify-between border-b border-[#1f2b45] px-4 py-2.5">
+              <span className="font-mono text-xs text-slate-400">Flowsheet · Cu SX circuit</span>
+              <span className="flex items-center gap-1.5 font-mono text-[11px] text-slate-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#93D419]" aria-hidden="true" />
+                Example
+              </span>
+            </div>
+            <div className="flex justify-center px-4 py-3">
+              <Flowsheet />
+            </div>
+          </div>
+
+          <ul className="grid w-full grid-cols-3 gap-3 text-left">
             {POINTS.map((p) => (
-              <li key={p} className="flex items-start gap-2.5">
-                <svg aria-hidden="true" className="mt-1 shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#93D419" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M13 2L4 14h7l-1 8 9-12h-7z" />
-                </svg>
-                {p}
+              <li key={p.title} className="rounded-lg border border-[#1f2b45] bg-[#0b1220]/60 p-4">
+                <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#93D419" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 6L9 17l-5-5" />
+                  </svg>
+                  {p.title}
+                </div>
+                <p className="mt-1.5 text-[13px] leading-snug text-slate-400">{p.text}</p>
               </li>
             ))}
           </ul>
-          <Flowsheet />
         </div>
-        <p className="hidden font-mono text-xs text-slate-400 lg:block">Private preview · invited users only</p>
+
+        <div className="relative hidden items-center justify-between font-mono text-xs text-slate-500 lg:flex">
+          <span>Private preview · invited users only</span>
+          <span>© {new Date().getFullYear()} HydroMetInsight</span>
+        </div>
       </section>
 
       <main className="flex flex-col justify-center gap-7 px-6 py-10 sm:px-14">
