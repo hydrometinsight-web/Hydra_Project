@@ -252,7 +252,7 @@ export function SxTool() {
           {r.ok ? (
             <div className="grid gap-3 sm:grid-cols-4">
               <Big label="Theoretical stages" value={fmt(r.stages, 2)} accent />
-              <Big label="Stages to install" value={String('wholeStages' in r ? r.wholeStages : Math.ceil(r.stages))} />
+              <Big label="Stages to install" value={String(r.wholeStages)} />
               <Big label="Loaded organic" value={fmt(r.loaded, 2)} unit="g/L" />
               <Big label="Extraction" value={fmt(((feed - raff) / feed) * 100, 1)} unit="%" />
             </div>

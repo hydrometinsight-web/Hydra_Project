@@ -101,10 +101,10 @@ export function sxStages(p: { pts: IsoPoint[]; feedAq: number; raffAq: number; o
   if (!(p.feedAq > p.raffAq)) errors.push('The feed must be richer than the target raffinate.')
   if (!(p.oa > 0)) errors.push('O/A must be above zero.')
   const loaded = p.barrenOrg + (p.feedAq - p.raffAq) / (p.oa || 1)
-  if (errors.length) return { ok: false as const, errors, loaded, steps: [] as IsoPoint[][], stages: 0, pinch: false }
+  if (errors.length) return { ok: false as const, errors, loaded, steps: [] as IsoPoint[][], stages: 0, wholeStages: 0, pinch: false }
   if (p.barrenOrg >= isoOrg(pts, p.raffAq)) errors.push('Barren organic is too loaded to reach this raffinate: it is above the isotherm at the raffinate end.')
   if (loaded > isoOrg(pts, p.feedAq)) errors.push('Loaded organic would sit above the isotherm at the feed. Raise O/A or accept a higher raffinate.')
-  if (errors.length) return { ok: false as const, errors, loaded, steps: [], stages: 0, pinch: false }
+  if (errors.length) return { ok: false as const, errors, loaded, steps: [] as IsoPoint[][], stages: 0, wholeStages: 0, pinch: false }
   const max = p.maxStages ?? 15
   const steps: IsoPoint[][] = []
   let org = loaded
@@ -128,5 +128,5 @@ export function sxStages(p: { pts: IsoPoint[]; feedAq: number; raffAq: number; o
     aq = aqEq
     org = orgNext
   }
-  return { ok: false as const, errors: [pinch ? 'The operating line touches the isotherm (pinch). Raise O/A.' : `More than ${max} stages needed. Raise O/A or relax the raffinate target.`], loaded, steps, stages, pinch: true }
+  return { ok: false as const, errors: [pinch ? 'The operating line touches the isotherm (pinch). Raise O/A.' : `More than ${max} stages needed. Raise O/A or relax the raffinate target.`], loaded, steps, stages, wholeStages: stages, pinch: true }
 }
