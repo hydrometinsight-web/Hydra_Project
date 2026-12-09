@@ -64,6 +64,8 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
   const [save, setSave] = useState<'saved' | 'saving' | 'dirty' | 'error'>('saved')
   const [tab, setTab] = useState<'table' | 'warn'>('table')
   const [zoom, setZoom] = useState(1)
+  const [panel, setPanel] = useState<{ kind: 'item' | 'project'; x: number; y: number } | null>(null)
+  const openPanel = (e: { clientX: number; clientY: number }, kind: 'item' | 'project' = 'item') => setPanel({ kind, x: e.clientX, y: e.clientY })
   const boxRef = useRef<HTMLDivElement>(null)
   const fitView = useCallback(() => {
     const el = boxRef.current
@@ -133,6 +135,7 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
     if (sel.kind === 'unit') update((f) => ({ ...f, units: f.units.filter((u) => u.id !== sel.id), streams: f.streams.filter((s) => s.from?.unit !== sel.id && s.to !== sel.id) }))
     else update((f) => ({ ...f, streams: f.streams.filter((s) => s.id !== sel.id) }))
     setSel(null)
+    setPanel(null)
   }
 
   useEffect(() => {
@@ -140,7 +143,7 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
       const t = e.target as HTMLElement
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSelected() }
-      if (e.key === 'Escape') setSel(null)
+      if (e.key === 'Escape') { if (panel) setPanel(null); else setSel(null) }
     }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
@@ -198,7 +201,14 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
           onChange={(e) => setName(e.target.value.slice(0, 80))}
           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-white hover:border-[#1f2b45] focus:border-[#93D419] focus:outline-none sm:max-w-md"
         />
-        <span className="ml-auto text-xs text-slate-500" aria-live="polite">
+        <button
+          type="button"
+          onClick={(e) => { setSel(null); openPanel({ clientX: e.clientX - 340, clientY: e.clientY + 20 }, 'project') }}
+          className="ml-auto h-8 rounded-md border border-[#1f2b45] px-3 text-xs font-semibold text-slate-300 hover:bg-white/5"
+        >
+          Components: {fs.components.join(', ')}
+        </button>
+        <span className="text-xs text-slate-500" aria-live="polite">
           {save === 'saving' ? 'Saving…' : save === 'dirty' ? 'Unsaved changes' : save === 'error' ? <span className="text-red-300">Could not save</span> : 'All changes saved'}
         </span>
         <span className={`hidden rounded-full px-3 py-1 text-xs font-semibold md:inline ${balanced ? 'bg-[#1d3a12] text-[#93D419]' : 'bg-[#3b2a0f] text-amber-300'}`}>
@@ -206,13 +216,13 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
         </span>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[250px_1fr_330px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[250px_1fr]">
         {/* Palette */}
         <EquipmentPalette onAdd={addUnit} />
 
         {/* Canvas + table */}
         <section className="flex min-h-0 min-w-0 flex-col">
-          <div ref={boxRef} className="relative min-h-0 flex-1 overflow-auto" onClick={(e) => { if (e.target === e.currentTarget) setSel(null) }}>
+          <div ref={boxRef} className="relative min-h-0 flex-1 overflow-auto" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }} onClick={(e) => { if (e.target === e.currentTarget) setSel(null) }}>
             <div className="sticky left-3 top-3 z-10 float-left flex w-fit items-center gap-1 rounded-lg border border-[#1f2b45] bg-[#111c33]/95 p-1 text-xs">
               <button type="button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(2)))} className="h-7 w-7 rounded-md hover:bg-white/10">−</button>
               <span className="w-10 text-center font-mono text-slate-400">{Math.round(zoom * 100)}%</span>
@@ -227,7 +237,8 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
               className="select-none touch-none"
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
-              onPointerDown={(e) => { if (e.target === svgRef.current || (e.target as Element).getAttribute('data-bg')) setSel(null) }}
+              onPointerDown={(e) => { if (e.button === 0 && (e.target === svgRef.current || (e.target as Element).getAttribute('data-bg'))) { setSel(null); setPanel(null) } }}
+              onContextMenu={(e) => { e.preventDefault(); setSel(null); openPanel(e, 'project') }}
               role="img"
               aria-label="Flowsheet canvas"
             >
@@ -260,7 +271,13 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                   : { d: `M${a.x} ${a.y}H${b.x - 24}V${b.y}H${b.x - 2}`, lx: a.x, ly: a.y, room: 150, anchor: 'start' as const }
                 const res = result.streams[s.id]
                 return (
-                  <g key={s.id} onPointerDown={(e) => { e.stopPropagation(); setSel({ kind: 'stream', id: s.id }) }} className="cursor-pointer">
+                  <g
+                    key={s.id}
+                    onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); setSel({ kind: 'stream', id: s.id }) }}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setSel({ kind: 'stream', id: s.id }); openPanel(e) }}
+                    onDoubleClick={(e) => { setSel({ kind: 'stream', id: s.id }); openPanel(e) }}
+                    className="cursor-pointer"
+                  >
                     <path d={r.d} stroke="transparent" strokeWidth="12" fill="none" />
                     <path d={r.d} stroke={stroke} strokeWidth={on ? 2.5 : 2} fill="none" markerEnd={`url(#${on ? 'arrs' : 'arr'})`} strokeDasharray={s.from ? undefined : '5 4'} />
                     {!s.from && <circle cx={a.x} cy={a.y} r="4" fill={C.blue} />}
@@ -285,7 +302,10 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                   <g key={u.id}>
                     <g
                       className="cursor-grab"
+                      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(null); setSel({ kind: 'unit', id: u.id }); openPanel(e) }}
+                      onDoubleClick={(e) => { setSel({ kind: 'unit', id: u.id }); openPanel(e) }}
                       onPointerDown={(e) => {
+                        if (e.button !== 0) return
                         e.stopPropagation()
                         const p = toSvg(e)
                         setSel({ kind: 'unit', id: u.id })
@@ -315,6 +335,7 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                           key={i}
                           className="cursor-crosshair"
                           onPointerDown={(e) => {
+                            if (e.button !== 0) return
                             e.stopPropagation()
                             const q = toSvg(e)
                             setDrag({ kind: 'connect', unit: u.id, port: i, x: q.x, y: q.y })
@@ -339,7 +360,7 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
           </div>
 
           {/* Bottom panel */}
-          <div className="h-60 shrink-0 overflow-auto border-t border-[#1f2b45] px-4 py-3">
+          <div className="h-60 shrink-0 overflow-auto border-t border-[#1f2b45] px-4 py-3" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }}>
             <div className="mb-2 flex gap-5 text-[13px]">
               {(['table', 'warn'] as const).map((t) => (
                 <button key={t} type="button" onClick={() => setTab(t)} className={`pb-1.5 ${tab === t ? 'border-b-2 border-[#93D419] font-semibold text-white' : 'text-slate-400'}`}>
@@ -364,7 +385,7 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                     const r = result.streams[s.id]
                     const on = sel?.kind === 'stream' && sel.id === s.id
                     return (
-                      <tr key={s.id} onClick={() => setSel({ kind: 'stream', id: s.id })} className={`cursor-pointer border-t border-[#1f2b45] ${on ? 'bg-white/5' : 'hover:bg-white/[.03]'}`}>
+                      <tr key={s.id} onClick={() => setSel({ kind: 'stream', id: s.id })} onContextMenu={(e) => { e.preventDefault(); setSel({ kind: 'stream', id: s.id }); openPanel(e) }} onDoubleClick={(e) => { setSel({ kind: 'stream', id: s.id }); openPanel(e) }} className={`cursor-pointer border-t border-[#1f2b45] ${on ? 'bg-white/5' : 'hover:bg-white/[.03]'}`}>
                         <td className="px-2 py-1.5 text-white">{s.name}</td>
                         <td className="px-2 py-1.5 text-slate-400">{s.from ? unitById[s.from.unit]?.name : 'Feed'} → {s.to ? unitById[s.to]?.name : 'Product'}</td>
                         <td className="px-2 py-1.5 text-right">{num(r?.flow ?? 0)}</td>
@@ -393,9 +414,25 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
           </div>
         </section>
 
-        {/* Properties */}
-        <aside className="hidden overflow-y-auto border-l border-[#1f2b45] p-4 lg:block">
-          {selUnit ? (
+      </div>
+      {panel && (panel.kind === 'project' || selUnit || selStream) && (
+        <div
+          role="dialog"
+          aria-label={panel.kind === 'project' ? 'Project settings' : 'Properties'}
+          className="fixed z-50 w-[340px] overflow-y-auto rounded-xl border border-[#2a3a5c] bg-[#0f1a2e] p-4 shadow-2xl shadow-black/50"
+          style={{
+            left: Math.max(8, Math.min(panel.x + 14, (typeof window !== 'undefined' ? window.innerWidth : 1600) - 352)),
+            top: Math.max(64, Math.min(panel.y - 20, (typeof window !== 'undefined' ? window.innerHeight : 900) - 480)),
+            maxHeight: 'min(72vh, 620px)',
+            scrollbarColor: '#1f2b45 #0f1a2e',
+            scrollbarWidth: 'thin',
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <button type="button" aria-label="Close" onClick={() => setPanel(null)} className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white">×</button>
+          {panel.kind === 'project' ? (
+            <ProjectPanel components={fs.components} onChange={(components) => update((f) => syncComponents(f, components))} />
+          ) : selUnit ? (
             selUnit.type === 'feed' || selUnit.type === 'product' ? (
               <TerminalPanel
                 unit={selUnit}
@@ -421,11 +458,9 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
               onChange={(s) => update((f) => ({ ...f, streams: f.streams.map((x) => (x.id === s.id ? s : x)) }))}
               onDelete={removeSelected}
             />
-          ) : (
-            <ProjectPanel components={fs.components} onChange={(components) => update((f) => syncComponents(f, components))} />
-          )}
-        </aside>
-      </div>
+          ) : null}
+        </div>
+      )}
       <p className="border-t border-[#1f2b45] px-4 py-2 text-center text-xs text-slate-500 lg:hidden">The flowsheet editor needs a wider screen. Open this project on a laptop or desktop to edit it.</p>
     </div>
   )
@@ -488,7 +523,7 @@ function EquipmentPalette({ onAdd }: { onAdd: (e: Equipment) => void }) {
           )
         })}
         <p className="mt-3 px-2 text-xs leading-relaxed text-slate-500">
-          Click equipment to add it. Drag from an outlet dot to another unit to draw a stream; drop on empty space for a product.
+          Click equipment to add it. Drag from an outlet dot to another unit to draw a stream. Right-click a unit or stream to edit it; right-click empty canvas for components.
         </p>
       </div>
     </aside>
@@ -698,7 +733,7 @@ function ProjectPanel({ components, onChange }: { components: string[]; onChange
       <div className="rounded-lg border border-[#1f2b45] p-3 text-xs leading-relaxed text-slate-400">
         <div className="mb-1 font-semibold text-slate-200">How the balance works</div>
         Each unit mixes everything that enters it and sends the share you set of the flow and of each component to each outlet.
-        Recycles are solved by repeating the calculation until the streams stop changing. Select a unit or stream to edit it.
+        Recycles are solved by repeating the calculation until the streams stop changing. Right-click a unit or stream to edit it.
       </div>
     </div>
   )
