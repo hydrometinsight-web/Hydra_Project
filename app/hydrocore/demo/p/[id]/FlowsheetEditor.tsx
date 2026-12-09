@@ -3,8 +3,8 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  UNIT_TYPES, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
-  type Flowsheet, type Stream, type Unit, type UnitType,
+  UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
+  type Equipment, type Feed, type Flowsheet, type Stream, type Unit,
 } from '@/lib/hydrocore/flowsheet'
 
 const UW = 150
@@ -33,8 +33,16 @@ function portPos(u: Unit, i: number) {
 }
 const inPos = (u: Unit) => ({ x: u.x, y: u.y + UH / 2 })
 
+/** First grid slot, scanning rows top to bottom, that does not overlap an existing unit or its labels. */
+function freeSpot(units: Unit[]) {
+  for (let y = 60; y < CANVAS_H - UH; y += 180)
+    for (let x = 60; x < CANVAS_W - UW; x += 230)
+      if (!units.some((u) => Math.abs(u.x - x) < UW + 60 && Math.abs(u.y - y) < UH + 60)) return { x, y }
+  return { x: 60, y: 60 }
+}
+
 function route(a: { x: number; y: number }, b: { x: number; y: number }, low: number) {
-  if (b.x > a.x + 40) {
+  if (b.x > a.x + 20) {
     const mid = Math.round((a.x + b.x) / 2)
     // label sits on the first horizontal run, which is mid - a.x wide
     return { d: `M${a.x} ${a.y}H${mid}V${b.y}H${b.x - 2}`, lx: a.x + 10, ly: a.y, room: mid - a.x - 14, anchor: 'start' as const }
@@ -97,23 +105,27 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
   }
   const unitAt = (x: number, y: number) => fs.units.find((u) => x >= u.x - 6 && x <= u.x + UW + 6 && y >= u.y - 6 && y <= u.y + UH + 6)
 
-  function addUnit(type: UnitType) {
-    const n = fs.units.length
+  function addUnit(eq: Equipment) {
+    const type = eq.type
     const u: Unit = {
-      id: newId('u'), type, name: `${UNIT_TYPES[type].label} ${fs.units.filter((x) => x.type === type).length + 1}`,
-      x: 60 + (n % 5) * 210, y: 60 + Math.floor(n / 5) * 170, splits: defaultSplits(type, fs.components),
+      id: newId('u'), type, equip: eq.id, name: `${eq.label.split(/[,(/]/)[0].trim()} ${fs.units.filter((x) => x.equip === eq.id).length + 1}`,
+      ...freeSpot(fs.units), splits: defaultSplits(type, fs.components),
+      ...(type === 'feed' ? { feed: emptyFeed(fs.components) } : {}),
     }
     update((f) => ({ ...f, units: [...f.units, u] }))
     setSel({ kind: 'unit', id: u.id })
   }
 
   function addFeed(unitId: string) {
-    const s: Stream = {
-      id: newId('s'), name: `Feed ${fs.streams.filter((x) => !x.from).length + 1}`, from: null, to: unitId,
-      feed: { flow: 0, conc: Object.fromEntries(fs.components.map((c) => [c, 0])), addMass: Object.fromEntries(fs.components.map((c) => [c, 0])) },
+    const t = unitById[unitId]
+    const n = fs.units.filter((x) => x.type === 'feed').length + 1
+    const f: Unit = {
+      id: newId('u'), type: 'feed', equip: 'feed', name: `Feed ${n}`,
+      x: Math.max(0, t.x - 230), y: Math.max(0, t.y - 110), splits: defaultSplits('feed', fs.components), feed: emptyFeed(fs.components),
     }
-    update((f) => ({ ...f, streams: [...f.streams, s] }))
-    setSel({ kind: 'stream', id: s.id })
+    const s: Stream = { id: newId('s'), name: `Feed ${n}`, from: { unit: f.id, port: 0 }, to: unitId }
+    update((x) => ({ ...x, units: [...x.units, f], streams: [...x.streams, s] }))
+    setSel({ kind: 'unit', id: f.id })
   }
 
   function removeSelected() {
@@ -148,8 +160,9 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
   function onPointerUp(e: React.PointerEvent) {
     if (drag?.kind === 'connect') {
       const p = toSvg(e)
-      const target = unitAt(p.x, p.y)
-      if (!target || target.id !== drag.unit) {
+      const hit = unitAt(p.x, p.y)
+      const target = hit && hit.type !== 'feed' ? hit : undefined
+      if (!(hit && hit.type === 'feed') && (!target || target.id !== drag.unit)) {
         const src = unitById[drag.unit]
         const label = UNIT_TYPES[src.type].outlets[drag.port]
         const s: Stream = { id: newId('s'), name: label, from: { unit: drag.unit, port: drag.port }, to: target ? target.id : null }
@@ -193,26 +206,9 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
         </span>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[210px_1fr_330px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[250px_1fr_330px]">
         {/* Palette */}
-        <aside className="hidden flex-col gap-2 overflow-y-auto border-r border-[#1f2b45] p-4 lg:flex">
-          <div className="mb-1 text-[11px] font-bold tracking-widest text-slate-500">UNIT OPERATIONS</div>
-          {(Object.keys(UNIT_TYPES) as UnitType[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => addUnit(t)}
-              title={UNIT_TYPES[t].hint}
-              className="flex h-10 items-center gap-2.5 rounded-lg border border-[#1f2b45] bg-[#111c33] px-2.5 text-left text-[13px] hover:border-slate-500"
-            >
-              <span className="h-4 w-5 shrink-0 rounded-[3px] border-[1.5px]" style={{ borderColor: UNIT_TYPES[t].color }} />
-              {UNIT_TYPES[t].label}
-            </button>
-          ))}
-          <p className="mt-2 text-xs leading-relaxed text-slate-500">
-            Click a unit to add it. Drag from an outlet dot to another unit to draw a stream; drop on empty space for a product.
-          </p>
-        </aside>
+        <EquipmentPalette onAdd={addUnit} />
 
         {/* Canvas + table */}
         <section className="flex min-h-0 min-w-0 flex-col">
@@ -297,10 +293,19 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                         ;(e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture(e.pointerId)
                       }}
                     >
-                      <rect x={u.x} y={u.y} width={UW} height={UH} rx="9" fill={C.panel} stroke={on ? '#fff' : spec.color} strokeWidth={on ? 2.5 : 1.5} />
-                      <rect x={u.x} y={u.y} width="5" height={UH} rx="2" fill={spec.color} />
+                      {u.type === 'feed' || u.type === 'product' ? (
+                        <>
+                          <rect x={u.x} y={u.y + 8} width={UW} height={UH - 16} rx={(UH - 16) / 2} fill={u.type === 'feed' ? '#0c2236' : '#15260e'} stroke={on ? '#fff' : spec.color} strokeWidth={on ? 2.5 : 1.5} />
+                          <path d={u.type === 'feed' ? `M${u.x + 14} ${u.y + UH / 2 - 6}l8 6-8 6` : `M${u.x + UW - 22} ${u.y + UH / 2 - 6}l8 6-8 6`} stroke={spec.color} strokeWidth="2" fill="none" />
+                        </>
+                      ) : (
+                        <>
+                          <rect x={u.x} y={u.y} width={UW} height={UH} rx="9" fill={C.panel} stroke={on ? '#fff' : spec.color} strokeWidth={on ? 2.5 : 1.5} />
+                          <rect x={u.x} y={u.y} width="5" height={UH} rx="2" fill={spec.color} />
+                        </>
+                      )}
                       <text x={u.x + UW / 2} y={u.y + UH / 2 - 4} textAnchor="middle" fill="#fff" fontSize="13" fontWeight="600">{u.name.length > 18 ? u.name.slice(0, 17) + '…' : u.name}</text>
-                      <text x={u.x + UW / 2} y={u.y + UH / 2 + 13} textAnchor="middle" fill={C.mut} fontSize="10.5" fontFamily="ui-monospace, monospace">{spec.label}</text>
+                      <text x={u.x + UW / 2} y={u.y + UH / 2 + 13} textAnchor="middle" fill={C.mut} fontSize="10.5" fontFamily="ui-monospace, monospace">{fit(u.type === 'feed' ? `${num(u.feed?.flow ?? 0)} m³/h in` : u.type === 'product' ? `${num(fs.streams.filter((x) => x.to === u.id).reduce((t, x) => t + (result.streams[x.id]?.flow ?? 0), 0))} m³/h out` : equipmentLabel(u), UW - 16)}</text>
                     </g>
                     {spec.outlets.map((label, i) => {
                       const p = portPos(u, i)
@@ -391,7 +396,16 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
         {/* Properties */}
         <aside className="hidden overflow-y-auto border-l border-[#1f2b45] p-4 lg:block">
           {selUnit ? (
-            <UnitPanel
+            selUnit.type === 'feed' || selUnit.type === 'product' ? (
+              <TerminalPanel
+                unit={selUnit}
+                components={fs.components}
+                streams={fs.streams}
+                result={result.streams}
+                onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))}
+                onDelete={removeSelected}
+              />
+            ) : <UnitPanel
               unit={selUnit}
               components={fs.components}
               onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))}
@@ -417,12 +431,80 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
   )
 }
 
+function EquipmentPalette({ onAdd }: { onAdd: (e: Equipment) => void }) {
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<Record<string, boolean>>({ 'Inputs & outputs': true, Leaching: true, 'Solvent extraction': true })
+  const term = q.trim().toLowerCase()
+  return (
+    <aside className="hidden flex-col overflow-y-auto border-r border-[#1f2b45] lg:flex">
+      <div className="sticky top-0 z-10 border-b border-[#1f2b45] bg-[#0b1220] p-3">
+        <div className="mb-2 text-[11px] font-bold tracking-widest text-slate-500">EQUIPMENT</div>
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search equipment"
+          aria-label="Search equipment"
+          className="h-9 w-full rounded-md border border-[#1f2b45] bg-[#111c33] px-2.5 text-[13px] text-white placeholder:text-slate-500 focus:border-[#93D419] focus:outline-none"
+        />
+      </div>
+      <div className="flex flex-col p-2">
+        {CATEGORIES.map((cat) => {
+          const items = EQUIPMENT.filter((e) => e.category === cat && (!term || e.label.toLowerCase().includes(term) || cat.toLowerCase().includes(term)))
+          if (items.length === 0) return null
+          const isOpen = term ? true : !!open[cat]
+          const color = UNIT_TYPES[items[0].type].color
+          return (
+            <div key={cat} className="border-b border-[#1f2b45]/60 last:border-0">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => setOpen((o) => ({ ...o, [cat]: !isOpen }))}
+                className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] font-semibold text-slate-200 hover:bg-white/5"
+              >
+                <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.5" className={`shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`}><path d="M9 6l6 6-6 6" /></svg>
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: color }} />
+                <span className="flex-1">{cat}</span>
+                <span className="text-[11px] font-normal text-slate-500">{items.length}</span>
+              </button>
+              {isOpen && (
+                <ul className="mb-2 flex flex-col gap-1 pl-5 pr-1">
+                  {items.map((e) => (
+                    <li key={e.id}>
+                      <button
+                        type="button"
+                        onClick={() => onAdd(e)}
+                        title={`${UNIT_TYPES[e.type].hint} Outlets: ${UNIT_TYPES[e.type].outlets.join(', ')}.`}
+                        className="flex h-9 w-full items-center gap-2 rounded-md border border-[#1f2b45] bg-[#111c33] px-2 text-left text-[12.5px] text-slate-200 hover:border-slate-500"
+                      >
+                        <span className="h-3.5 w-4 shrink-0 rounded-[3px] border-[1.5px]" style={{ borderColor: UNIT_TYPES[e.type].color }} />
+                        <span className="min-w-0 flex-1 truncate">{e.label}</span>
+                        <span aria-hidden="true" className="text-slate-500">+</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )
+        })}
+        <p className="mt-3 px-2 text-xs leading-relaxed text-slate-500">
+          Click equipment to add it. Drag from an outlet dot to another unit to draw a stream; drop on empty space for a product.
+        </p>
+      </div>
+    </aside>
+  )
+}
+
 function syncComponents(f: Flowsheet, components: string[]): Flowsheet {
   const fill = (m: Record<string, number> | undefined, d: number) => Object.fromEntries(components.map((c) => [c, m?.[c] ?? d]))
   return {
     ...f,
     components,
-    units: f.units.map((u) => ({ ...u, splits: u.splits.map((s) => ({ ...s, comps: fill(s.comps, 1 / u.splits.length) })) })),
+    units: f.units.map((u) => ({
+      ...u,
+      splits: u.splits.map((s) => ({ ...s, comps: fill(s.comps, u.type === 'feed' ? 1 : 1 / u.splits.length) })),
+      ...(u.feed ? { feed: { ...u.feed, conc: fill(u.feed.conc, 0), addMass: fill(u.feed.addMass, 0) } } : {}),
+    })),
     streams: f.streams.map((s) => (s.feed ? { ...s, feed: { ...s.feed, conc: fill(s.feed.conc, 0), addMass: fill(s.feed.addMass, 0) } } : s)),
   }
 }
@@ -461,8 +543,9 @@ function UnitPanel({ unit, components, onChange, onAddFeed, onDelete }: {
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <span className="h-3 w-3 rounded-[3px]" style={{ background: spec.color }} />
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">{spec.label}</span>
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">{equipmentLabel(unit)}</span>
       </div>
+      {unit.equip && <span className="-mt-3 text-[11px] text-slate-500">{EQUIPMENT.find((e) => e.id === unit.equip)?.category} · balanced as {spec.label}</span>}
       <label className="flex flex-col gap-1.5 text-xs text-slate-400">Name
         <input value={unit.name} onChange={(e) => onChange({ ...unit, name: e.target.value.slice(0, 60) })} className={field} />
       </label>
@@ -498,7 +581,7 @@ function UnitPanel({ unit, components, onChange, onAddFeed, onDelete }: {
           </tbody>
         </table>
       </div>
-      <button type="button" onClick={onAddFeed} className="h-9 rounded-md border border-[#1f2b45] text-sm font-semibold text-[#38bdf8] hover:bg-white/5">+ Add feed stream to this unit</button>
+      <button type="button" onClick={onAddFeed} className="h-9 rounded-md border border-[#1f2b45] text-sm font-semibold text-[#38bdf8] hover:bg-white/5">+ Add a Feed block to this unit</button>
       <button type="button" onClick={onDelete} className="h-9 rounded-md text-sm text-slate-500 hover:bg-white/5 hover:text-red-300">Delete unit and its streams</button>
     </div>
   )
@@ -518,22 +601,7 @@ function StreamPanel({ stream, components, units, result, onChange, onDelete }: 
       <p className="text-xs text-slate-500">
         {stream.from ? `${units[stream.from.unit]?.name} · ${UNIT_TYPES[units[stream.from.unit]?.type]?.outlets[stream.from.port]}` : 'Outside the flowsheet'} → {stream.to ? units[stream.to]?.name : 'leaves the flowsheet'}
       </p>
-      {f && (
-        <div className="flex flex-col gap-3 rounded-lg border border-[#1f2b45] p-3">
-          <label className="flex items-center justify-between gap-3 text-xs text-slate-300">Flow, m³/h
-            <span className="w-28"><NumIn label="Feed flow m³/h" value={f.flow} onChange={(v) => onChange({ ...stream, feed: { ...f, flow: v } })} /></span>
-          </label>
-          {components.map((c) => (
-            <div key={c} className="grid grid-cols-[1fr_88px_88px] items-center gap-2 text-xs text-slate-300">
-              <span>{c}</span>
-              <NumIn label={`${c} g/L`} value={f.conc[c] ?? 0} onChange={(v) => onChange({ ...stream, feed: { ...f, conc: { ...f.conc, [c]: v } } })} />
-              <NumIn label={`${c} added kg/h`} value={f.addMass?.[c] ?? 0} onChange={(v) => onChange({ ...stream, feed: { ...f, addMass: { ...(f.addMass || {}), [c]: v } } })} />
-            </div>
-          ))}
-          <div className="grid grid-cols-[1fr_88px_88px] gap-2 text-[11px] text-slate-500"><span /><span className="text-right">g/L</span><span className="text-right">+ kg/h, no volume</span></div>
-          <p className="text-[11px] leading-relaxed text-slate-500">Use “kg/h, no volume” for metal that dissolves from ore or reagent added as a solid.</p>
-        </div>
-      )}
+      {f && <FeedFields feed={f} components={components} onChange={(feed) => onChange({ ...stream, feed })} />}
       {result && (
         <div className="rounded-lg bg-[#111c33] p-3 font-mono text-xs">
           <div className="mb-2 font-sans text-[11px] font-semibold uppercase tracking-wider text-slate-500">Balance result</div>
@@ -544,6 +612,64 @@ function StreamPanel({ stream, components, units, result, onChange, onDelete }: 
         </div>
       )}
       <button type="button" onClick={onDelete} className="h-9 rounded-md text-sm text-slate-500 hover:bg-white/5 hover:text-red-300">Delete stream</button>
+    </div>
+  )
+}
+
+function FeedFields({ feed: f, components, onChange }: { feed: Feed; components: string[]; onChange: (f: Feed) => void }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-[#1f2b45] p-3">
+      <label className="flex items-center justify-between gap-3 text-xs text-slate-300">Flow, m³/h
+        <span className="w-28"><NumIn label="Feed flow m³/h" value={f.flow} onChange={(v) => onChange({ ...f, flow: v })} /></span>
+      </label>
+      <div className="grid grid-cols-[1fr_88px_88px] gap-2 text-[11px] text-slate-500"><span>Component</span><span className="text-right">g/L</span><span className="text-right">+ kg/h, no volume</span></div>
+      {components.map((c) => (
+        <div key={c} className="grid grid-cols-[1fr_88px_88px] items-center gap-2 text-xs text-slate-300">
+          <span>{c}</span>
+          <NumIn label={`${c} g/L`} value={f.conc[c] ?? 0} onChange={(v) => onChange({ ...f, conc: { ...f.conc, [c]: v } })} />
+          <NumIn label={`${c} added kg/h`} value={f.addMass?.[c] ?? 0} onChange={(v) => onChange({ ...f, addMass: { ...(f.addMass || {}), [c]: v } })} />
+        </div>
+      ))}
+      <p className="text-[11px] leading-relaxed text-slate-500">Use “kg/h, no volume” for metal dissolved from ore or reagent added as a solid.</p>
+    </div>
+  )
+}
+
+function TerminalPanel({ unit, components, streams, result, onChange, onDelete }: {
+  unit: Unit; components: string[]; streams: Stream[]; result: Record<string, { flow: number; mass: Record<string, number> }>
+  onChange: (u: Unit) => void; onDelete: () => void
+}) {
+  const isFeed = unit.type === 'feed'
+  const inc = streams.filter((s) => s.to === unit.id)
+  const flow = inc.reduce((t, s) => t + (result[s.id]?.flow ?? 0), 0)
+  const mass = Object.fromEntries(components.map((c) => [c, inc.reduce((t, s) => t + (result[s.id]?.mass[c] ?? 0), 0)]))
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <span className="h-3 w-3 rounded-full" style={{ background: UNIT_TYPES[unit.type].color }} />
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">{equipmentLabel(unit)}</span>
+      </div>
+      <label className="flex flex-col gap-1.5 text-xs text-slate-400">Name
+        <input value={unit.name} onChange={(e) => onChange({ ...unit, name: e.target.value.slice(0, 60) })} className={field} />
+      </label>
+      {isFeed ? (
+        <>
+          <p className="text-xs leading-relaxed text-slate-500">A stream entering the plant. Drag from its outlet dot to the unit it feeds.</p>
+          <FeedFields feed={unit.feed ?? { flow: 0, conc: {}, addMass: {} }} components={components} onChange={(feed) => onChange({ ...unit, feed })} />
+        </>
+      ) : (
+        <>
+          <p className="text-xs leading-relaxed text-slate-500">Collects the streams leaving the plant here. Drag any outlet onto this block.</p>
+          <div className="rounded-lg bg-[#111c33] p-3 font-mono text-xs">
+            <div className="mb-2 font-sans text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total received · {inc.length} stream{inc.length === 1 ? '' : 's'}</div>
+            <div className="flex justify-between py-0.5"><span className="text-slate-400">Flow</span><span>{num(flow)} m³/h</span></div>
+            {components.map((c) => (
+              <div key={c} className="flex justify-between py-0.5"><span className="text-slate-400">{c}</span><span>{flow > 0 ? `${num(mass[c] / flow)} g/L · ` : ''}{num(mass[c])} kg/h</span></div>
+            ))}
+          </div>
+        </>
+      )}
+      <button type="button" onClick={onDelete} className="h-9 rounded-md text-sm text-slate-500 hover:bg-white/5 hover:text-red-300">Delete block and its streams</button>
     </div>
   )
 }

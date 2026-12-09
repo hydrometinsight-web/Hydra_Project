@@ -7,26 +7,82 @@
 // Recycle loops are solved by sequential substitution until the streams stop changing.
 
 export type UnitType =
-  | 'leach' | 'thickener' | 'sx_extract' | 'sx_strip' | 'ix' | 'precip' | 'ew' | 'mixer' | 'splitter'
+  | 'feed' | 'product' | 'leach' | 'thickener' | 'filter' | 'cyclone' | 'screen' | 'sx_extract' | 'sx_scrub' | 'sx_strip'
+  | 'ix' | 'precip' | 'crystal' | 'ew' | 'mixer' | 'splitter'
 
 export type UnitSpec = { label: string; color: string; outlets: string[]; hint: string }
 
 export const UNIT_TYPES: Record<UnitType, UnitSpec> = {
+  feed: { label: 'Feed', color: '#38bdf8', outlets: ['Out'], hint: 'A stream entering the plant: set its flow and composition.' },
+  product: { label: 'Product', color: '#93D419', outlets: [], hint: 'Collects streams leaving the plant and totals them.' },
   leach: { label: 'Leach tank', color: '#f59e0b', outlets: ['Slurry'], hint: 'Mixes ore, acid and recycle into one slurry.' },
   thickener: { label: 'Thickener / CCD', color: '#94a3b8', outlets: ['Overflow', 'Underflow'], hint: 'Solid-liquid separation.' },
+  filter: { label: 'Filter', color: '#cbd5e1', outlets: ['Filtrate', 'Cake'], hint: 'Separates solids as a cake; wash water enters as a feed.' },
+  cyclone: { label: 'Hydrocyclone', color: '#94a3b8', outlets: ['Overflow', 'Underflow'], hint: 'Splits by particle size and density.' },
+  screen: { label: 'Screen', color: '#94a3b8', outlets: ['Undersize', 'Oversize'], hint: 'Splits by particle size.' },
   sx_extract: { label: 'SX extraction', color: '#38bdf8', outlets: ['Loaded organic', 'Raffinate'], hint: 'Metal moves from aqueous to organic.' },
+  sx_scrub: { label: 'SX scrubbing', color: '#38bdf8', outlets: ['Scrubbed organic', 'Scrub liquor'], hint: 'Removes co-extracted impurities from the loaded organic.' },
   sx_strip: { label: 'SX stripping', color: '#38bdf8', outlets: ['Barren organic', 'Rich electrolyte'], hint: 'Metal moves back to a strong acid.' },
   ix: { label: 'Ion exchange', color: '#a78bfa', outlets: ['Eluate', 'Barren solution'], hint: 'Loading and elution in one block.' },
   precip: { label: 'Precipitation', color: '#f472b6', outlets: ['Solution', 'Precipitate'], hint: 'Hydroxide, sulfide or carbonate product.' },
+  crystal: { label: 'Crystalliser', color: '#f472b6', outlets: ['Mother liquor', 'Crystals'], hint: 'Salt product such as NiSO4 or CoSO4.' },
   ew: { label: 'Electrowinning', color: '#93D419', outlets: ['Spent electrolyte', 'Cathode'], hint: 'Metal leaves as cathode.' },
   mixer: { label: 'Mixer', color: '#64748b', outlets: ['Out'], hint: 'Combines streams.' },
   splitter: { label: 'Splitter', color: '#64748b', outlets: ['A', 'B'], hint: 'Divides one stream in two.' },
 }
 
+/** Equipment library shown in the palette. Each item behaves like its unit type in the balance. */
+export type Equipment = { id: string; label: string; type: UnitType; category: string }
+
+export const CATEGORIES = [
+  'Inputs & outputs', 'Leaching', 'Solid-liquid separation', 'Filtration', 'Classification', 'Solvent extraction',
+  'Ion exchange', 'Precipitation & crystallisation', 'Electrometallurgy', 'Mixing & splitting',
+] as const
+
+export const EQUIPMENT: Equipment[] = [
+  { id: 'feed', label: 'Feed (input)', type: 'feed', category: 'Inputs & outputs' },
+  { id: 'reagent', label: 'Reagent addition', type: 'feed', category: 'Inputs & outputs' },
+  { id: 'water', label: 'Water / wash feed', type: 'feed', category: 'Inputs & outputs' },
+  { id: 'product', label: 'Product (output)', type: 'product', category: 'Inputs & outputs' },
+  { id: 'residue', label: 'Residue / tailings', type: 'product', category: 'Inputs & outputs' },
+  { id: 'bleed_out', label: 'Bleed / effluent', type: 'product', category: 'Inputs & outputs' },
+  { id: 'agitated_leach', label: 'Agitated leach tank', type: 'leach', category: 'Leaching' },
+  { id: 'autoclave', label: 'Autoclave (POX / HPAL)', type: 'leach', category: 'Leaching' },
+  { id: 'heap_leach', label: 'Heap / dump leach', type: 'leach', category: 'Leaching' },
+  { id: 'vat_leach', label: 'Vat leach', type: 'leach', category: 'Leaching' },
+  { id: 'thickener', label: 'Thickener', type: 'thickener', category: 'Solid-liquid separation' },
+  { id: 'ccd', label: 'CCD stage', type: 'thickener', category: 'Solid-liquid separation' },
+  { id: 'clarifier', label: 'Clarifier', type: 'thickener', category: 'Solid-liquid separation' },
+  { id: 'filter_press', label: 'Filter press', type: 'filter', category: 'Filtration' },
+  { id: 'belt_filter', label: 'Belt filter', type: 'filter', category: 'Filtration' },
+  { id: 'drum_filter', label: 'Vacuum drum filter', type: 'filter', category: 'Filtration' },
+  { id: 'candle_filter', label: 'Candle / pressure filter', type: 'filter', category: 'Filtration' },
+  { id: 'polish_filter', label: 'Polishing filter', type: 'filter', category: 'Filtration' },
+  { id: 'hydrocyclone', label: 'Hydrocyclone', type: 'cyclone', category: 'Classification' },
+  { id: 'screen', label: 'Screen', type: 'screen', category: 'Classification' },
+  { id: 'ms_extract', label: 'Mixer-settler, extraction', type: 'sx_extract', category: 'Solvent extraction' },
+  { id: 'column_extract', label: 'Pulsed column, extraction', type: 'sx_extract', category: 'Solvent extraction' },
+  { id: 'ms_scrub', label: 'Mixer-settler, scrubbing', type: 'sx_scrub', category: 'Solvent extraction' },
+  { id: 'ms_strip', label: 'Mixer-settler, stripping', type: 'sx_strip', category: 'Solvent extraction' },
+  { id: 'coalescer', label: 'Coalescer / after-settler', type: 'splitter', category: 'Solvent extraction' },
+  { id: 'ix_column', label: 'IX column, loading', type: 'ix', category: 'Ion exchange' },
+  { id: 'ix_carousel', label: 'IX carousel (CIX)', type: 'ix', category: 'Ion exchange' },
+  { id: 'precip_reactor', label: 'Precipitation reactor', type: 'precip', category: 'Precipitation & crystallisation' },
+  { id: 'iron_removal', label: 'Iron / aluminium removal', type: 'precip', category: 'Precipitation & crystallisation' },
+  { id: 'crystalliser', label: 'Evaporative crystalliser', type: 'crystal', category: 'Precipitation & crystallisation' },
+  { id: 'ew_cell', label: 'Electrowinning cell', type: 'ew', category: 'Electrometallurgy' },
+  { id: 'er_cell', label: 'Electrorefining cell', type: 'ew', category: 'Electrometallurgy' },
+  { id: 'mix_tank', label: 'Mix tank / pump box', type: 'mixer', category: 'Mixing & splitting' },
+  { id: 'splitter', label: 'Splitter / bleed', type: 'splitter', category: 'Mixing & splitting' },
+]
+
+export const equipmentLabel = (u: { type: UnitType; equip?: string }) =>
+  EQUIPMENT.find((e) => e.id === u.equip)?.label ?? UNIT_TYPES[u.type].label
+
 /** Fraction of the unit's total inflow sent to one outlet. The last outlet always takes the remainder. */
 export type Split = { flow: number; comps: Record<string, number> }
 
-export type Unit = { id: string; type: UnitType; name: string; x: number; y: number; splits: Split[] }
+export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed }
 
 /** External feed: volume flow with concentrations, plus mass added without volume (e.g. metal leached from ore). */
 export type Feed = { flow: number; conc: Record<string, number>; addMass?: Record<string, number> } // m³/h, g/L, kg/h
@@ -56,7 +112,12 @@ export const emptyFlowsheet = (): Flowsheet => ({ v: 1, components: ['Cu', 'H2SO
 
 export const newId = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`
 
+export const emptyFeed = (components: string[]): Feed => ({
+  flow: 0, conc: Object.fromEntries(components.map((c) => [c, 0])), addMass: Object.fromEntries(components.map((c) => [c, 0])),
+})
+
 export function defaultSplits(type: UnitType, components: string[]): Split[] {
+  if (type === 'feed') return [{ flow: 1, comps: Object.fromEntries(components.map((c) => [c, 1])) }]
   const n = UNIT_TYPES[type].outlets.length
   return Array.from({ length: n }, () => ({
     flow: 1 / n,
@@ -70,6 +131,17 @@ const clamp01 = (v: unknown) => {
 }
 const nonNeg = (v: unknown) => (typeof v === 'number' && isFinite(v) && v > 0 ? v : 0)
 const str = (v: unknown, max: number, fallback = '') => (typeof v === 'string' ? v.slice(0, max) : fallback)
+
+function cleanFeed(raw: unknown, components: string[]): Feed {
+  const fd = (raw || {}) as Record<string, unknown>
+  const conc = (fd.conc || {}) as Record<string, unknown>
+  const add = (fd.addMass || {}) as Record<string, unknown>
+  return {
+    flow: nonNeg(fd.flow),
+    conc: Object.fromEntries(components.map((c) => [c, nonNeg(conc[c])])),
+    addMass: Object.fromEntries(components.map((c) => [c, nonNeg(add[c])])),
+  }
+}
 
 /** Cleans a flowsheet sent by a browser before it is stored. */
 export function sanitizeFlowsheet(raw: unknown): Flowsheet {
@@ -90,6 +162,8 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
     })
     return [{
       id: str(u.id, 40) || newId('u'), type, name: str(u.name, 60, UNIT_TYPES[type].label),
+      ...(EQUIPMENT.some((e) => e.id === u.equip && e.type === type) ? { equip: u.equip as string } : {}),
+      ...(type === 'feed' ? { feed: cleanFeed(u.feed, components) } : {}),
       x: Math.round(Number(u.x) || 0), y: Math.round(Number(u.y) || 0), splits,
     }]
   })
@@ -100,12 +174,9 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
     const from = f && typeof f.unit === 'string' && ids.has(f.unit) ? { unit: f.unit, port: Math.max(0, Math.floor(Number(f.port) || 0)) } : null
     const to = typeof s.to === 'string' && ids.has(s.to) ? s.to : null
     if (!from && !to) return []
-    const fd = (s.feed || {}) as Record<string, unknown>
-    const conc = (fd.conc || {}) as Record<string, unknown>
-    const add = (fd.addMass || {}) as Record<string, unknown>
     return [{
       id: str(s.id, 40) || newId('s'), name: str(s.name, 60, 'Stream'), from, to,
-      ...(from ? {} : { feed: { flow: nonNeg(fd.flow), conc: Object.fromEntries(components.map((c) => [c, nonNeg(conc[c])])), addMass: Object.fromEntries(components.map((c) => [c, nonNeg(add[c])])) } }),
+      ...(from ? {} : { feed: cleanFeed(s.feed, components) }),
     }]
   })
   return { v: 1, components, units, streams }
@@ -114,6 +185,7 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
 /** Fractions actually used: the last outlet takes whatever the others leave. */
 export function effectiveSplits(unit: Unit, components: string[]): Split[] {
   const n = unit.splits.length
+  if (n === 0) return []
   const out: Split[] = unit.splits.map((s) => ({ flow: s.flow, comps: { ...s.comps } }))
   const rest = (get: (s: Split) => number) => Math.max(0, 1 - out.slice(0, n - 1).reduce((a, s) => a + get(s), 0))
   out[n - 1] = {
@@ -129,7 +201,11 @@ export function solveBalance(fs: Flowsheet, maxIter = 2000, tol = 1e-10): Balanc
   const zero = (): StreamResult => ({ flow: 0, mass: Object.fromEntries(components.map((c) => [c, 0])) })
   const val: Record<string, StreamResult> = Object.fromEntries(streams.map((s) => [s.id, zero()]))
 
+  const feedOf = (f: Feed): StreamResult => ({ flow: f.flow, mass: Object.fromEntries(components.map((c) => [c, f.flow * (f.conc[c] ?? 0) + (f.addMass?.[c] ?? 0)])) })
+  const byId = Object.fromEntries(units.map((u) => [u.id, u]))
   for (const s of streams) {
+    const src = s.from ? byId[s.from.unit] : undefined
+    if (src?.type === 'feed' && src.feed) val[s.id] = feedOf(src.feed)
     if (!s.from && s.feed) {
       const f = s.feed
       val[s.id] = { flow: f.flow, mass: Object.fromEntries(components.map((c) => [c, f.flow * (f.conc[c] ?? 0) + (f.addMass?.[c] ?? 0)])) }
@@ -142,7 +218,8 @@ export function solveBalance(fs: Flowsheet, maxIter = 2000, tol = 1e-10): Balanc
       if (n === 0) warnings.push(`${u.name}: outlet "${label}" is not connected, so its flow is not counted.`)
       if (n > 1) warnings.push(`${u.name}: outlet "${label}" has ${n} streams; each takes the full outlet. Use a splitter.`)
     })
-    if (!streams.some((s) => s.to === u.id)) warnings.push(`${u.name} has no inlet stream.`)
+    if (u.type !== 'feed' && !streams.some((s) => s.to === u.id)) warnings.push(`${u.name} has no inlet stream.`)
+    if (u.type === 'feed' && !(u.feed && u.feed.flow + Object.values(u.feed.addMass || {}).reduce((a, b) => a + b, 0) > 0)) warnings.push(`${u.name}: flow and composition are not set yet.`)
     splits[u.id].forEach((sp, i) => {
       if (i < splits[u.id].length - 1) return
       const raw = u.splits.slice(0, -1)
@@ -151,7 +228,7 @@ export function solveBalance(fs: Flowsheet, maxIter = 2000, tol = 1e-10): Balanc
       void sp
     })
   }
-  if (!streams.some((s) => !s.from)) warnings.push('There is no feed stream yet. Add one from a unit\'s panel.')
+  if (!streams.some((s) => !s.from) && !units.some((u) => u.type === 'feed')) warnings.push('There is no feed yet. Add a Feed block from Inputs & outputs.')
 
   let it = 0
   let converged = false
@@ -159,6 +236,7 @@ export function solveBalance(fs: Flowsheet, maxIter = 2000, tol = 1e-10): Balanc
     let delta = 0
     let scale = 1e-12
     for (const u of units) {
+      if (u.type === 'feed' || u.type === 'product') continue
       const inlet = zero()
       for (const s of streams) {
         if (s.to !== u.id) continue
@@ -183,8 +261,8 @@ export function solveBalance(fs: Flowsheet, maxIter = 2000, tol = 1e-10): Balanc
   if (!converged) warnings.push('The recycle loops did not settle. Check for a loop that sends 100% of a stream back to itself.')
 
   const sumMass = (ids: string[]) => Object.fromEntries(components.map((c) => [c, ids.reduce((a, id) => a + val[id].mass[c], 0)]))
-  const feeds = streams.filter((s) => !s.from).map((s) => s.id)
-  const products = streams.filter((s) => s.from && !s.to).map((s) => s.id)
+  const feeds = streams.filter((s) => !s.from || byId[s.from.unit]?.type === 'feed').map((s) => s.id)
+  const products = streams.filter((s) => s.from && (!s.to || byId[s.to]?.type === 'product')).map((s) => s.id)
   const totals = {
     inFlow: feeds.reduce((a, id) => a + val[id].flow, 0),
     outFlow: products.reduce((a, id) => a + val[id].flow, 0),
@@ -200,33 +278,41 @@ export const concOf = (r: StreamResult, c: string) => (r.flow > 0 ? r.mass[c] / 
 /**
  * Starting template: copper heap leach, SX and EW. Every number here is an example input chosen
  * so the balance closes in round figures (PLS 500 m³/h, O/A 1), not plant data. Users replace them.
- * The organic is entered as a feed and leaves as a product, so its loop does not need closing.
+ * Inputs and outputs are Feed and Product blocks. The organic enters as a feed and leaves as a
+ * product, so its loop does not need closing.
  */
 export function exampleFlowsheet(): Flowsheet {
   const components = ['Cu', 'H2SO4']
-  const u = (id: string, type: UnitType, name: string, x: number, y: number, splits: [number, Record<string, number>][]) =>
-    ({ id, type, name, x, y, splits: splits.map(([flow, comps]) => ({ flow, comps })) }) as Unit
-  const units: Unit[] = [
-    u('leach', 'leach', 'Heap leach', 180, 160, [[1, { Cu: 1, H2SO4: 1 }]]),
-    u('ext', 'sx_extract', 'Extraction', 520, 160, [[0.5, { Cu: 0.9, H2SO4: 0 }], [0.5, { Cu: 0.1, H2SO4: 1 }]]),
-    u('split', 'splitter', 'Raffinate split', 520, 400, [[0.9, { Cu: 0.9, H2SO4: 0.9 }], [0.1, { Cu: 0.1, H2SO4: 0.1 }]]),
-    u('strip', 'sx_strip', 'Stripping', 860, 160, [[0.5, { Cu: 0.235, H2SO4: 0 }], [0.5, { Cu: 0.765, H2SO4: 1 }]]),
-    u('ew', 'ew', 'Electrowinning', 1200, 160, [[1, { Cu: 0.7, H2SO4: 1 }], [0, { Cu: 0.3, H2SO4: 0 }]]),
-  ]
   const comp = (cu: number, acid: number) => ({ Cu: cu, H2SO4: acid })
+  const u = (id: string, type: UnitType, equip: string, name: string, x: number, y: number, splits: [number, Record<string, number>][] = [], feed?: Feed): Unit =>
+    ({ id, type, equip, name, x, y, splits: type === 'feed' ? defaultSplits('feed', components) : splits.map(([flow, comps]) => ({ flow, comps })), ...(feed ? { feed } : {}) })
+  const units: Unit[] = [
+    u('f_ore', 'feed', 'feed', 'Cu leached from ore', 20, 110, [], { flow: 0, conc: comp(0, 0), addMass: comp(1000, 0) }),
+    u('f_acid', 'feed', 'reagent', 'Make-up acid solution', 20, 270, [], { flow: 50, conc: comp(0, 20), addMass: comp(0, 0) }),
+    u('leach', 'leach', 'heap_leach', 'Heap leach', 260, 190, [[1, comp(1, 1)]]),
+    u('f_org', 'feed', 'feed', 'Barren organic in', 390, 40, [], { flow: 500, conc: comp(2, 0), addMass: comp(0, 0) }),
+    u('ext', 'sx_extract', 'ms_extract', 'Extraction', 600, 190, [[0.5, comp(0.9, 0)], [0.5, comp(0.1, 1)]]),
+    u('split', 'splitter', 'splitter', 'Raffinate split', 600, 420, [[0.9, comp(0.9, 0.9)], [0.1, comp(0.1, 0.1)]]),
+    u('p_bleed', 'product', 'bleed_out', 'Raffinate bleed', 940, 420),
+    u('strip', 'sx_strip', 'ms_strip', 'Stripping', 940, 190, [[0.5, comp(0.235, 0)], [0.5, comp(0.765, 1)]]),
+    u('p_org', 'product', 'product', 'Barren organic out', 1280, 20),
+    u('ew', 'ew', 'ew_cell', 'Electrowinning', 1280, 190, [[1, comp(0.7, 1)], [0, comp(0.3, 0)]]),
+    u('p_cath', 'product', 'product', 'Cathode copper', 1560, 190),
+  ]
+  const st = (id: string, name: string, unit: string, port: number, to: string): Stream => ({ id, name, from: { unit, port }, to })
   const streams: Stream[] = [
-    { id: 'ore', name: 'Cu leached from ore', from: null, to: 'leach', feed: { flow: 0, conc: comp(0, 0), addMass: comp(1000, 0) } },
-    { id: 'mu', name: 'Make-up acid solution', from: null, to: 'leach', feed: { flow: 50, conc: comp(0, 20), addMass: comp(0, 0) } },
-    { id: 'pls', name: 'PLS', from: { unit: 'leach', port: 0 }, to: 'ext' },
-    { id: 'bo_in', name: 'Barren organic (from stripping)', from: null, to: 'ext', feed: { flow: 500, conc: comp(2, 0), addMass: comp(0, 0) } },
-    { id: 'lo', name: 'Loaded organic', from: { unit: 'ext', port: 0 }, to: 'strip' },
-    { id: 'raf', name: 'Raffinate', from: { unit: 'ext', port: 1 }, to: 'split' },
-    { id: 'rec', name: 'Raffinate to heap', from: { unit: 'split', port: 0 }, to: 'leach' },
-    { id: 'bleed', name: 'Raffinate bleed', from: { unit: 'split', port: 1 }, to: null },
-    { id: 'bo_out', name: 'Barren organic (to extraction)', from: { unit: 'strip', port: 0 }, to: null },
-    { id: 're', name: 'Rich electrolyte', from: { unit: 'strip', port: 1 }, to: 'ew' },
-    { id: 'se', name: 'Spent electrolyte', from: { unit: 'ew', port: 0 }, to: 'strip' },
-    { id: 'cath', name: 'Cathode copper', from: { unit: 'ew', port: 1 }, to: null },
+    st('ore', 'Leached Cu', 'f_ore', 0, 'leach'),
+    st('mu', 'Make-up acid', 'f_acid', 0, 'leach'),
+    st('pls', 'PLS', 'leach', 0, 'ext'),
+    st('bo_in', 'Barren organic', 'f_org', 0, 'ext'),
+    st('lo', 'Loaded organic', 'ext', 0, 'strip'),
+    st('raf', 'Raffinate', 'ext', 1, 'split'),
+    st('rec', 'Raffinate to heap', 'split', 0, 'leach'),
+    st('bleed', 'Bleed', 'split', 1, 'p_bleed'),
+    st('bo_out', 'Barren organic', 'strip', 0, 'p_org'),
+    st('re', 'Rich electrolyte', 'strip', 1, 'ew'),
+    st('se', 'Spent electrolyte', 'ew', 0, 'strip'),
+    st('cath', 'Cathode', 'ew', 1, 'p_cath'),
   ]
   return { v: 1, components, units, streams }
 }
