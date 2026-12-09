@@ -207,11 +207,11 @@ export function exampleFlowsheet(): Flowsheet {
   const u = (id: string, type: UnitType, name: string, x: number, y: number, splits: [number, Record<string, number>][]) =>
     ({ id, type, name, x, y, splits: splits.map(([flow, comps]) => ({ flow, comps })) }) as Unit
   const units: Unit[] = [
-    u('leach', 'leach', 'Heap leach', 60, 120, [[1, { Cu: 1, H2SO4: 1 }]]),
-    u('ext', 'sx_extract', 'Extraction', 300, 120, [[0.5, { Cu: 0.9, H2SO4: 0 }], [0.5, { Cu: 0.1, H2SO4: 1 }]]),
-    u('split', 'splitter', 'Raffinate split', 300, 330, [[0.9, { Cu: 0.9, H2SO4: 0.9 }], [0.1, { Cu: 0.1, H2SO4: 0.1 }]]),
-    u('strip', 'sx_strip', 'Stripping', 540, 120, [[0.5, { Cu: 0.235, H2SO4: 0 }], [0.5, { Cu: 0.765, H2SO4: 1 }]]),
-    u('ew', 'ew', 'Electrowinning', 780, 120, [[1, { Cu: 0.7, H2SO4: 1 }], [0, { Cu: 0.3, H2SO4: 0 }]]),
+    u('leach', 'leach', 'Heap leach', 180, 160, [[1, { Cu: 1, H2SO4: 1 }]]),
+    u('ext', 'sx_extract', 'Extraction', 520, 160, [[0.5, { Cu: 0.9, H2SO4: 0 }], [0.5, { Cu: 0.1, H2SO4: 1 }]]),
+    u('split', 'splitter', 'Raffinate split', 520, 400, [[0.9, { Cu: 0.9, H2SO4: 0.9 }], [0.1, { Cu: 0.1, H2SO4: 0.1 }]]),
+    u('strip', 'sx_strip', 'Stripping', 860, 160, [[0.5, { Cu: 0.235, H2SO4: 0 }], [0.5, { Cu: 0.765, H2SO4: 1 }]]),
+    u('ew', 'ew', 'Electrowinning', 1200, 160, [[1, { Cu: 0.7, H2SO4: 1 }], [0, { Cu: 0.3, H2SO4: 0 }]]),
   ]
   const comp = (cu: number, acid: number) => ({ Cu: cu, H2SO4: acid })
   const streams: Stream[] = [

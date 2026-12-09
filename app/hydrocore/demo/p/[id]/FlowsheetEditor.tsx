@@ -36,10 +36,16 @@ const inPos = (u: Unit) => ({ x: u.x, y: u.y + UH / 2 })
 function route(a: { x: number; y: number }, b: { x: number; y: number }, low: number) {
   if (b.x > a.x + 40) {
     const mid = Math.round((a.x + b.x) / 2)
-    return { d: `M${a.x} ${a.y}H${mid}V${b.y}H${b.x - 2}`, lx: mid, ly: (a.y + b.y) / 2 }
+    // label sits on the first horizontal run, which is mid - a.x wide
+    return { d: `M${a.x} ${a.y}H${mid}V${b.y}H${b.x - 2}`, lx: a.x + 10, ly: a.y, room: mid - a.x - 14, anchor: 'start' as const }
   }
-  const y = low
-  return { d: `M${a.x} ${a.y}H${a.x + 24}V${y}H${b.x - 24}V${b.y}H${b.x - 2}`, lx: (a.x + b.x) / 2, ly: y }
+  return { d: `M${a.x} ${a.y}H${a.x + 24}V${low}H${b.x - 24}V${b.y}H${b.x - 2}`, lx: (a.x + 24 + b.x - 24) / 2, ly: low, room: Math.abs(a.x - b.x) + 20, anchor: 'middle' as const }
+}
+
+/** Cuts a label to the width available on its line (monospace, about 6.6 px per character at 11 px). */
+function fit(text: string, room: number) {
+  const n = Math.max(4, Math.floor(room / 6.6))
+  return text.length > n ? text.slice(0, n - 1) + '…' : text
 }
 
 export default function FlowsheetEditor({ id, initialName, initial }: { id: string; initialName: string; initial: Flowsheet }) {
@@ -49,6 +55,16 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
   const [drag, setDrag] = useState<Drag>(null)
   const [save, setSave] = useState<'saved' | 'saving' | 'dirty' | 'error'>('saved')
   const [tab, setTab] = useState<'table' | 'warn'>('table')
+  const [zoom, setZoom] = useState(1)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const fitView = useCallback(() => {
+    const el = boxRef.current
+    if (!el || fs.units.length === 0) return setZoom(1)
+    const maxX = Math.max(...fs.units.map((u) => u.x + UW)) + 140
+    const maxY = Math.max(...fs.units.map((u) => u.y + UH)) + 200
+    setZoom(Math.max(0.4, Math.min(1.25, (el.clientWidth - 16) / maxX, (el.clientHeight - 16) / maxY)))
+  }, [fs.units])
+  useEffect(() => { fitView() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const svgRef = useRef<SVGSVGElement>(null)
   const first = useRef(true)
 
@@ -200,11 +216,18 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
 
         {/* Canvas + table */}
         <section className="flex min-h-0 min-w-0 flex-col">
-          <div className="min-h-0 flex-1 overflow-auto" onClick={(e) => { if (e.target === e.currentTarget) setSel(null) }}>
+          <div ref={boxRef} className="relative min-h-0 flex-1 overflow-auto" onClick={(e) => { if (e.target === e.currentTarget) setSel(null) }}>
+            <div className="sticky left-3 top-3 z-10 float-left flex w-fit items-center gap-1 rounded-lg border border-[#1f2b45] bg-[#111c33]/95 p-1 text-xs">
+              <button type="button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(2)))} className="h-7 w-7 rounded-md hover:bg-white/10">−</button>
+              <span className="w-10 text-center font-mono text-slate-400">{Math.round(zoom * 100)}%</span>
+              <button type="button" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.1).toFixed(2)))} className="h-7 w-7 rounded-md hover:bg-white/10">+</button>
+              <button type="button" onClick={fitView} className="h-7 rounded-md px-2 hover:bg-white/10">Fit</button>
+            </div>
             <svg
               ref={svgRef}
-              width={CANVAS_W}
-              height={CANVAS_H}
+              width={CANVAS_W * zoom}
+              height={CANVAS_H * zoom}
+              viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
               className="select-none touch-none"
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
@@ -229,11 +252,16 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                 const stroke = on ? '#fff' : s.from ? C.lime : C.blue
                 let a: { x: number; y: number }, b: { x: number; y: number }
                 if (s.from && unitById[s.from.unit]) a = portPos(unitById[s.from.unit], s.from.port)
-                else if (s.to && unitById[s.to]) { const t = inPos(unitById[s.to]); a = { x: t.x - 90, y: t.y - 22 - 14 * fs.streams.filter((x) => !x.from && x.to === s.to).indexOf(s) } }
-                else return null
+                else if (s.to && unitById[s.to]) {
+                  const t = inPos(unitById[s.to])
+                  const k = fs.streams.filter((x) => !x.from && x.to === s.to).indexOf(s)
+                  a = { x: t.x - 150, y: t.y - 26 - 22 * k }
+                } else return null
                 if (s.to && unitById[s.to]) b = inPos(unitById[s.to])
-                else b = { x: a.x + 80, y: a.y }
-                const r = s.from ? route(a, b, lowY + 20 * (fs.streams.indexOf(s) % 5)) : { d: `M${a.x} ${a.y}H${b.x - 30}V${b.y}H${b.x - 2}`, lx: a.x + 10, ly: a.y - 6 }
+                else b = { x: a.x + 110, y: a.y }
+                const r = s.from
+                  ? route(a, b, lowY + 22 * (fs.streams.filter((x) => x.from).indexOf(s) % 6))
+                  : { d: `M${a.x} ${a.y}H${b.x - 24}V${b.y}H${b.x - 2}`, lx: a.x, ly: a.y, room: 150, anchor: 'start' as const }
                 const res = result.streams[s.id]
                 return (
                   <g key={s.id} onPointerDown={(e) => { e.stopPropagation(); setSel({ kind: 'stream', id: s.id }) }} className="cursor-pointer">
@@ -241,8 +269,13 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                     <path d={r.d} stroke={stroke} strokeWidth={on ? 2.5 : 2} fill="none" markerEnd={`url(#${on ? 'arrs' : 'arr'})`} strokeDasharray={s.from ? undefined : '5 4'} />
                     {!s.from && <circle cx={a.x} cy={a.y} r="4" fill={C.blue} />}
                     {!s.to && <circle cx={b.x} cy={b.y} r="4" fill="none" stroke={stroke} strokeWidth="2" />}
-                    <text x={r.lx} y={r.ly - 6} fill={on ? '#fff' : C.mut} fontSize="11" fontFamily="ui-monospace, monospace" textAnchor={s.from ? 'middle' : 'start'}>
-                      {s.name}{res && res.flow > 0 ? ` · ${num(res.flow)} m³/h` : ''}
+                    <text x={r.lx} y={r.ly - 6} fill={on ? '#fff' : C.mut} fontSize="11" fontFamily="ui-monospace, monospace" textAnchor={r.anchor}>
+                      {(() => {
+                        const full = s.name + (res && res.flow > 0 ? ` · ${num(res.flow)} m³/h` : '')
+                        const room = on ? 400 : r.room
+                        return full.length * 6.6 <= room ? full : fit(s.name, room)
+                      })()}
+                      <title>{s.name}</title>
                     </text>
                   </g>
                 )
