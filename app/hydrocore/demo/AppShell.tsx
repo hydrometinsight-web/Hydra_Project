@@ -46,12 +46,20 @@ export default function AppShell({ label, projects, active, children }: { label:
               </li>
             ))}
           </ul>
-          <div className="border-t border-[#1f2b45] px-2 pt-3">
-            <Link href="/hydrocore/demo/library" className={`flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] ${active === 'library' ? 'bg-[#1a2744] font-semibold text-white' : 'text-slate-300 hover:bg-white/5'}`}>
-              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h6v16H4zM14 4h6v16h-6" /></svg>
-              Library
-            </Link>
-          </div>
+          <div className="border-t border-[#1f2b45] px-4 pb-1 pt-3 text-[11px] font-bold tracking-widest text-slate-500">LIBRARY</div>
+          <ul className="px-2">
+            {[
+              ['library', 'Equipment', '/hydrocore/demo/library', 'M4 20h16M6 20V9l6-5 6 5v11M10 20v-6h4v6'],
+              ['library-elements', 'Elements', '/hydrocore/demo/library/elements', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+            ].map(([key, title, href, d]) => (
+              <li key={key}>
+                <Link href={href} className={`flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] ${active === key ? 'bg-[#1a2744] font-semibold text-white' : 'text-slate-300 hover:bg-white/5'}`}>
+                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+                  {title}
+                </Link>
+              </li>
+            ))}
+          </ul>
           <div className="px-4 pb-2 pt-3 text-[11px] font-bold tracking-widest text-slate-500">TOOLS</div>
           <ul className="px-2 pb-3">
             {TOOLS.map((t) => {

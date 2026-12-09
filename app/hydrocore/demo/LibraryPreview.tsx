@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { CATEGORIES, EQUIPMENT, UNIT_TYPES } from '@/lib/hydrocore/flowsheet'
+import { ELEMENTS, ELEMENT_GROUPS, GROUP_COLOR } from '@/lib/hydrocore/elements'
 
 export default function LibraryPreview() {
   return (
@@ -7,11 +8,15 @@ export default function LibraryPreview() {
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h2 className="text-lg font-bold">Library</h2>
-          <p className="mt-1 text-sm text-slate-400">{EQUIPMENT.length} pieces of equipment in {CATEGORIES.length} categories, from crushing and flotation to SX and electrowinning. Everything here can be dropped into a flowsheet.</p>
+          <p className="mt-1 text-sm text-slate-400">Reference data the tools use: equipment for the flowsheet and the elements you track in it.</p>
         </div>
-        <Link href="/hydrocore/demo/library" className="ml-auto text-sm font-semibold text-[#93D419]">Open library →</Link>
       </div>
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="mt-5 flex items-center gap-3">
+        <h3 className="text-sm font-bold">Equipment</h3>
+        <span className="text-xs text-slate-500">{EQUIPMENT.length} items in {CATEGORIES.length} categories</span>
+        <Link href="/hydrocore/demo/library" className="ml-auto text-sm font-semibold text-[#93D419]">Open equipment →</Link>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {CATEGORIES.map((c) => {
           const items = EQUIPMENT.filter((e) => e.category === c)
           return (
@@ -24,6 +29,18 @@ export default function LibraryPreview() {
             </Link>
           )
         })}
+      </div>
+      <div className="mt-6 flex items-center gap-3 border-t border-[#1f2b45] pt-5">
+        <h3 className="text-sm font-bold">Elements</h3>
+        <span className="text-xs text-slate-500">{ELEMENTS.length} elements in {ELEMENT_GROUPS.length} groups</span>
+        <Link href="/hydrocore/demo/library/elements" className="ml-auto text-sm font-semibold text-[#93D419]">Open elements →</Link>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {ELEMENTS.map((x) => (
+          <Link key={x.sym} href="/hydrocore/demo/library/elements" title={x.name} className="flex h-11 w-11 flex-col items-center justify-center rounded-lg border-[1.5px] bg-[#0b1220] text-sm font-bold hover:bg-white/5" style={{ borderColor: GROUP_COLOR[x.group] }}>
+            {x.sym}
+          </Link>
+        ))}
       </div>
     </section>
   )
