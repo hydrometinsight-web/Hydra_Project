@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
+import NewProjectButton from './NewProjectModal'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import { LIBRARY } from '@/lib/hydrocore/library'
 
@@ -25,9 +26,7 @@ export default function AppShell({ label, projects, active, children }: { label:
         </div>
         <div className="px-4"><Badge /></div>
         <div className="px-3 pt-5">
-          <Link href="/hydrocore/demo/tools/mass-balance#new" className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#93D419] text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c]">
-            + New project
-          </Link>
+          <NewProjectButton className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#93D419] text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c]" />
         </div>
         <nav aria-label="Projects and tools" className="mt-5 flex min-h-0 flex-1 flex-col overflow-y-auto" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }}>
           <div className="flex items-center px-4 pb-2 text-[11px] font-bold tracking-widest text-slate-500">

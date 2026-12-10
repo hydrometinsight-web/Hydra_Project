@@ -1,8 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import NewProjectButton from './NewProjectModal'
 
 type P = { id: string; name: string; updatedAt: string }
 
@@ -11,27 +11,6 @@ const fmt = (iso: string) =>
 
 export default function Projects({ projects }: { projects: P[] }) {
   const router = useRouter()
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState<'' | 'blank' | 'example'>('')
-  const [error, setError] = useState('')
-
-  async function create(template: 'blank' | 'example') {
-    setBusy(template)
-    setError('')
-    const res = await fetch('/api/hydrocore/projects', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, template }),
-    })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      setError(data.error || 'Could not create the project.')
-      setBusy('')
-      return
-    }
-    router.push(`/hydrocore/demo/p/${data.id}`)
-  }
-
   async function remove(p: P) {
     if (!window.confirm(`Delete "${p.name}"? This cannot be undone.`)) return
     await fetch(`/api/hydrocore/projects/${p.id}`, { method: 'DELETE' })
@@ -47,42 +26,9 @@ export default function Projects({ projects }: { projects: P[] }) {
         </div>
       </div>
 
-      <form
-        id="new"
-        className="mt-5 flex scroll-mt-6 flex-col gap-3 rounded-xl border border-[#1f2b45] bg-[#0b1220] p-4 lg:flex-row lg:items-end"
-        onSubmit={(e) => {
-          e.preventDefault()
-          create('blank')
-        }}
-      >
-        <div className="flex flex-1 flex-col gap-1.5">
-          <label htmlFor="pname" className="text-xs font-semibold text-slate-300">New project name</label>
-          <input
-            id="pname"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Cu SX circuit, option 2"
-            maxLength={80}
-            className="h-11 rounded-lg border border-[#1f2b45] bg-[#111c33] px-3 text-sm text-white placeholder:text-slate-500 focus:border-[#93D419] focus:outline-none"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={!!busy}
-          className="h-11 rounded-lg bg-[#93D419] px-4 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c] disabled:opacity-50"
-        >
-          {busy === 'blank' ? 'Creating…' : '+ Blank flowsheet'}
-        </button>
-        <button
-          type="button"
-          disabled={!!busy}
-          onClick={() => create('example')}
-          className="h-11 rounded-lg border border-[#1f2b45] px-4 text-sm font-semibold text-white hover:bg-white/5 disabled:opacity-50"
-        >
-          {busy === 'example' ? 'Creating…' : 'Start from Cu SX/EW example'}
-        </button>
-      </form>
-      {error && <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>}
+      <div className="mt-5 flex flex-wrap gap-3">
+        <NewProjectButton className="h-11 rounded-lg bg-[#93D419] px-5 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c]" />
+      </div>
 
       {projects.length === 0 ? (
         <p className="mt-5 text-sm text-slate-400">No projects yet. Start with the example to see how a balance closes, then change the numbers.</p>

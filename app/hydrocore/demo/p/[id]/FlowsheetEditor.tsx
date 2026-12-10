@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, commodityLabel, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
@@ -201,12 +202,17 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
           onChange={(e) => setName(e.target.value.slice(0, 80))}
           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-white hover:border-[#1f2b45] focus:border-[#93D419] focus:outline-none sm:max-w-md"
         />
+        {fs.info && (fs.info.commodity || fs.info.client || fs.info.stage) && (
+          <span className="hidden truncate text-xs text-slate-500 xl:inline">
+            {[commodityLabel(fs.info.commodity), fs.info.client, fs.info.stage, fs.info.revision && `Rev ${fs.info.revision}`].filter(Boolean).join(' · ')}
+          </span>
+        )}
         <button
           type="button"
           onClick={(e) => { setSel(null); openPanel({ clientX: e.clientX - 340, clientY: e.clientY + 20 }, 'project') }}
           className="ml-auto h-8 rounded-md border border-[#1f2b45] px-3 text-xs font-semibold text-slate-300 hover:bg-white/5"
         >
-          Components: {fs.components.join(', ')}
+          Project settings · {fs.components.join(', ')}
         </button>
         <span className="text-xs text-slate-500" aria-live="polite">
           {save === 'saving' ? 'Saving…' : save === 'dirty' ? 'Unsaved changes' : save === 'error' ? <span className="text-red-300">Could not save</span> : 'All changes saved'}
@@ -431,7 +437,7 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
         >
           <button type="button" aria-label="Close" onClick={() => setPanel(null)} className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white">×</button>
           {panel.kind === 'project' ? (
-            <ProjectPanel components={fs.components} onChange={(components) => update((f) => syncComponents(f, components))} />
+            <ProjectPanel components={fs.components} onChange={(components) => update((f) => syncComponents(f, components))} info={fs.info} onInfo={(info) => update((f) => ({ ...f, info }))} />
           ) : selUnit ? (
             selUnit.type === 'feed' || selUnit.type === 'product' ? (
               <TerminalPanel
@@ -709,11 +715,44 @@ function TerminalPanel({ unit, components, streams, result, onChange, onDelete }
   )
 }
 
-function ProjectPanel({ components, onChange }: { components: string[]; onChange: (c: string[]) => void }) {
+function ProjectPanel({ components, onChange, info: info0, onInfo }: { components: string[]; onChange: (c: string[]) => void; info?: ProjectInfo; onInfo: (i: ProjectInfo) => void }) {
   const [add, setAdd] = useState('')
+  const info = info0 || emptyInfo()
+  const set = <K extends keyof ProjectInfo>(k: K, v: ProjectInfo[K]) => onInfo({ ...info, [k]: v })
+  const lbl = 'mb-1 block text-[11px] font-semibold text-slate-400'
   return (
     <div className="flex flex-col gap-4">
       <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Project settings</span>
+      <details open className="rounded-lg border border-[#1f2b45] p-3">
+        <summary className="cursor-pointer text-sm font-semibold text-white">Project details</summary>
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <label className="col-span-2"><span className={lbl}>Client / company</span><input value={info.client} maxLength={80} onChange={(e) => set('client', e.target.value)} className={field} /></label>
+          <label><span className={lbl}>Site / plant</span><input value={info.site} maxLength={80} onChange={(e) => set('site', e.target.value)} className={field} /></label>
+          <label><span className={lbl}>Country</span><input value={info.country} maxLength={60} onChange={(e) => set('country', e.target.value)} className={field} /></label>
+          <label className="col-span-2"><span className={lbl}>Commodity / process</span>
+            <select value={info.commodity} onChange={(e) => set('commodity', e.target.value)} className={field}>
+              <option value="">—</option>
+              {COMMODITIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+          </label>
+          <label className="col-span-2"><span className={lbl}>Stage</span>
+            <select value={info.stage} onChange={(e) => set('stage', e.target.value)} className={field}>
+              <option value="">—</option>
+              {STAGES.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          </label>
+          <label><span className={lbl}>Capacity</span><input type="number" min={0} step="any" value={info.capacity ?? ''} onChange={(e) => set('capacity', e.target.value === '' ? null : Number(e.target.value))} className={field} /></label>
+          <label><span className={lbl}>Unit</span>
+            <select value={info.capacityUnit} onChange={(e) => set('capacityUnit', e.target.value)} className={field}>
+              {CAPACITY_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+            </select>
+          </label>
+          <label><span className={lbl}>Hours / year</span><input type="number" min={1} max={8784} value={info.hoursPerYear} onChange={(e) => set('hoursPerYear', Number(e.target.value) || 8000)} className={field} /></label>
+          <label><span className={lbl}>Revision</span><input value={info.revision} maxLength={12} onChange={(e) => set('revision', e.target.value)} className={field} /></label>
+          <label className="col-span-2"><span className={lbl}>Prepared by</span><input value={info.preparedBy} maxLength={60} onChange={(e) => set('preparedBy', e.target.value)} className={field} /></label>
+          <label className="col-span-2"><span className={lbl}>Description / scope</span><textarea value={info.description} maxLength={1000} rows={3} onChange={(e) => set('description', e.target.value)} className="w-full rounded-md border border-[#1f2b45] bg-[#0b1220] px-2.5 py-2 text-sm text-white focus:border-[#93D419] focus:outline-none" /></label>
+        </div>
+      </details>
       <div>
         <div className="mb-2 text-sm font-semibold text-white">Components</div>
         <p className="mb-3 text-xs leading-relaxed text-slate-500">Species tracked in every stream, as g/L in solution and kg/h. Flow is in m³/h.</p>

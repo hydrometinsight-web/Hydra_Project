@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { currentDemoInvite } from '@/lib/demoAuth'
-import { emptyFlowsheet, exampleFlowsheet } from '@/lib/hydrocore/flowsheet'
+import { emptyFlowsheet, exampleFlowsheet, sanitizeFlowsheet } from '@/lib/hydrocore/flowsheet'
+import { sanitizeInfo } from '@/lib/hydrocore/projectInfo'
 
 export const dynamic = 'force-dynamic'
 const MAX_PROJECTS = 50
@@ -27,7 +28,15 @@ export async function POST(req: NextRequest) {
     (template === 'example' ? 'Example · Cu heap leach + SX/EW' : 'Untitled flowsheet')
   const count = await prisma.demoProject.count({ where: { inviteId: invite.id } })
   if (count >= MAX_PROJECTS) return NextResponse.json({ error: `You can keep up to ${MAX_PROJECTS} projects in the preview.` }, { status: 400 })
-  const data = template === 'example' ? exampleFlowsheet() : emptyFlowsheet()
+  const base = template === 'example' ? exampleFlowsheet() : emptyFlowsheet()
+  const components = Array.isArray(body.components) ? body.components : null
+  const info = sanitizeInfo(body.info)
+  // Blank projects start with the components picked in the form; the example keeps its own.
+  const data = sanitizeFlowsheet({
+    ...base,
+    ...(template === 'blank' && components && components.length ? { components } : {}),
+    ...(info ? { info } : {}),
+  })
   const project = await prisma.demoProject.create({ data: { inviteId: invite.id, name, data: data as unknown as Prisma.InputJsonValue }, select: { id: true } })
   return NextResponse.json({ id: project.id }, { status: 201 })
 }
