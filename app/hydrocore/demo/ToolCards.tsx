@@ -3,41 +3,132 @@ import { TOOLS } from '@/lib/hydrocore/tools'
 import { LIBRARY } from '@/lib/hydrocore/library'
 
 // Tool hub cards for the signed-in home page. The small charts are illustrations, not results.
-const LINE = '#1f2b45'
-const curve = (k: number, amp: number) => Array.from({ length: 41 }, (_, i) => `${20 + i * 6},${(120 - amp * (1 - Math.exp(-i / k))).toFixed(1)}`).join(' ')
+const LINE = '#24324f'
+const LBL = '#64748b'
+// Plot frame: x 34..262, y 112..14 in a 280x140 box
+const X0 = 34, X1 = 262, Y0 = 112, Y1 = 14
+const px = (x: number) => X0 + x * (X1 - X0)
+const py = (y: number) => Y0 - y * (Y0 - Y1)
+const path = (f: (x: number) => number, n = 60) =>
+  Array.from({ length: n + 1 }, (_, i) => `${i ? 'L' : 'M'}${px(i / n).toFixed(1)} ${py(f(i / n)).toFixed(1)}`).join('')
+
+function Axes({ x, y }: { x: string; y: string }) {
+  return (
+    <>
+      <path d={`M${X0} ${Y0}H${X1}M${X0} ${Y0}V${Y1}`} stroke={LINE} strokeWidth="1.5" />
+      <text x={X1} y={Y0 + 14} fontSize="11" fill={LBL} textAnchor="end">{x}</text>
+      <text x={X0 - 6} y={Y1 + 4} fontSize="11" fill={LBL} textAnchor="end">{y}</text>
+    </>
+  )
+}
+
+// McCabe-Thiele steps between an isotherm and the operating line
+function mccabe() {
+  const iso = (x: number) => 0.95 * (1 - Math.exp(-x / 0.2))
+  const inv = (y: number) => -0.2 * Math.log(1 - y / 0.95)
+  const op = (x: number) => 0.98 * (x - 0.04)
+  let x = 0.9
+  let y = op(x)
+  let d = `M${px(x).toFixed(1)} ${py(y).toFixed(1)}`
+  for (let i = 0; i < 6 && x > 0.05; i++) {
+    x = inv(y)
+    d += `H${px(x).toFixed(1)}`
+    y = Math.max(0, op(x))
+    d += `V${py(y).toFixed(1)}`
+  }
+  return { iso, op, d }
+}
+
+function Box({ x, y, w = 56, label, color }: { x: number; y: number; w?: number; label: string; color: string }) {
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height="34" rx="6" fill="#111c33" stroke={color} strokeWidth="1.5" />
+      <text x={x + w / 2} y={y + 21} fontSize="11" fontWeight="700" fill="#e2e8f0" textAnchor="middle">{label}</text>
+    </g>
+  )
+}
 
 function Mini({ slug }: { slug: string }) {
-  const axes = <path d="M20 120H270M20 120V10" stroke={LINE} />
-  const svg = (c: React.ReactNode) => <svg aria-hidden="true" viewBox="0 0 280 140" className="h-[110px] w-full">{c}</svg>
+  const svg = (c: React.ReactNode) => <svg aria-hidden="true" viewBox="0 0 280 140" className="h-[120px] w-full">{c}</svg>
   switch (slug) {
     case 'mass-balance':
       return svg(<>
-        <rect x="20" y="50" width="60" height="40" rx="6" fill="none" stroke="#94a3b8" />
-        <rect x="110" y="50" width="60" height="40" rx="6" fill="none" stroke="#38bdf8" />
-        <rect x="200" y="50" width="60" height="40" rx="6" fill="none" stroke="#93D419" />
-        <path d="M80 70H110M170 70H200" stroke="#93D419" strokeWidth="2" />
-        <path d="M140 90V120H50V90" stroke="#38bdf8" strokeWidth="2" strokeDasharray="4 3" fill="none" />
+        <defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="#93D419" /></marker></defs>
+        <path d="M8 57H24" stroke="#93D419" strokeWidth="2" markerEnd="url(#ar)" />
+        <Box x={26} y={40} label="Leach" color="#94a3b8" />
+        <path d="M82 57H104" stroke="#93D419" strokeWidth="2" markerEnd="url(#ar)" />
+        <Box x={106} y={40} label="SX" color="#38bdf8" />
+        <path d="M162 57H184" stroke="#93D419" strokeWidth="2" markerEnd="url(#ar)" />
+        <Box x={186} y={40} label="EW" color="#93D419" />
+        <path d="M242 57H270" stroke="#93D419" strokeWidth="2" markerEnd="url(#ar)" />
+        <path d="M134 74V104H54V76" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="4 3" fill="none" />
+        <text x="94" y="120" fontSize="11" fill={LBL} textAnchor="middle">raffinate recycle</text>
+        <text x="256" y="48" fontSize="11" fill={LBL} textAnchor="middle">Cu</text>
       </>)
-    case 'sx-staging':
-      return svg(<>{axes}<polyline points={curve(9, 100)} fill="none" stroke="#93D419" strokeWidth="2" /><path d="M20 120L250 30" stroke="#38bdf8" strokeWidth="2" /><path d="M200 50H140V74H90V94H55V108" stroke="#fff" strokeOpacity=".7" strokeWidth="1.5" fill="none" /></>)
+    case 'sx-staging': {
+      const m = mccabe()
+      return svg(<>
+        <Axes x="aqueous [M]" y="org" />
+        <path d={path(m.iso)} fill="none" stroke="#93D419" strokeWidth="2" />
+        <path d={`M${px(0.04)} ${py(0)}L${px(0.97)} ${py(m.op(0.97))}`} stroke="#38bdf8" strokeWidth="1.5" />
+        <path d={m.d} fill="none" stroke="#e2e8f0" strokeOpacity=".8" strokeWidth="1.3" />
+        <text x={px(0.28)} y={py(0.9)} fontSize="11" fill="#93D419">isotherm</text>
+        <text x={px(0.72)} y={py(0.5)} fontSize="11" fill="#38bdf8">O/A line</text>
+      </>)
+    }
     case 'electrowinning':
       return svg(<>
-        <rect x="70" y="30" width="140" height="90" rx="6" fill="none" stroke="#94a3b8" />
-        {[95, 125, 155, 185].map((x, i) => <path key={x} d={`M${x} 20V110`} stroke={i % 2 ? '#f59e0b' : '#cbd5e1'} strokeWidth="3" />)}
-        <path d="M70 70H210" stroke="#93D419" strokeOpacity=".4" />
+        <path d="M100 30H260" stroke="#f59e0b" strokeWidth="3" />
+        <path d="M100 22H260" stroke="#cbd5e1" strokeWidth="3" />
+        <path d="M106 46H254V118H106z" fill="#38bdf8" fillOpacity=".08" stroke="#94a3b8" strokeWidth="1.5" />
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => {
+          const x = 122 + i * 19.5
+          const anode = i % 2 === 0
+          return <path key={i} d={`M${x} ${anode ? 30 : 22}V108`} stroke={anode ? '#f59e0b' : '#cbd5e1'} strokeWidth={anode ? 3 : 4} />
+        })}
+        <text x="92" y="34" fontSize="11" fill="#f59e0b" textAnchor="end">anode (+)</text>
+        <text x="92" y="20" fontSize="11" fill="#cbd5e1" textAnchor="end">cathode (−)</text>
+        <text x="92" y="84" fontSize="11" fill={LBL} textAnchor="end">Cu²⁺ + 2e⁻</text>
+        <text x="92" y="98" fontSize="11" fill={LBL} textAnchor="end">→ Cu</text>
       </>)
-    case 'neutralisation':
-      return svg(<>{axes}<path d="M20 112C90 110 120 106 140 90S160 30 190 22 250 18 270 17" fill="none" stroke="#f472b6" strokeWidth="2" /><path d="M20 66H270" stroke="#f472b6" strokeOpacity=".35" strokeDasharray="3 3" /></>)
+    case 'neutralisation': {
+      const ph = (x: number) => 0.1 + 0.8 / (1 + Math.exp(-(x - 0.55) * 18))
+      return svg(<>
+        <Axes x="reagent added" y="pH" />
+        <path d={`M${X0} ${py(0.5)}H${X1}`} stroke="#f472b6" strokeOpacity=".35" strokeDasharray="3 3" />
+        <path d={path(ph)} fill="none" stroke="#f472b6" strokeWidth="2" />
+        <circle cx={px(0.55)} cy={py(0.5)} r="3.5" fill="#f472b6" />
+        <text x={px(0.58)} y={py(0.5) + 14} fontSize="11" fill="#f472b6">end point</text>
+      </>)
+    }
     case 'slurry':
       return svg(<>
-        <path d="M80 25H200V115H80z" fill="none" stroke="#94a3b8" />
-        <path d="M80 70H200V115H80z" fill="#94a3b8" fillOpacity=".18" />
-        {[[100, 90], [130, 100], [160, 85], [185, 105], [115, 108], [145, 80]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="4" fill="#cbd5e1" />)}
+        <path d="M95 18V112H185V18" fill="none" stroke="#94a3b8" strokeWidth="1.5" />
+        <path d="M96 52H184V111H96z" fill="#38bdf8" fillOpacity=".12" />
+        <path d="M96 84H184V111H96z" fill="#94a3b8" fillOpacity=".25" />
+        {[[108, 98], [124, 104], [140, 94], [158, 102], [172, 96], [116, 90], [150, 106], [166, 88], [132, 72], [112, 66], [176, 64]].map(([x, y]) => (
+          <circle key={`${x}-${y}`} cx={x} cy={y} r="3.5" fill="#cbd5e1" />
+        ))}
+        <path d="M192 52H202M192 84H202M192 111H202" stroke={LBL} />
+        <text x="206" y="71" fontSize="11" fill={LBL}>liquid</text>
+        <text x="206" y="101" fontSize="11" fill={LBL}>solids</text>
+        <text x="88" y="68" fontSize="11" fill={LBL} textAnchor="end">SG 1.45</text>
+        <text x="88" y="80" fontSize="11" fill={LBL} textAnchor="end">40 % w/w</text>
       </>)
     case 'leach-kinetics':
-      return svg(<>{axes}<polyline points={curve(8, 95)} fill="none" stroke="#f59e0b" strokeWidth="2" /><polyline points={curve(14, 70)} fill="none" stroke="#f59e0b" strokeOpacity=".45" strokeWidth="2" /></>)
+      return svg(<>
+        <Axes x="time" y="X" />
+        <path d={path((x) => 0.92 * (1 - Math.exp(-x / 0.18)))} fill="none" stroke="#f59e0b" strokeWidth="2" />
+        <path d={path((x) => 0.7 * (1 - Math.exp(-x / 0.35)))} fill="none" stroke="#f59e0b" strokeOpacity=".45" strokeWidth="2" />
+        {[0.1, 0.25, 0.45, 0.7, 0.92].map((x) => <circle key={x} cx={px(x)} cy={py(0.92 * (1 - Math.exp(-x / 0.18)) + 0.02)} r="3" fill="#fff" />)}
+      </>)
     default:
-      return svg(<>{axes}<path d="M20 118C120 118 140 116 160 100S190 30 210 22 260 18 270 18" fill="none" stroke="#a78bfa" strokeWidth="2" /></>)
+      return svg(<>
+        <Axes x="bed volumes" y="C/C₀" />
+        <path d={path((x) => 0.02 + 0.9 / (1 + Math.exp(-(x - 0.62) * 16)))} fill="none" stroke="#a78bfa" strokeWidth="2" />
+        <path d={`M${px(0.5)} ${Y0}V${Y1 + 6}`} stroke="#a78bfa" strokeOpacity=".4" strokeDasharray="3 3" />
+        <text x={px(0.48)} y={Y1 + 14} fontSize="11" fill="#a78bfa" textAnchor="end">breakthrough</text>
+      </>)
   }
 }
 
@@ -48,12 +139,11 @@ export default function ToolCards() {
         const live = t.status === 'available'
         const inner = (
           <>
-            <div className="bg-[#0b1220] px-3 pt-2"><Mini slug={t.slug} /></div>
+            <div className="relative bg-[#0b1220] px-3 pt-2">
+              <Mini slug={t.slug} />
+            </div>
             <div className="flex flex-1 flex-col gap-2 p-5">
-              <div className="flex items-center gap-2">
-                <span className="text-base font-bold text-white">{t.title}</span>
-                <span className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold ${live ? 'bg-[#1d3a12] text-[#93D419]' : 'bg-[#1a2744] text-slate-400'}`}>{live ? 'AVAILABLE' : 'PLANNED'}</span>
-              </div>
+              <span className="text-base font-bold text-white">{t.title}</span>
               <p className="text-[13px] leading-relaxed text-slate-400">{t.text}</p>
               <span className={`mt-auto pt-2 text-[13px] font-semibold ${live ? 'text-[#93D419]' : 'text-slate-500'}`}>
                 {!live ? 'Planned' : t.slug === 'mass-balance' ? 'Open projects →' : 'Open tool →'}
@@ -76,15 +166,15 @@ function LibraryCard() {
   const tiles = [['Cu', 29], ['Ni', 28], ['Co', 27], ['Li', 3], ['Nd', 60], ['U', 92]] as const
   return (
     <Link href="/hydrocore/demo/library" className="flex flex-col overflow-hidden rounded-2xl border border-[#2c4a1c] bg-[#111c33] hover:border-[#93D419]">
-      <div className="bg-[#0b1220] px-3 pt-2">
-        <svg aria-hidden="true" viewBox="0 0 280 140" className="h-[110px] w-full">
+      <div className="relative bg-[#0b1220] px-3 pt-2">
+        <svg aria-hidden="true" viewBox="0 0 280 140" className="h-[120px] w-full">
           {tiles.map(([sym, z], i) => {
             const x = 32 + (i % 3) * 76
             const y = 14 + Math.floor(i / 3) * 60
             return (
               <g key={sym}>
                 <rect x={x} y={y} width="64" height="50" rx="6" fill="#111c33" stroke={i === 4 ? '#38bdf8' : '#93D419'} strokeOpacity=".8" />
-                <text x={x + 6} y={y + 13} fontSize="9" fill="#94a3b8">{z}</text>
+                <text x={x + 6} y={y + 13} fontSize="11" fill="#94a3b8">{z}</text>
                 <text x={x + 32} y={y + 36} fontSize="18" fontWeight="700" textAnchor="middle" fill="#fff">{sym}</text>
               </g>
             )
@@ -92,12 +182,9 @@ function LibraryCard() {
         </svg>
       </div>
       <div className="flex flex-1 flex-col gap-2 p-5">
-        <div className="flex items-center gap-2">
-          <span className="text-base font-bold text-white">Library</span>
-          <span className="ml-auto rounded-full bg-[#1d3a12] px-2 py-0.5 text-[11px] font-bold text-[#93D419]">{items} ITEMS</span>
-        </div>
+        <span className="text-base font-bold text-white">Library</span>
         <p className="text-[13px] leading-relaxed text-slate-400">
-          Reference data for the tools: {live.map((l) => l.title.toLowerCase()).join(', ')}.
+          {items} reference items: {live.map((l) => l.title.toLowerCase()).join(', ')}.
         </p>
         <span className="mt-auto pt-2 text-[13px] font-semibold text-[#93D419]">Open library →</span>
       </div>
