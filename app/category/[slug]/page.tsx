@@ -8,6 +8,8 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import ImagePlaceholder from '@/components/ImagePlaceholder'
 import { isThinCategory, NOINDEX } from '@/lib/thinContent'
+import { categoryGuide } from '@/lib/topics'
+import TopicGuideSection, { topicFaqJsonLd } from '@/components/TopicGuideSection'
 
 // Category landing pages, e.g. /category/battery-recycling.
 // Refreshed every 5 minutes so new articles appear without a redeploy.
@@ -54,15 +56,18 @@ export async function generateMetadata({
   const { category } = data
   const page = pageFrom(searchParams)
   const url = `${SITE_URL}/category/${category.slug}${page > 1 ? `?page=${page}` : ''}`
-  const title = `${category.name} News${page > 1 ? ` – Page ${page}` : ''}`
+  const guide = categoryGuide(category.slug)
+  const title = `${guide ? guide.metaTitle : `${category.name} News`}${page > 1 ? ` – Page ${page}` : ''}`
   const description =
-    category.description || `Latest ${category.name.toLowerCase()} news and analysis from ${SITE_NAME}.`
+    guide?.metaDescription ||
+    category.description ||
+    `Latest ${category.name.toLowerCase()} news and analysis from ${SITE_NAME}.`
   return {
     title,
     description,
-    keywords: [category.name, `${category.name} news`, 'hydrometallurgy', 'critical metals'],
+    keywords: guide ? guide.keywords : [category.name, `${category.name} news`, 'hydrometallurgy', 'critical metals'],
     alternates: { canonical: url },
-    ...(isThinCategory(data.total) ? { robots: NOINDEX } : {}),
+    ...(isThinCategory(data.total) && !guide ? { robots: NOINDEX } : {}),
     openGraph: { type: 'website', url, title: `${title} | ${SITE_NAME}`, description },
     twitter: { card: 'summary', title: `${title} | ${SITE_NAME}`, description },
   }
@@ -81,8 +86,9 @@ export default async function CategoryPage({
   const { category, news, total, others } = data
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const url = `${SITE_URL}/category/${category.slug}`
+  const guide = categoryGuide(category.slug)
 
-  const jsonLd = [
+  const jsonLd: object[] = [
     {
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
@@ -110,6 +116,7 @@ export default async function CategoryPage({
       ],
     },
   ]
+  if (guide && page === 1) jsonLd.push(topicFaqJsonLd(guide))
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12 py-8 max-w-7xl mx-auto">
@@ -124,8 +131,12 @@ export default async function CategoryPage({
       </nav>
 
       <header className="bg-white rounded-xl shadow-md p-6 mb-8">
-        <h1 className="text-4xl font-bold text-gray-900 mb-2">{category.name} News</h1>
-        {category.description && <p className="text-gray-600 text-lg mb-3">{category.description}</p>}
+        <h1 className="text-4xl font-bold text-gray-900 mb-2">{guide ? guide.h1 : `${category.name} News`}</h1>
+        {guide ? (
+          <p className="text-gray-600 text-lg mb-3 max-w-4xl">{guide.intro[0]}</p>
+        ) : (
+          category.description && <p className="text-gray-600 text-lg mb-3">{category.description}</p>
+        )}
         <p className="text-gray-500 text-sm">
           {total} {total === 1 ? 'article' : 'articles'}
         </p>
@@ -191,6 +202,8 @@ export default async function CategoryPage({
           )}
         </nav>
       )}
+
+      {guide && page === 1 && <TopicGuideSection guide={guide} skipFirst />}
     </div>
   )
 }

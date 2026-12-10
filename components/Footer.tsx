@@ -62,6 +62,9 @@ export default function Footer() {
     ['lithium', 'Lithium', 'Li'],
     ['base-metals', 'Base Metals', 'Cu Ni Zn'],
     ['markets-policy', 'Markets and Policy', 'MP'],
+    ['/topics/mining', 'Mining & Processing', 'MIN'],
+    ['/topics/black-mass', 'Black Mass', 'BM'],
+    ['/topics/critical-minerals', 'Critical Minerals', 'CRM'],
   ]
   const links: [string, string][] = [
     ['/', 'Home'], ['/news', 'News'], ['/techinsight', 'Tech Insights'], ['/atlas', 'Atlas'], ['/events', 'Events'],
@@ -101,7 +104,7 @@ export default function Footer() {
                 <ul className="text-sm">
                   {topics.map(([slug, label, code], i) => (
                     <li key={slug} className={`flex items-center justify-between py-1.5 ${i < topics.length - 1 ? 'border-b border-dashed border-[#1f2a3d]' : ''}`}>
-                      <Link href={`/category/${slug}`} className="text-gray-200 transition-colors hover:text-[#93D419]">{label}</Link>
+                      <Link href={slug.startsWith('/') ? slug : `/category/${slug}`} className="text-gray-200 transition-colors hover:text-[#93D419]">{label}</Link>
                       <span className="text-gray-500" style={mono}>{code}</span>
                     </li>
                   ))}

@@ -1,3 +1,4 @@
+import { textSearchWhere } from '@/lib/search'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 
@@ -18,15 +19,9 @@ export async function GET(request: NextRequest) {
 
     const where: any = { published: true }
     
-    // Search filter (title, excerpt, content)
-    // Note: SQLite doesn't support case-insensitive mode, so we'll use contains
-    if (search) {
-      where.OR = [
-        { title: { contains: search } },
-        { excerpt: { contains: search } },
-        { content: { contains: search } },
-      ]
-    }
+    // Search filter: every term must match title, excerpt or content (case-insensitive)
+    const searchWhere = textSearchWhere(search, ['title', 'excerpt', 'content'])
+    if (searchWhere) where.AND = searchWhere.AND
 
     // Date range filter
     if (dateFrom || dateTo) {

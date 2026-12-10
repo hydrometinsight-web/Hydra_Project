@@ -1,3 +1,4 @@
+import { textSearchWhere } from '@/lib/search'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { upcomingEventsWhere, pastEventsWhere } from '@/lib/events'
@@ -30,15 +31,8 @@ export async function GET(request: NextRequest) {
     if (when === 'past') and.push(pastEventsWhere())
 
     // Search filter
-    if (search) {
-      and.push({
-        OR: [
-          { title: { contains: search } },
-          { description: { contains: search } },
-          { location: { contains: search } },
-        ],
-      })
-    }
+    const searchWhere = textSearchWhere(search, ['title', 'description', 'location'])
+    if (searchWhere) and.push(searchWhere)
 
     // Date filters
     if (dateFrom) {

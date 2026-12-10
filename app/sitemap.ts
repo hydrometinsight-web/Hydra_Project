@@ -1,3 +1,4 @@
+import { hubTopics } from '@/lib/topics'
 import { SITE_URL } from '@/lib/site'
 import { MetadataRoute } from 'next'
 import { prisma } from '@/lib/prisma'
@@ -62,6 +63,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(f.lastVerified),
       changeFrequency: 'monthly' as const,
       priority: 0.6,
+    })),
+    ...hubTopics().map((t) => ({
+      url: `${baseUrl}/topics/${t.slug}`,
+      lastModified: new Date(),
+      changeFrequency: 'daily' as const,
+      priority: 0.8,
     })),
     {
       url: `${baseUrl}/events`,

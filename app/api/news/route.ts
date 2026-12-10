@@ -1,3 +1,4 @@
+import { textSearchWhere } from '@/lib/search'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { promoteDueNews } from '@/lib/scheduling'
@@ -27,13 +28,8 @@ export async function GET(request: NextRequest) {
     }
 
     // Search filter (title, excerpt, content), case-insensitive on PostgreSQL
-    if (search) {
-      where.OR = [
-        { title: { contains: search, mode: 'insensitive' } },
-        { excerpt: { contains: search, mode: 'insensitive' } },
-        { content: { contains: search, mode: 'insensitive' } },
-      ]
-    }
+    const searchWhere = textSearchWhere(search, ['title', 'excerpt', 'content'])
+    if (searchWhere) where.AND = searchWhere.AND
 
     // Date range filter
     if (dateFrom || dateTo) {

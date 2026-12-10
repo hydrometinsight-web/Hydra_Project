@@ -68,10 +68,16 @@ export default function Navbar() {
                 )}
               </Link>
             ))}
+            <Link href="/search" aria-label="Search" title="Search" className="text-gray-300 hover:text-[#93D419] transition-colors">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" strokeWidth={2} /><path strokeLinecap="round" strokeWidth={2} d="M20 20l-3.5-3.5" /></svg>
+            </Link>
           </div>
 
           {/* Mobile menu button */}
-          <div className="md:hidden">
+          <div className="md:hidden flex items-center gap-3">
+            <Link href="/search" aria-label="Search" className="text-gray-300 hover:text-[#93D419] transition-colors p-2">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" strokeWidth={2} /><path strokeLinecap="round" strokeWidth={2} d="M20 20l-3.5-3.5" /></svg>
+            </Link>
             <button
               type="button"
               onClick={() => setOpen((v) => !v)}
