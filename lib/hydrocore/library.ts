@@ -30,7 +30,7 @@ export const LIBRARY: LibrarySection[] = [
     desc: 'Ion exchange resin types and adsorbents by functional group and target metal.',
     sample: ['IDA', 'Bis-picolylamine', 'Aminophosphonic', 'Strong base anion'], icon: 'M12 3a9 9 0 100 18 9 9 0 000-18zM8 12a4 4 0 108 0 4 4 0 00-8 0' },
   { key: 'library-ehph', title: 'Eh–pH', href: '/hydrocore/demo/library/eh-ph', status: 'available', count: EHPH_DIAGRAMS.length,
-    desc: 'Pourbaix diagrams for Cu, Fe, Ni, Co and other process metals, with hydromet notes.',
+    desc: 'Computed Pourbaix diagrams for 17 process metals, from Cu, Fe and Ni to U, V and As.',
     sample: ['Cu', 'Fe', 'Ni', 'Zn', 'U', 'Au'], icon: 'M4 19V5M4 19h16M8 15l3-4 3 2 4-6' },
   { key: 'library-reagents', title: 'Reagents', href: '', status: 'planned', count: 0,
     desc: 'Acids, bases, oxidants, flocculants and flotation reagents with strengths and doses.', sample: [], icon: 'M7 3h10M8 3v4l-4 6v6h16v-6l-4-6V3' },
