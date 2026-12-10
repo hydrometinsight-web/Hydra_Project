@@ -44,5 +44,9 @@ next-env.d.ts
 # prisma
 /prisma/*.db
 /prisma/*.db-journal
+/prisma/**/*.db
+/prisma/**/*.db-journal
+*.db
+*.db-journal
 
 

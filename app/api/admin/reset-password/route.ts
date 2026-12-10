@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    console.log(`[Password Reset] Successfully reset password for: ${resetToken.email}`)
+    console.log('[Password Reset] Password updated')
 
     return NextResponse.json({
       message: 'Password has been reset successfully. You can now log in with your new password.',
