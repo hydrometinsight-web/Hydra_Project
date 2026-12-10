@@ -36,6 +36,27 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('')
   const first = useRef<HTMLInputElement>(null)
 
+  // Pre-fill from the user's settings: default commodity, hours and "Prepared by"
+  useEffect(() => {
+    let off = false
+    fetch('/api/hydrocore/settings')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const st = d?.settings
+        if (off || !st) return
+        setInfo((i) => ({
+          ...i,
+          preparedBy: i.preparedBy || st.name || '',
+          hoursPerYear: st.defaultHours || i.hoursPerYear,
+          commodity: i.commodity || st.defaultCommodity || '',
+        }))
+        const c = COMMODITIES.find((x) => x.id === st.defaultCommodity)
+        if (c) setComponents((cur) => (cur.join() === 'Cu,H2SO4' ? c.components : cur))
+      })
+      .catch(() => {})
+    return () => { off = true }
+  }, [])
+
   useEffect(() => {
     first.current?.focus()
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose()

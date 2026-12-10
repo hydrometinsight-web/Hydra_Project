@@ -29,7 +29,7 @@ export async function demoInviteFromToken(token: string | undefined | null) {
   if (!token) return null
   try {
     const { inv } = jwt.verify(token, getJwtSecret(), { audience: AUDIENCE }) as { inv: string }
-    const invite = await prisma.demoInvite.findUnique({ where: { id: inv }, select: { id: true, label: true, revokedAt: true } })
+    const invite = await prisma.demoInvite.findUnique({ where: { id: inv }, select: { id: true, label: true, revokedAt: true, settings: true } })
     return invite && !invite.revokedAt ? invite : null
   } catch {
     return null

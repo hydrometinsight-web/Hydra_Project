@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
+import { currentDemoInvite } from '@/lib/demoAuth'
+import { sanitizeSettings, initials } from '@/lib/hydrocore/settings'
 import NewProjectButton from './NewProjectModal'
 
 type P = { id: string; name: string; updatedAt: Date }
@@ -15,7 +17,12 @@ const ago = (d: Date) => {
 }
 
 /** Signed-in layout: projects and tools in a left column, the page on the right. */
-export default function AppShell({ label, projects, active, children }: { label: string; projects: P[]; active?: string; children: React.ReactNode }) {
+export default async function AppShell({ label, projects, active, children }: { label: string; projects: P[]; active?: string; children: React.ReactNode }) {
+  const invite = await currentDemoInvite().catch(() => null)
+  const st = sanitizeSettings(invite?.settings)
+  const who = st.name || label
+  const sub = st.name ? [st.role, st.company].filter(Boolean).join(' · ') || label : 'Set up your profile'
+  const onSettings = active === 'settings'
   return (
     <div className="flex min-h-screen bg-[#0b1220] text-white">
       <aside className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col border-r border-[#1f2b45] bg-[#0b1220] lg:flex">
@@ -45,15 +52,28 @@ export default function AppShell({ label, projects, active, children }: { label:
             ))}
           </ul>
         </nav>
-        <div className="flex items-center gap-2 border-t border-[#1f2b45] px-4 py-3 text-xs text-slate-400">
-          <span className="min-w-0 flex-1 truncate">{label}</span>
-          <DemoSignOut />
+        <div className="border-t border-[#1f2b45] p-2">
+          <Link
+            href="/hydrocore/demo/settings"
+            className={`flex items-center gap-2.5 rounded-lg px-2 py-2 ${onSettings ? 'bg-[#1a2744]' : 'hover:bg-white/5'}`}
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1d3a12] text-xs font-bold text-[#93D419]">{initials(st, label)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-semibold text-slate-200">{who}</span>
+              <span className="block truncate text-[11px] text-slate-500">{sub}</span>
+            </span>
+            <svg aria-label="Settings" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" />
+            </svg>
+          </Link>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 border-b border-[#1f2b45] bg-[#111c33] px-4 py-3 lg:hidden">
           <Logo />
-          <div className="ml-auto"><DemoSignOut /></div>
+          <Link href="/hydrocore/demo/settings" className="ml-auto text-sm text-slate-300 hover:text-white">Settings</Link>
+          <DemoSignOut />
         </header>
         {children}
       </div>

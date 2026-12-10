@@ -68,6 +68,7 @@ const statements = [
     CONSTRAINT "DemoProject_pkey" PRIMARY KEY ("id")
   )`,
   'CREATE INDEX IF NOT EXISTS "DemoProject_inviteId_updatedAt_idx" ON "DemoProject"("inviteId", "updatedAt")',
+  'ALTER TABLE "DemoInvite" ADD COLUMN IF NOT EXISTS "settings" JSONB',
   // Admin security: session revocation, two-factor sign-in, persistent login lockout (Dec 2026)
   'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "tokenVersion" INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpSecret" TEXT',

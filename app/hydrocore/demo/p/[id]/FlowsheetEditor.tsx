@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
 import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, commodityLabel, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -20,12 +21,10 @@ type Drag =
   | { kind: 'connect'; unit: string; port: number; x: number; y: number }
   | null
 
-const num = (v: number, d = 3) => {
-  if (!isFinite(v)) return '—'
-  if (v === 0) return '0'
-  const a = Math.abs(v)
-  return a >= 1000 ? v.toLocaleString('en-GB', { maximumFractionDigits: 0 }) : a >= 1 ? v.toFixed(Math.max(0, d - 1)) : v.toPrecision(d)
-}
+// Number format and display units come from the user's settings; set at the top of each editor render.
+let num = makeNum(DEFAULT_SETTINGS)
+let U = units('metric')
+const r6 = (v: number) => Number(v.toPrecision(6))
 const pct = (v: number) => Math.round(v * 1000) / 10
 
 function portPos(u: Unit, i: number) {
@@ -57,7 +56,9 @@ function fit(text: string, room: number) {
   return text.length > n ? text.slice(0, n - 1) + '…' : text
 }
 
-export default function FlowsheetEditor({ id, initialName, initial }: { id: string; initialName: string; initial: Flowsheet }) {
+export default function FlowsheetEditor({ id, initialName, initial, settings = DEFAULT_SETTINGS }: { id: string; initialName: string; initial: Flowsheet; settings?: HcSettings }) {
+  num = makeNum(settings)
+  U = units(settings.units)
   const [fs, setFs] = useState<Flowsheet>(initial)
   const [name, setName] = useState(initialName)
   const [sel, setSel] = useState<Sel>(null)
@@ -253,7 +254,7 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                 <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill={C.lime} /></marker>
                 <marker id="arrs" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#fff" /></marker>
               </defs>
-              <rect data-bg="1" width={CANVAS_W} height={CANVAS_H} fill="url(#dots)" />
+              <rect data-bg="1" width={CANVAS_W} height={CANVAS_H} fill={settings.gridDots ? 'url(#dots)' : 'transparent'} />
 
               {fs.units.length === 0 && (
                 <text x={60} y={80} fill={C.mut} fontSize="15">Add a unit from the left to start your flowsheet.</text>
@@ -290,7 +291,7 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                     {!s.to && <circle cx={b.x} cy={b.y} r="4" fill="none" stroke={stroke} strokeWidth="2" />}
                     <text x={r.lx} y={r.ly - 6} fill={on ? '#fff' : C.mut} fontSize="11" fontFamily="ui-monospace, monospace" textAnchor={r.anchor}>
                       {(() => {
-                        const full = s.name + (res && res.flow > 0 ? ` · ${num(res.flow)} m³/h` : '')
+                        const full = s.name + (res && res.flow > 0 ? ` · ${num(U.flowOut(res.flow))} ${U.flowUnit}` : '')
                         const room = on ? 400 : r.room
                         return full.length * 6.6 <= room ? full : fit(s.name, room)
                       })()}
@@ -331,7 +332,7 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                         </>
                       )}
                       <text x={u.x + UW / 2} y={u.y + UH / 2 - 4} textAnchor="middle" fill="#fff" fontSize="13" fontWeight="600">{u.name.length > 18 ? u.name.slice(0, 17) + '…' : u.name}</text>
-                      <text x={u.x + UW / 2} y={u.y + UH / 2 + 13} textAnchor="middle" fill={C.mut} fontSize="10.5" fontFamily="ui-monospace, monospace">{fit(u.type === 'feed' ? `${num(u.feed?.flow ?? 0)} m³/h in` : u.type === 'product' ? `${num(fs.streams.filter((x) => x.to === u.id).reduce((t, x) => t + (result.streams[x.id]?.flow ?? 0), 0))} m³/h out` : equipmentLabel(u), UW - 16)}</text>
+                      <text x={u.x + UW / 2} y={u.y + UH / 2 + 13} textAnchor="middle" fill={C.mut} fontSize="10.5" fontFamily="ui-monospace, monospace">{fit(u.type === 'feed' ? `${num(U.flowOut(u.feed?.flow ?? 0))} ${U.flowUnit} in` : u.type === 'product' ? `${num(U.flowOut(fs.streams.filter((x) => x.to === u.id).reduce((t, x) => t + (result.streams[x.id]?.flow ?? 0), 0)))} ${U.flowUnit} out` : equipmentLabel(u), UW - 16)}</text>
                     </g>
                     {spec.outlets.map((label, i) => {
                       const p = portPos(u, i)
@@ -380,9 +381,9 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                   <tr className="text-left text-slate-500">
                     <th className="px-2 py-1.5 font-semibold">Stream</th>
                     <th className="px-2 py-1.5 font-semibold">From → To</th>
-                    <th className="px-2 py-1.5 text-right font-semibold">Flow m³/h</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">Flow {U.flowUnit}</th>
                     {fs.components.map((c) => (
-                      <th key={c} className="px-2 py-1.5 text-right font-semibold">{c} g/L · kg/h</th>
+                      <th key={c} className="px-2 py-1.5 text-right font-semibold">{c} g/L · {U.massUnit}</th>
                     ))}
                   </tr>
                 </thead>
@@ -394,9 +395,9 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                       <tr key={s.id} onClick={() => setSel({ kind: 'stream', id: s.id })} onContextMenu={(e) => { e.preventDefault(); setSel({ kind: 'stream', id: s.id }); openPanel(e) }} onDoubleClick={(e) => { setSel({ kind: 'stream', id: s.id }); openPanel(e) }} className={`cursor-pointer border-t border-[#1f2b45] ${on ? 'bg-white/5' : 'hover:bg-white/[.03]'}`}>
                         <td className="px-2 py-1.5 text-white">{s.name}</td>
                         <td className="px-2 py-1.5 text-slate-400">{s.from ? unitById[s.from.unit]?.name : 'Feed'} → {s.to ? unitById[s.to]?.name : 'Product'}</td>
-                        <td className="px-2 py-1.5 text-right">{num(r?.flow ?? 0)}</td>
+                        <td className="px-2 py-1.5 text-right">{num(U.flowOut(r?.flow ?? 0))}</td>
                         {fs.components.map((c) => (
-                          <td key={c} className="px-2 py-1.5 text-right">{r && r.flow > 0 ? num(concOf(r, c)) : '—'} · {num(r?.mass[c] ?? 0)}</td>
+                          <td key={c} className="px-2 py-1.5 text-right">{r && r.flow > 0 ? num(concOf(r, c)) : '—'} · {num(U.massOut(r?.mass[c] ?? 0))}</td>
                         ))}
                       </tr>
                     )
@@ -404,9 +405,9 @@ export default function FlowsheetEditor({ id, initialName, initial }: { id: stri
                   {fs.streams.length > 0 && (
                     <tr className="border-t-2 border-[#1f2b45] text-slate-300">
                       <td className="px-2 py-1.5 font-semibold" colSpan={2}>Feeds in / products out</td>
-                      <td className="px-2 py-1.5 text-right">{num(result.totals.inFlow)} / {num(result.totals.outFlow)}</td>
+                      <td className="px-2 py-1.5 text-right">{num(U.flowOut(result.totals.inFlow))} / {num(U.flowOut(result.totals.outFlow))}</td>
                       {closure.map((x) => (
-                        <td key={x.c} className="px-2 py-1.5 text-right">{num(x.inn)} / {num(x.out)} kg/h</td>
+                        <td key={x.c} className="px-2 py-1.5 text-right">{num(U.massOut(x.inn))} / {num(U.massOut(x.out))} {U.massUnit}</td>
                       ))}
                     </tr>
                   )}
@@ -646,9 +647,9 @@ function StreamPanel({ stream, components, units, result, onChange, onDelete }: 
       {result && (
         <div className="rounded-lg bg-[#111c33] p-3 font-mono text-xs">
           <div className="mb-2 font-sans text-[11px] font-semibold uppercase tracking-wider text-slate-500">Balance result</div>
-          <div className="flex justify-between py-0.5"><span className="text-slate-400">Flow</span><span>{num(result.flow)} m³/h</span></div>
+          <div className="flex justify-between py-0.5"><span className="text-slate-400">Flow</span><span>{num(U.flowOut(result.flow))} {U.flowUnit}</span></div>
           {components.map((c) => (
-            <div key={c} className="flex justify-between py-0.5"><span className="text-slate-400">{c}</span><span>{result.flow > 0 ? `${num(result.mass[c] / result.flow)} g/L · ` : ''}{num(result.mass[c])} kg/h</span></div>
+            <div key={c} className="flex justify-between py-0.5"><span className="text-slate-400">{c}</span><span>{result.flow > 0 ? `${num(result.mass[c] / result.flow)} g/L · ` : ''}{num(U.massOut(result.mass[c]))} {U.massUnit}</span></div>
           ))}
         </div>
       )}
@@ -660,18 +661,18 @@ function StreamPanel({ stream, components, units, result, onChange, onDelete }: 
 function FeedFields({ feed: f, components, onChange }: { feed: Feed; components: string[]; onChange: (f: Feed) => void }) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-[#1f2b45] p-3">
-      <label className="flex items-center justify-between gap-3 text-xs text-slate-300">Flow, m³/h
-        <span className="w-28"><NumIn label="Feed flow m³/h" value={f.flow} onChange={(v) => onChange({ ...f, flow: v })} /></span>
+      <label className="flex items-center justify-between gap-3 text-xs text-slate-300">Flow, {U.flowUnit}
+        <span className="w-28"><NumIn label={`Feed flow ${U.flowUnit}`} value={r6(U.flowOut(f.flow))} onChange={(v) => onChange({ ...f, flow: U.flowIn(v) })} /></span>
       </label>
-      <div className="grid grid-cols-[1fr_88px_88px] gap-2 text-[11px] text-slate-500"><span>Component</span><span className="text-right">g/L</span><span className="text-right">+ kg/h, no volume</span></div>
+      <div className="grid grid-cols-[1fr_88px_88px] gap-2 text-[11px] text-slate-500"><span>Component</span><span className="text-right">g/L</span><span className="text-right">+ {U.massUnit}, no volume</span></div>
       {components.map((c) => (
         <div key={c} className="grid grid-cols-[1fr_88px_88px] items-center gap-2 text-xs text-slate-300">
           <span>{c}</span>
           <NumIn label={`${c} g/L`} value={f.conc[c] ?? 0} onChange={(v) => onChange({ ...f, conc: { ...f.conc, [c]: v } })} />
-          <NumIn label={`${c} added kg/h`} value={f.addMass?.[c] ?? 0} onChange={(v) => onChange({ ...f, addMass: { ...(f.addMass || {}), [c]: v } })} />
+          <NumIn label={`${c} added ${U.massUnit}`} value={r6(U.massOut(f.addMass?.[c] ?? 0))} onChange={(v) => onChange({ ...f, addMass: { ...(f.addMass || {}), [c]: U.massIn(v) } })} />
         </div>
       ))}
-      <p className="text-[11px] leading-relaxed text-slate-500">Use “kg/h, no volume” for metal dissolved from ore or reagent added as a solid.</p>
+      <p className="text-[11px] leading-relaxed text-slate-500">Use “{U.massUnit}, no volume” for metal dissolved from ore or reagent added as a solid.</p>
     </div>
   )
 }
@@ -703,9 +704,9 @@ function TerminalPanel({ unit, components, streams, result, onChange, onDelete }
           <p className="text-xs leading-relaxed text-slate-500">Collects the streams leaving the plant here. Drag any outlet onto this block.</p>
           <div className="rounded-lg bg-[#111c33] p-3 font-mono text-xs">
             <div className="mb-2 font-sans text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total received · {inc.length} stream{inc.length === 1 ? '' : 's'}</div>
-            <div className="flex justify-between py-0.5"><span className="text-slate-400">Flow</span><span>{num(flow)} m³/h</span></div>
+            <div className="flex justify-between py-0.5"><span className="text-slate-400">Flow</span><span>{num(U.flowOut(flow))} {U.flowUnit}</span></div>
             {components.map((c) => (
-              <div key={c} className="flex justify-between py-0.5"><span className="text-slate-400">{c}</span><span>{flow > 0 ? `${num(mass[c] / flow)} g/L · ` : ''}{num(mass[c])} kg/h</span></div>
+              <div key={c} className="flex justify-between py-0.5"><span className="text-slate-400">{c}</span><span>{flow > 0 ? `${num(mass[c] / flow)} g/L · ` : ''}{num(U.massOut(mass[c]))} {U.massUnit}</span></div>
             ))}
           </div>
         </>
@@ -755,7 +756,7 @@ function ProjectPanel({ components, onChange, info: info0, onInfo }: { component
       </details>
       <div>
         <div className="mb-2 text-sm font-semibold text-white">Components</div>
-        <p className="mb-3 text-xs leading-relaxed text-slate-500">Species tracked in every stream, as g/L in solution and kg/h. Flow is in m³/h.</p>
+        <p className="mb-3 text-xs leading-relaxed text-slate-500">Species tracked in every stream, as g/L in solution and {U.massUnit}. Flow is in {U.flowUnit}.</p>
         <ul className="flex flex-wrap gap-2">
           {components.map((c) => (
             <li key={c} className="flex items-center gap-1 rounded-full border border-[#1f2b45] bg-[#111c33] py-1 pl-3 pr-1 text-sm">

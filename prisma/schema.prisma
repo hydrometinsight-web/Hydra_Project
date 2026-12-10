@@ -199,6 +199,7 @@ model DemoInvite {
   uses       Int       @default(0)
   lastUsedAt DateTime?
   revokedAt  DateTime?
+  settings   Json?
   createdAt  DateTime  @default(now())
 }
 
