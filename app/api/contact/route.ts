@@ -8,9 +8,14 @@ const RATE_LIMIT = 5 // Max 5 requests
 const RATE_LIMIT_WINDOW = 15 * 60 * 1000 // 15 minutes
 
 function getRateLimitKey(request: NextRequest): string {
+  const fromPlatform = request.ip || request.headers.get('x-real-ip')
+  if (fromPlatform) return fromPlatform.trim()
   const forwarded = request.headers.get('x-forwarded-for')
-  const ip = forwarded ? forwarded.split(',')[0] : request.headers.get('x-real-ip') || 'unknown'
-  return ip
+  if (forwarded) {
+    const hops = forwarded.split(',').map((s) => s.trim()).filter(Boolean)
+    if (hops.length) return hops[hops.length - 1]
+  }
+  return 'unknown'
 }
 
 function checkRateLimit(ip: string): boolean {
@@ -95,12 +100,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Your message could not be sent. Please email hello@hydrometinsight.com.' }, { status: 502 })
       }
     } else {
-      console.log('Contact form submission (email not configured):', {
-        name: sanitizedName,
-        email: sanitizedEmail,
-        subject: sanitizedSubject,
-        timestamp: new Date().toISOString(),
-      })
+      console.log('Contact form submission received (email not configured)')
     }
 
     return NextResponse.json(

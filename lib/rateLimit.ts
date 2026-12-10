@@ -56,13 +56,16 @@ export function rateLimit(
   }
 }
 
-// Get client identifier from request
+// Client key for rate limits. Prefer platform IP fields; if only X-Forwarded-For
+// is present, use the last hop (added by the edge) rather than the first (client-settable).
 export function getClientIdentifier(request: NextRequest): string {
-  // Try to get IP from various headers (for proxies/load balancers)
+  const fromPlatform = (request as NextRequest & { ip?: string }).ip || request.headers.get('x-real-ip')
+  if (fromPlatform) return fromPlatform.trim()
   const forwarded = request.headers.get('x-forwarded-for')
-  const realIp = request.headers.get('x-real-ip')
-  const ip = forwarded?.split(',')[0] || realIp || 'unknown'
-  
-  return ip
+  if (forwarded) {
+    const hops = forwarded.split(',').map((s) => s.trim()).filter(Boolean)
+    if (hops.length) return hops[hops.length - 1]
+  }
+  return 'unknown'
 }
 

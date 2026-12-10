@@ -7,11 +7,10 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 // Daily housekeeping, called by Vercel Cron (vercel.json).
-// With CRON_SECRET set, only Vercel's signed call is accepted. Without it the job is still
-// harmless to trigger: it makes at most one backup per 20 hours.
+// Requires CRON_SECRET; only a Bearer-authenticated call is accepted.
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET
-  if (secret && request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const out: Record<string, unknown> = {}

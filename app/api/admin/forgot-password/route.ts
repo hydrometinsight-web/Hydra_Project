@@ -84,14 +84,12 @@ export async function POST(request: NextRequest) {
     // In production, remove the token from the response
     const resetUrl = `${SITE_URL}/admin/reset-password?token=${token}`
 
-    // Log the reset request (for security monitoring)
-    console.log(`[Password Reset] Request for: ${sanitizedEmail}, Token: ${token.substring(0, 8)}...`)
+    console.log('[Password Reset] Request accepted')
 
+    // In local development only, return the link so the flow can be tested without email.
     return NextResponse.json({
       message: 'If an account with that email exists, a password reset link has been sent.',
-      // DEVELOPMENT ONLY: Remove this in production
       resetUrl: process.env.NODE_ENV === 'development' ? resetUrl : undefined,
-      token: process.env.NODE_ENV === 'development' ? token : undefined,
     })
   } catch (error) {
     console.error('Error processing password reset request:', error)

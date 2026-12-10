@@ -21,9 +21,14 @@ export function isBot(userAgent: string | null): boolean {
 }
 
 export function clientIp(request: NextRequest): string {
+  const fromPlatform = request.ip || request.headers.get('x-real-ip')
+  if (fromPlatform) return fromPlatform.trim()
   const forwarded = request.headers.get('x-forwarded-for')
-  if (forwarded) return forwarded.split(',')[0].trim()
-  return request.headers.get('x-real-ip') || request.ip || '0.0.0.0'
+  if (forwarded) {
+    const hops = forwarded.split(',').map((s) => s.trim()).filter(Boolean)
+    if (hops.length) return hops[hops.length - 1]
+  }
+  return '0.0.0.0'
 }
 
 export function dayKey(date = new Date()): string {
@@ -31,7 +36,7 @@ export function dayKey(date = new Date()): string {
 }
 
 export function visitorHash(request: NextRequest): string {
-  const secret = process.env.ANALYTICS_SALT || process.env.NEXTAUTH_SECRET || 'hydrometinsight'
+  const secret = process.env.ANALYTICS_SALT || process.env.NEXTAUTH_SECRET || 'anonymous-analytics'
   const ua = request.headers.get('user-agent') || ''
   return createHash('sha256')
     .update(`${dayKey()}|${clientIp(request)}|${ua}|${secret}`)
