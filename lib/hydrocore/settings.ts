@@ -11,6 +11,7 @@ export type HcSettings = {
   units: UnitSystem
   decimals: 2 | 3 | 4 // significant figures in results
   decimalSep: '.' | ','
+  theme: 'dark' | 'light'
   gridDots: boolean
   defaultCommodity: string
   defaultHours: number
@@ -18,7 +19,7 @@ export type HcSettings = {
 
 export const DEFAULT_SETTINGS: HcSettings = {
   name: '', company: '', role: '', email: '',
-  units: 'metric', decimals: 3, decimalSep: '.', gridDots: true,
+  units: 'metric', decimals: 3, decimalSep: '.', theme: 'dark', gridDots: true,
   defaultCommodity: '', defaultHours: 8000,
 }
 
@@ -36,6 +37,7 @@ export function sanitizeSettings(raw: unknown): HcSettings {
     units: r.units === 'us' ? 'us' : 'metric',
     decimals: r.decimals === 2 || r.decimals === 4 ? r.decimals : 3,
     decimalSep: r.decimalSep === ',' ? ',' : '.',
+    theme: r.theme === 'light' ? 'light' : 'dark',
     gridDots: r.gridDots !== false,
     defaultCommodity: COMMODITIES.some((c) => c.id === r.defaultCommodity) ? (r.defaultCommodity as string) : '',
     defaultHours: Number.isFinite(hrs) && hrs > 0 ? Math.min(Math.round(hrs), 8784) : 8000,

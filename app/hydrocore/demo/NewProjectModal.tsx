@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 
@@ -20,7 +21,12 @@ export default function NewProjectButton({ className, children }: { className?: 
       <button type="button" onClick={() => setOpen(true)} className={className}>
         {children || '+ New project'}
       </button>
-      {open && <NewProjectDialog onClose={() => setOpen(false)} />}
+      {open &&
+        createPortal(
+          <NewProjectDialog onClose={() => setOpen(false)} />,
+          // Outside the sticky sidebar so it is not clipped under the page; inside the themed root
+          document.querySelector('[data-hc-root]') || document.body,
+        )}
     </>
   )
 }

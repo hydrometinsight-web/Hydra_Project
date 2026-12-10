@@ -1,0 +1,72 @@
+/* HydroCore light theme: remaps the dark palette classes when .hc-light is on the app root. */
+.hc-light { color-scheme: light; background-color: #f4f6fa; color: #0f172a; }
+.hc-light .bg-\[\#0b1220\] { background-color: #f4f6fa; }
+.hc-light .bg-\[\#0b1220\]\/95 { background-color: rgba(244,246,250,.95); }
+.hc-light .bg-\[\#0b1220\]\/80 { background-color: rgba(244,246,250,.85); }
+.hc-light .bg-\[\#0b1220\]\/60 { background-color: #f8fafc; }
+.hc-light .bg-\[\#111c33\] { background-color: #ffffff; }
+.hc-light .bg-\[\#111c33\]\/95 { background-color: rgba(255,255,255,.96); }
+.hc-light .bg-\[\#0f1a2e\] { background-color: #ffffff; }
+.hc-light .bg-\[\#0d1628\] { background-color: #f8fafc; }
+.hc-light .bg-\[\#111b2e\] { background-color: #ffffff; }
+.hc-light .bg-\[\#132036\] { background-color: #f8fafc; }
+.hc-light .bg-\[\#16233d\] { background-color: #f1f5f9; }
+.hc-light .bg-\[\#1a2744\] { background-color: #e8eef7; }
+.hc-light .bg-\[\#1d3a12\] { background-color: #e9f7d4; }
+.hc-light .bg-\[\#3b2a0f\] { background-color: #fdf0d5; }
+.hc-light .bg-white\/5 { background-color: rgba(15,23,42,.04); }
+.hc-light .bg-\[\#93D419\]\/5 { background-color: rgba(101,163,13,.07); }
+.hc-light .bg-\[\#93D419\]\/10 { background-color: rgba(101,163,13,.1); }
+.hc-light .bg-\[\#93D419\]\/15 { background-color: rgba(101,163,13,.14); }
+.hc-light .bg-slate-700 { background-color: #cbd5e1; }
+.hc-light .text-white { color: #0f172a; }
+.hc-light .text-slate-50 { color: #0f172a; }
+.hc-light .text-slate-200 { color: #1e293b; }
+.hc-light .text-slate-300 { color: #334155; }
+.hc-light .text-slate-400 { color: #475569; }
+.hc-light .text-slate-500 { color: #64748b; }
+.hc-light .text-slate-600 { color: #94a3b8; }
+.hc-light .text-\[\#93D419\] { color: #4d7c0f; }
+.hc-light .text-\[\#c8f26a\] { color: #4d7c0f; }
+.hc-light .text-\[\#38bdf8\] { color: #0369a1; }
+.hc-light .text-red-300 { color: #b91c1c; }
+.hc-light .text-amber-300 { color: #b45309; }
+.hc-light .text-amber-200 { color: #92400e; }
+.hc-light .text-\[\#1f2b45\] { color: #cbd5e1; }
+.hc-light .border-\[\#1f2b45\] { border-color: #dbe2ec; }
+.hc-light .border-\[\#1f2b45\]\/60 { border-color: #e2e8f0; }
+.hc-light .border-\[\#23314d\] { border-color: #dbe2ec; }
+.hc-light .border-\[\#2a3a57\] { border-color: #d5dde8; }
+.hc-light .border-\[\#2a3a5c\] { border-color: #cfd8e5; }
+.hc-light .border-\[\#2c4a1c\] { border-color: #b9de85; }
+.hc-light .border-slate-700 { border-color: #cbd5e1; }
+.hc-light .border-slate-600 { border-color: #cbd5e1; }
+.hc-light .divide-\[\#1f2b45\] > :not([hidden]) ~ :not([hidden]) { border-color: #dbe2ec; }
+.hc-light .hover\:bg-white\/5:hover { background-color: rgba(15,23,42,.05); }
+.hc-light .hover\:bg-white\/10:hover { background-color: rgba(15,23,42,.08); }
+.hc-light .hover\:text-white:hover { color: #0f172a; }
+.hc-light .hover\:text-red-300:hover { color: #b91c1c; }
+.hc-light .hover\:text-\[\#93D419\]:hover { color: #4d7c0f; }
+.hc-light .hover\:border-slate-500:hover { border-color: #94a3b8; }
+.hc-light .hover\:border-\[\#1f2b45\]:hover { border-color: #cbd5e1; }
+.hc-light .placeholder\:text-slate-500::placeholder, .hc-light .placeholder\:text-slate-600::placeholder, .hc-light .placeholder\:text-slate-400::placeholder { color: #94a3b8; }
+/* Lime buttons keep dark text */
+.hc-light .bg-\[\#93D419\].text-white { color: #0b1220; }
+/* SVG drawings: canvas, tool illustrations, icons */
+.hc-light svg [fill="#16213a"], .hc-light svg [fill="#111c33"], .hc-light svg [fill="#0b1220"], .hc-light svg [fill="#0f1a2e"] { fill: #ffffff; }
+.hc-light svg [fill="#fff"], .hc-light svg [fill="#ffffff"], .hc-light svg [fill="#e5e7eb"], .hc-light svg [fill="#e2e8f0"] { fill: #0f172a; }
+.hc-light svg [fill="#cbd5e1"] { fill: #64748b; }
+.hc-light svg [fill="#94a3b8"], .hc-light svg [fill="#64748b"] { fill: #475569; }
+.hc-light svg [fill="#243352"] { fill: #cbd5e1; }
+.hc-light svg [fill="#93D419"] { fill: #65a30d; }
+.hc-light svg [stroke="#93D419"] { stroke: #65a30d; }
+.hc-light svg [stroke="#1f2b45"], .hc-light svg [stroke="#24324f"], .hc-light svg [stroke="#475569"] { stroke: #cbd5e1; }
+.hc-light svg [stroke="#fff"], .hc-light svg [stroke="#ffffff"] { stroke: #334155; }
+.hc-light svg [stroke="#e2e8f0"], .hc-light svg [stroke="#cbd5e1"] { stroke: #64748b; }
+.hc-light svg [stroke="#94a3b8"] { stroke: #64748b; }
+/* Icons drawn on the lime logo tile keep their dark stroke */
+.hc-light .bg-\[\#93D419\] svg [stroke="#0b1220"] { stroke: #0b1220; }
+.hc-light ::-webkit-scrollbar-thumb { background: #cbd5e1; }
+/* Feed and product terminals on the canvas */
+.hc-light svg [fill="#0c2236"] { fill: #e0f2fe; }
+.hc-light svg [fill="#15260e"] { fill: #ecfccb; }

@@ -4,6 +4,7 @@ import DemoSignOut from './DemoSignOut'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeSettings, initials } from '@/lib/hydrocore/settings'
 import NewProjectButton from './NewProjectModal'
+import './hc-light.css'
 
 type P = { id: string; name: string; updatedAt: Date }
 
@@ -24,7 +25,7 @@ export default async function AppShell({ label, projects, active, children }: { 
   const sub = st.name ? [st.role, st.company].filter(Boolean).join(' · ') || label : 'Set up your profile'
   const onSettings = active === 'settings'
   return (
-    <div className="flex min-h-screen bg-[#0b1220] text-white">
+    <div data-hc-root className={`flex min-h-screen bg-[#0b1220] text-white ${st.theme === 'light' ? 'hc-light' : ''}`}>
       <aside className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col border-r border-[#1f2b45] bg-[#0b1220] lg:flex">
         <div className="flex items-center gap-2 px-4 py-4">
           <Logo />

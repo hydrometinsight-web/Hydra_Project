@@ -129,11 +129,15 @@ export default function SettingsForm({ initial, label, projectCount }: { initial
       <Card title="Appearance">
         <Choice
           name="st-theme"
-          value="dark"
-          onChange={() => {}}
+          value={s.theme}
+          onChange={(v) => {
+            set('theme', v)
+            // Preview straight away; saved with the other settings
+            document.querySelector('[data-hc-root]')?.classList.toggle('hc-light', v === 'light')
+          }}
           options={[
             { v: 'dark', t: 'Dark', d: 'Default HydroCore theme' },
-            { v: 'light', t: 'Light', d: 'Coming soon', disabled: true },
+            { v: 'light', t: 'Light', d: 'Bright background for daylight and printing' },
           ]}
         />
         <label className="mt-4 flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#1f2b45] p-3">
@@ -179,7 +183,7 @@ export default function SettingsForm({ initial, label, projectCount }: { initial
               : state === 'error' ? <span className="text-red-300">Could not save. Try again.</span>
               : dirty ? <span className="text-amber-300">Unsaved changes</span> : <span className="text-slate-500">All settings saved</span>}
           </span>
-          <button type="button" disabled={!dirty && state !== 'error'} onClick={() => setS(initial)} className="ml-auto h-10 rounded-lg px-4 text-sm font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-40">Discard</button>
+          <button type="button" disabled={!dirty && state !== 'error'} onClick={() => { setS(initial); document.querySelector('[data-hc-root]')?.classList.toggle('hc-light', initial.theme === 'light') }} className="ml-auto h-10 rounded-lg px-4 text-sm font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-40">Discard</button>
           <button type="button" disabled={(!dirty && state !== 'error') || state === 'saving'} onClick={save} className="h-10 rounded-lg bg-[#93D419] px-5 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c] disabled:opacity-40">Save settings</button>
         </div>
       </div>

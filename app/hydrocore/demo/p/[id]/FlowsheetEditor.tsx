@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import '../../hc-light.css'
 import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
 import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, commodityLabel, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -185,7 +186,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     Math.abs(result.totals.inFlow - result.totals.outFlow) <= 1e-6 * Math.max(1, result.totals.inFlow)
 
   return (
-    <div className="flex h-screen flex-col bg-[#0b1220] text-slate-200">
+    <div data-hc-root className={`flex h-screen flex-col bg-[#0b1220] text-slate-200 ${settings.theme === 'light' ? 'hc-light' : ''}`}>
       {/* Header */}
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[#1f2b45] px-4">
         <Link href="/hydrocore/demo" className="flex items-center gap-2">

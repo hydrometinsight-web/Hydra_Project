@@ -139,7 +139,7 @@ export default function ToolCards() {
         const live = t.status === 'available'
         const inner = (
           <>
-            <div className="relative bg-[#0b1220] px-3 pt-2">
+            <div className="bg-[#0b1220] px-3 pt-2">
               <Mini slug={t.slug} />
             </div>
             <div className="flex flex-1 flex-col gap-2 p-5">
@@ -166,7 +166,7 @@ function LibraryCard() {
   const tiles = [['Cu', 29], ['Ni', 28], ['Co', 27], ['Li', 3], ['Nd', 60], ['U', 92]] as const
   return (
     <Link href="/hydrocore/demo/library" className="flex flex-col overflow-hidden rounded-2xl border border-[#2c4a1c] bg-[#111c33] hover:border-[#93D419]">
-      <div className="relative bg-[#0b1220] px-3 pt-2">
+      <div className="bg-[#0b1220] px-3 pt-2">
         <svg aria-hidden="true" viewBox="0 0 280 140" className="h-[120px] w-full">
           {tiles.map(([sym, z], i) => {
             const x = 32 + (i % 3) * 76
