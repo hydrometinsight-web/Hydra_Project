@@ -1,16 +1,28 @@
-// Educational Eh–pH (Pourbaix) diagrams for the HydroCore library.
-// Regions are simplified teaching sketches for aqueous systems at 25 °C and
-// unit activity / ~10⁻⁶ M dissolved metal — not thermodynamic calculations.
-// Water stability lines use 0.059 V/pH at 25 °C.
+// Eh–pH (Pourbaix) diagrams computed from standard Gibbs energies of formation at 25 °C.
+//
+// Every species is written per metal atom as M·O_b·H_c^z. Its formation from the metal is
+//   M + b H2O → MO_bH_c^z + (2b − c) H⁺ + n e⁻,   n = z + 2b − c
+// and its free energy relative to the metal at a given (pH, Eh) is
+//   g = ΔG_r + RT ln a − (2b − c)·RT ln10·pH − n·F·Eh
+// The species with the lowest g predominates. Dissolved species use the chosen activity,
+// solids have unit activity. No complexing ligands (SO₄²⁻, Cl⁻, CN⁻, CO₃²⁻) are included.
+//
+// Data: ΔGf° (kJ/mol) from the NBS tables and Pourbaix's Atlas. Values for some alkaline
+// anions and higher oxides are less certain; boundaries are for orientation, not design.
 
-export type EhPhPoint = [number, number] // [pH, Eh vs SHE / V]
+export type EhPhKind = 'metal' | 'cation' | 'anion' | 'solid'
 
-export type EhPhRegion = {
+export type EhPhSpecies = {
   id: string
   label: string
-  kind: 'immunity' | 'corrosion' | 'passivation' | 'dissolved' | 'oxide' | 'hydroxide' | 'complex'
-  points: EhPhPoint[]
-  fill: string
+  k: number // metal atoms in the formula
+  O: number
+  H: number
+  z: number
+  G: number // ΔGf°, kJ/mol of the formula as written
+  aq: boolean
+  kind: EhPhKind
+  color: string
   note?: string
 }
 
@@ -19,271 +31,271 @@ export type EhPhDiagram = {
   metal: string
   name: string
   system: string
-  T: number
-  activity: string
-  note: string
+  ehMin: number
+  ehMax: number
   hydromet: string
-  regions: EhPhRegion[]
+  note: string
+  species: EhPhSpecies[]
 }
 
-const WATER_SLOPE = 0.0591
-
-/** Oxygen line: 2 H₂O = O₂ + 4 H⁺ + 4 e⁻ */
-export const waterOxygen = (pH: number) => 1.229 - WATER_SLOPE * pH
-/** Hydrogen line: 2 H⁺ + 2 e⁻ = H₂ */
-export const waterHydrogen = (pH: number) => 0 - WATER_SLOPE * pH
-
-export const EH_MIN = -1.2
-export const EH_MAX = 1.6
 export const PH_MIN = 0
 export const PH_MAX = 14
+const F = 96.485 // kJ/(V·mol)
+const RT = 8.314462e-3 * 298.15 // kJ/mol
+const LN10 = Math.log(10)
+const G_H2O = -237.13
 
-export const KIND_LABEL: Record<EhPhRegion['kind'], string> = {
-  immunity: 'Immunity (metal)',
-  corrosion: 'Active corrosion',
-  passivation: 'Passivation',
-  dissolved: 'Dissolved ion',
-  oxide: 'Oxide',
-  hydroxide: 'Hydroxide',
-  complex: 'Complex / anion',
+export const waterOxygen = (pH: number) => 1.229 - 0.05916 * pH
+export const waterHydrogen = (pH: number) => -0.05916 * pH
+
+export const KIND_LABEL: Record<EhPhKind, string> = {
+  metal: 'Metal (immunity)',
+  cation: 'Dissolved cation',
+  anion: 'Dissolved anion',
+  solid: 'Solid oxide / hydroxide',
 }
+
+const metal = (id: string, label: string): EhPhSpecies =>
+  ({ id, label, k: 1, O: 0, H: 0, z: 0, G: 0, aq: false, kind: 'metal', color: '#475569', note: 'Metal is the stable phase: no corrosion or leaching.' })
 
 export const EHPH_DIAGRAMS: EhPhDiagram[] = [
   {
-    id: 'cu',
-    metal: 'Cu',
-    name: 'Copper',
-    system: 'Cu–H₂O',
-    T: 25,
-    activity: '10⁻⁶ M Cu',
-    note: 'Classic copper Pourbaix: Cu²⁺ in acid, oxides at higher pH, metal below the immunity line.',
-    hydromet: 'Heap leach and SX target Cu²⁺ in sulfate; EW plates metal from strong acid electrolyte.',
-    regions: [
-      { id: 'cu-metal', label: 'Cu', kind: 'immunity', fill: '#334155',
-        points: [[0, -1.2], [0, 0.2], [4, -0.04], [8, -0.28], [14, -0.63], [14, -1.2]] },
-      { id: 'cu2+', label: 'Cu²⁺', kind: 'dissolved', fill: '#1d4ed8',
-        points: [[0, 1.6], [5.5, 1.6], [5.5, 0.25], [4, 0.16], [0, 0.4]],
-        note: 'Target ion for copper SX from sulfate PLS.' },
-      { id: 'cu2o', label: 'Cu₂O', kind: 'oxide', fill: '#b45309',
-        points: [[4, 0.16], [5.5, 0.25], [8.5, 0.08], [8.5, -0.32], [4, -0.04]] },
-      { id: 'cuo', label: 'CuO', kind: 'oxide', fill: '#a16207',
-        points: [[5.5, 1.6], [12.2, 1.6], [12.2, 0.35], [8.5, 0.08], [5.5, 0.25]] },
-      { id: 'hcuo2', label: 'HCuO₂⁻', kind: 'complex', fill: '#7c3aed',
-        points: [[12.2, 1.6], [14, 1.6], [14, -0.2], [12.2, 0.05], [12.2, 0.35]],
-        note: 'Alkaline cuprate; rare in acid leach circuits.' },
+    id: 'cu', metal: 'Cu', name: 'Copper', system: 'Cu–H₂O', ehMin: -1.2, ehMax: 1.6,
+    hydromet: 'Heap and agitated leaching need Cu²⁺: acid (pH < 4–5) and oxidising conditions above ≈0.16 V. Electrowinning plates copper below that line.',
+    note: 'Above about pH 6.7 copper precipitates as CuO at 10⁻⁶ M; in sulfate or chloride liquors complexes widen the Cu²⁺ and Cu⁺ fields.',
+    species: [
+      metal('cu', 'Cu'),
+      { id: 'cu2', label: 'Cu²⁺', k: 1, O: 0, H: 0, z: 2, G: 65.49, aq: true, kind: 'cation', color: '#2563eb', note: 'Leach target and SX feed ion.' },
+      { id: 'cu1', label: 'Cu⁺', k: 1, O: 0, H: 0, z: 1, G: 49.98, aq: true, kind: 'cation', color: '#0ea5e9', note: 'Unstable in sulfate; stabilised by chloride.' },
+      { id: 'cu2o', label: 'Cu₂O', k: 2, O: 1, H: 0, z: 0, G: -146.0, aq: false, kind: 'solid', color: '#c2410c', note: 'Cuprite.' },
+      { id: 'cuo', label: 'CuO', k: 1, O: 1, H: 0, z: 0, G: -129.7, aq: false, kind: 'solid', color: '#a16207', note: 'Tenorite.' },
+      { id: 'hcuo2', label: 'HCuO₂⁻', k: 1, O: 2, H: 1, z: -1, G: -258.5, aq: true, kind: 'anion', color: '#7c3aed' },
+      { id: 'cuo2', label: 'CuO₂²⁻', k: 1, O: 2, H: 0, z: -2, G: -183.6, aq: true, kind: 'anion', color: '#9333ea' },
     ],
   },
   {
-    id: 'fe',
-    metal: 'Fe',
-    name: 'Iron',
-    system: 'Fe–H₂O',
-    T: 25,
-    activity: '10⁻⁶ M Fe',
-    note: 'Fe²⁺ / Fe³⁺ and Fe₂O₃ / Fe₃O₄ dominate most hydromet liquors; iron control is often the plant bottleneck.',
-    hydromet: 'Jarosite, goethite or hematite precipitation removes Fe³⁺; keep Fe²⁺ reduced ahead of SX when needed.',
-    regions: [
-      { id: 'fe-metal', label: 'Fe', kind: 'immunity', fill: '#334155',
-        points: [[0, -1.2], [0, -0.45], [6, -0.8], [14, -1.15], [14, -1.2]] },
-      { id: 'fe2+', label: 'Fe²⁺', kind: 'dissolved', fill: '#0369a1',
-        points: [[0, 0.55], [0, -0.45], [6, -0.8], [7.5, -0.35], [6.5, 0.35], [2, 0.7]],
-        note: 'Ferrous iron in reduced leach liquors.' },
-      { id: 'fe3+', label: 'Fe³⁺', kind: 'dissolved', fill: '#1d4ed8',
-        points: [[0, 1.6], [2.2, 1.6], [2.2, 0.85], [0, 0.55]],
-        note: 'Ferric iron; hydrolyses and precipitates as pH rises.' },
-      { id: 'fe2o3', label: 'Fe₂O₃', kind: 'oxide', fill: '#b45309',
-        points: [[2.2, 1.6], [14, 1.6], [14, 0.1], [9, -0.05], [6.5, 0.35], [2.2, 0.85]] },
-      { id: 'fe3o4', label: 'Fe₃O₄', kind: 'oxide', fill: '#7c2d12',
-        points: [[6.5, 0.35], [9, -0.05], [14, 0.1], [14, -0.55], [7.5, -0.35]] },
-      { id: 'hfeo2', label: 'HFeO₂⁻', kind: 'complex', fill: '#7c3aed',
-        points: [[12.5, 0.5], [14, 0.5], [14, -0.55], [12.5, -0.35]] },
+    id: 'fe', metal: 'Fe', name: 'Iron', system: 'Fe–H₂O', ehMin: -1.2, ehMax: 1.6,
+    hydromet: 'Fe³⁺ only survives in strong acid; above pH ≈1.4 (10⁻⁶ M) it precipitates as hematite, which is why iron is removed by raising pH under oxidising conditions (jarosite, goethite, hematite routes). Fe²⁺ stays in solution to pH 6–8.',
+    note: 'The Fe³⁺/Fe²⁺ couple sits at 0.77 V; leach liquor ORP tells you the Fe³⁺:Fe²⁺ ratio.',
+    species: [
+      metal('fe', 'Fe'),
+      { id: 'fe2', label: 'Fe²⁺', k: 1, O: 0, H: 0, z: 2, G: -78.9, aq: true, kind: 'cation', color: '#0284c7', note: 'Ferrous iron.' },
+      { id: 'fe3', label: 'Fe³⁺', k: 1, O: 0, H: 0, z: 3, G: -4.7, aq: true, kind: 'cation', color: '#2563eb', note: 'Ferric iron, the oxidant in many leach systems.' },
+      { id: 'feoh2', label: 'FeOH²⁺', k: 1, O: 1, H: 1, z: 2, G: -229.4, aq: true, kind: 'cation', color: '#1d4ed8' },
+      { id: 'fe2o3', label: 'Fe₂O₃', k: 2, O: 3, H: 0, z: 0, G: -742.2, aq: false, kind: 'solid', color: '#b45309', note: 'Hematite.' },
+      { id: 'fe3o4', label: 'Fe₃O₄', k: 3, O: 4, H: 0, z: 0, G: -1015.4, aq: false, kind: 'solid', color: '#78350f', note: 'Magnetite.' },
+      { id: 'hfeo2', label: 'HFeO₂⁻', k: 1, O: 2, H: 1, z: -1, G: -379.2, aq: true, kind: 'anion', color: '#7c3aed' },
     ],
   },
   {
-    id: 'ni',
-    metal: 'Ni',
-    name: 'Nickel',
-    system: 'Ni–H₂O',
-    T: 25,
-    activity: '10⁻⁶ M Ni',
-    note: 'Ni²⁺ is stable across a wide acid window; Ni(OH)₂ / NiO passivate at higher pH.',
-    hydromet: 'HPAL and POX dissolve Ni as Ni²⁺; MHP precipitates Ni/Co hydroxides near pH 7–8.',
-    regions: [
-      { id: 'ni-metal', label: 'Ni', kind: 'immunity', fill: '#334155',
-        points: [[0, -1.2], [0, -0.25], [8, -0.72], [14, -1.05], [14, -1.2]] },
-      { id: 'ni2+', label: 'Ni²⁺', kind: 'dissolved', fill: '#1d4ed8',
-        points: [[0, 1.6], [8.5, 1.6], [8.5, 0.05], [6.5, -0.15], [0, -0.25]],
-        note: 'Aqueous nickel in sulfate or chloride leach liquors.' },
-      { id: 'nioh2', label: 'Ni(OH)₂', kind: 'hydroxide', fill: '#0f766e',
-        points: [[6.5, -0.15], [8.5, 0.05], [8.5, 1.6], [14, 1.6], [14, -0.2], [10, -0.45]] },
-      { id: 'hnio2', label: 'HNiO₂⁻', kind: 'complex', fill: '#7c3aed',
-        points: [[12.8, 0.4], [14, 0.4], [14, -0.55], [12.8, -0.35]] },
+    id: 'ni', metal: 'Ni', name: 'Nickel', system: 'Ni–H₂O', ehMin: -1.2, ehMax: 1.6,
+    hydromet: 'Ni²⁺ is stable across the acid range used in HPAL, POX and atmospheric leaching. Mixed hydroxide precipitate (MHP) forms as pH rises towards 7–8.',
+    note: 'Higher oxides (Ni₃O₄, Ni₂O₃, NiO₂) only appear under strongly oxidising conditions.',
+    species: [
+      metal('ni', 'Ni'),
+      { id: 'ni2', label: 'Ni²⁺', k: 1, O: 0, H: 0, z: 2, G: -45.6, aq: true, kind: 'cation', color: '#2563eb' },
+      { id: 'nioh2', label: 'Ni(OH)₂', k: 1, O: 2, H: 2, z: 0, G: -447.2, aq: false, kind: 'solid', color: '#0f766e' },
+      { id: 'ni3o4', label: 'Ni₃O₄', k: 3, O: 4, H: 0, z: 0, G: -711.9, aq: false, kind: 'solid', color: '#a16207' },
+      { id: 'ni2o3', label: 'Ni₂O₃', k: 2, O: 3, H: 0, z: 0, G: -469.4, aq: false, kind: 'solid', color: '#b45309' },
+      { id: 'nio2', label: 'NiO₂', k: 1, O: 2, H: 0, z: 0, G: -215.1, aq: false, kind: 'solid', color: '#c2410c' },
+      { id: 'hnio2', label: 'HNiO₂⁻', k: 1, O: 2, H: 1, z: -1, G: -349.2, aq: true, kind: 'anion', color: '#7c3aed' },
     ],
   },
   {
-    id: 'co',
-    metal: 'Co',
-    name: 'Cobalt',
-    system: 'Co–H₂O',
-    T: 25,
-    activity: '10⁻⁶ M Co',
-    note: 'Co²⁺ in acid; Co(OH)₂ and Co₃O₄ at higher potential or pH. Co(III) needs oxidants.',
-    hydromet: 'Separated from Ni by Cyanex 272 SX or precipitated as Co(OH)₂ / CoS.',
-    regions: [
-      { id: 'co-metal', label: 'Co', kind: 'immunity', fill: '#334155',
-        points: [[0, -1.2], [0, -0.28], [8, -0.75], [14, -1.08], [14, -1.2]] },
-      { id: 'co2+', label: 'Co²⁺', kind: 'dissolved', fill: '#1d4ed8',
-        points: [[0, 1.35], [8.2, 1.35], [8.2, 0.0], [6.2, -0.2], [0, -0.28]] },
-      { id: 'co3+', label: 'Co³⁺', kind: 'dissolved', fill: '#7c3aed',
-        points: [[0, 1.6], [2.5, 1.6], [2.5, 1.4], [0, 1.35]],
-        note: 'Strong oxidant regime; rare in leach PLS without forced oxidation.' },
-      { id: 'cooh2', label: 'Co(OH)₂', kind: 'hydroxide', fill: '#0f766e',
-        points: [[6.2, -0.2], [8.2, 0.0], [8.2, 1.0], [11.5, 0.85], [11.5, -0.35], [8.5, -0.5]] },
-      { id: 'co3o4', label: 'Co₃O₄', kind: 'oxide', fill: '#a16207',
-        points: [[8.2, 1.35], [14, 1.35], [14, 0.55], [11.5, 0.85], [8.2, 1.0]] },
-      { id: 'hcoo2', label: 'HCoO₂⁻', kind: 'complex', fill: '#6d28d9',
-        points: [[11.5, 0.85], [14, 1.35], [14, -0.2], [11.5, -0.35]] },
+    id: 'co', metal: 'Co', name: 'Cobalt', system: 'Co–H₂O', ehMin: -1.2, ehMax: 1.6,
+    hydromet: 'Co²⁺ behaves like Ni²⁺ in acid. Strong oxidants (Caro’s acid, SO₂/O₂) push cobalt to Co(III) solids at lower pH than nickel, one route for Co/Mn and Co/Ni separation.',
+    note: 'Co³⁺ is only stable above the oxygen line, so it does not persist in water.',
+    species: [
+      metal('co', 'Co'),
+      { id: 'co2', label: 'Co²⁺', k: 1, O: 0, H: 0, z: 2, G: -54.4, aq: true, kind: 'cation', color: '#2563eb' },
+      { id: 'co3', label: 'Co³⁺', k: 1, O: 0, H: 0, z: 3, G: 134.0, aq: true, kind: 'cation', color: '#4f46e5' },
+      { id: 'cooh2', label: 'Co(OH)₂', k: 1, O: 2, H: 2, z: 0, G: -454.3, aq: false, kind: 'solid', color: '#0f766e' },
+      { id: 'co3o4', label: 'Co₃O₄', k: 3, O: 4, H: 0, z: 0, G: -774.0, aq: false, kind: 'solid', color: '#a16207' },
+      { id: 'cooh3', label: 'Co(OH)₃', k: 1, O: 3, H: 3, z: 0, G: -596.6, aq: false, kind: 'solid', color: '#b45309' },
+      { id: 'hcoo2', label: 'HCoO₂⁻', k: 1, O: 2, H: 1, z: -1, G: -347.1, aq: true, kind: 'anion', color: '#7c3aed' },
     ],
   },
   {
-    id: 'zn',
-    metal: 'Zn',
-    name: 'Zinc',
-    system: 'Zn–H₂O',
-    T: 25,
-    activity: '10⁻⁶ M Zn',
-    note: 'Zn²⁺ in acid; Zn(OH)₂ / ZnO then zincate (ZnO₂²⁻) in strong alkali — amphoteric.',
-    hydromet: 'RLE plants leach Zn²⁺ in sulfate; cementation and EW recover metal from purified liquor.',
-    regions: [
-      { id: 'zn-metal', label: 'Zn', kind: 'immunity', fill: '#334155',
-        points: [[0, -1.2], [0, -0.76], [8, -1.1], [14, -1.2]] },
-      { id: 'zn2+', label: 'Zn²⁺', kind: 'dissolved', fill: '#1d4ed8',
-        points: [[0, 1.6], [8.5, 1.6], [8.5, -0.55], [6.5, -0.7], [0, -0.76]] },
-      { id: 'znoh2', label: 'Zn(OH)₂', kind: 'hydroxide', fill: '#0f766e',
-        points: [[6.5, -0.7], [8.5, -0.55], [8.5, 0.4], [11.2, 0.25], [11.2, -0.85], [8.8, -0.95]] },
-      { id: 'zno2', label: 'ZnO₂²⁻', kind: 'complex', fill: '#7c3aed',
-        points: [[11.2, 1.6], [14, 1.6], [14, -0.95], [11.2, -0.85], [11.2, 0.25], [8.5, 0.4], [8.5, 1.6]],
-        note: 'Zincate; alkaline leach routes use this window.' },
+    id: 'zn', metal: 'Zn', name: 'Zinc', system: 'Zn–H₂O', ehMin: -1.6, ehMax: 1.6,
+    hydromet: 'Zinc metal lies well below the hydrogen line, so zinc electrowinning relies on hydrogen overpotential on aluminium cathodes and very pure electrolyte.',
+    note: 'Amphoteric: Zn²⁺ in acid, ZnO around neutral, zincate in strong alkali.',
+    species: [
+      metal('zn', 'Zn'),
+      { id: 'zn2', label: 'Zn²⁺', k: 1, O: 0, H: 0, z: 2, G: -147.06, aq: true, kind: 'cation', color: '#2563eb' },
+      { id: 'zno', label: 'ZnO', k: 1, O: 1, H: 0, z: 0, G: -320.5, aq: false, kind: 'solid', color: '#0f766e' },
+      { id: 'hzno2', label: 'HZnO₂⁻', k: 1, O: 2, H: 1, z: -1, G: -464.0, aq: true, kind: 'anion', color: '#7c3aed' },
+      { id: 'zno2', label: 'ZnO₂²⁻', k: 1, O: 2, H: 0, z: -2, G: -384.2, aq: true, kind: 'anion', color: '#9333ea', note: 'Zincate, used in alkaline leach routes.' },
     ],
   },
   {
-    id: 'mn',
-    metal: 'Mn',
-    name: 'Manganese',
-    system: 'Mn–H₂O',
-    T: 25,
-    activity: '10⁻⁶ M Mn',
-    note: 'Mn²⁺ in reducing acid liquors; MnO₂ / MnO₄⁻ appear under strong oxidation.',
-    hydromet: 'HPMSM needs Mn²⁺ purified of Fe/Al; EMM plates Mn metal. Oxidative precipitation makes MnO₂.',
-    regions: [
-      { id: 'mn-metal', label: 'Mn', kind: 'immunity', fill: '#334155',
-        points: [[0, -1.2], [0, -1.05], [8, -1.18], [14, -1.2]] },
-      { id: 'mn2+', label: 'Mn²⁺', kind: 'dissolved', fill: '#1d4ed8',
-        points: [[0, 1.15], [0, -1.05], [8.5, -1.15], [9.5, -0.2], [8, 0.85], [2.5, 1.2]] },
-      { id: 'mno2', label: 'MnO₂', kind: 'oxide', fill: '#a16207',
-        points: [[2.5, 1.6], [12, 1.6], [12, 0.55], [8, 0.85], [2.5, 1.2]] },
-      { id: 'mnooh', label: 'MnOOH', kind: 'oxide', fill: '#b45309',
-        points: [[8, 0.85], [12, 0.55], [12, -0.05], [9.5, -0.2]] },
-      { id: 'mno4', label: 'MnO₄⁻', kind: 'complex', fill: '#7c3aed',
-        points: [[12, 1.6], [14, 1.6], [14, 0.9], [12, 0.55]],
-        note: 'Permanganate — strong oxidant, not a leach product.' },
-      { id: 'hmno2', label: 'HMnO₂⁻', kind: 'complex', fill: '#6d28d9',
-        points: [[11, 0.2], [14, 0.55], [14, -0.7], [11, -0.55]] },
+    id: 'mn', metal: 'Mn', name: 'Manganese', system: 'Mn–H₂O', ehMin: -1.8, ehMax: 1.8,
+    hydromet: 'Mn²⁺ is stable over a wide range, so manganese follows nickel and cobalt into solution. Oxidative precipitation (SO₂/O₂, ozone, permanganate) moves it to MnO₂ for removal.',
+    note: 'Manganese metal is far below the hydrogen line; electrolytic manganese needs ammonium sulfate electrolyte and careful control.',
+    species: [
+      metal('mn', 'Mn'),
+      { id: 'mn2', label: 'Mn²⁺', k: 1, O: 0, H: 0, z: 2, G: -228.1, aq: true, kind: 'cation', color: '#2563eb' },
+      { id: 'mnoh2', label: 'Mn(OH)₂', k: 1, O: 2, H: 2, z: 0, G: -615.0, aq: false, kind: 'solid', color: '#0f766e' },
+      { id: 'mn3o4', label: 'Mn₃O₄', k: 3, O: 4, H: 0, z: 0, G: -1283.2, aq: false, kind: 'solid', color: '#78350f' },
+      { id: 'mn2o3', label: 'Mn₂O₃', k: 2, O: 3, H: 0, z: 0, G: -881.1, aq: false, kind: 'solid', color: '#b45309' },
+      { id: 'mno2', label: 'MnO₂', k: 1, O: 2, H: 0, z: 0, G: -465.1, aq: false, kind: 'solid', color: '#a16207', note: 'Pyrolusite; target of oxidative Mn removal.' },
+      { id: 'mno4', label: 'MnO₄⁻', k: 1, O: 4, H: 0, z: -1, G: -447.2, aq: true, kind: 'anion', color: '#9333ea', note: 'Permanganate.' },
+      { id: 'mno42', label: 'MnO₄²⁻', k: 1, O: 4, H: 0, z: -2, G: -500.7, aq: true, kind: 'anion', color: '#7c3aed' },
+      { id: 'hmno2', label: 'HMnO₂⁻', k: 1, O: 2, H: 1, z: -1, G: -505.8, aq: true, kind: 'anion', color: '#6d28d9' },
     ],
   },
   {
-    id: 'al',
-    metal: 'Al',
-    name: 'Aluminium',
-    system: 'Al–H₂O',
-    T: 25,
-    activity: '10⁻⁶ M Al',
-    note: 'Strongly amphoteric: Al³⁺ in acid, Al(OH)₃ / Al₂O₃ in the middle, aluminate in alkali.',
-    hydromet: 'Bayer process uses aluminate. In battery and laterite liquors Al³⁺ is an impurity removed by precipitation.',
-    regions: [
-      { id: 'al-metal', label: 'Al', kind: 'immunity', fill: '#334155',
-        points: [[0, -1.2], [0, -1.15], [5, -1.2], [14, -1.2]] },
-      { id: 'al3+', label: 'Al³⁺', kind: 'dissolved', fill: '#1d4ed8',
-        points: [[0, 1.6], [4.5, 1.6], [4.5, -0.9], [3.2, -1.05], [0, -1.15]] },
-      { id: 'aloh3', label: 'Al(OH)₃', kind: 'hydroxide', fill: '#0f766e',
-        points: [[3.2, -1.05], [4.5, -0.9], [4.5, 1.6], [9.5, 1.6], [9.5, -0.95], [6.5, -1.1]] },
-      { id: 'alo2', label: 'AlO₂⁻', kind: 'complex', fill: '#7c3aed',
-        points: [[9.5, 1.6], [14, 1.6], [14, -1.05], [9.5, -0.95]],
-        note: 'Aluminate window used in the Bayer process.' },
+    id: 'al', metal: 'Al', name: 'Aluminium', system: 'Al–H₂O', ehMin: -2.6, ehMax: 1.6,
+    hydromet: 'Al³⁺ is a common impurity in laterite and battery leach liquors and is removed as Al(OH)₃ by raising pH to about 4.5–5. The Bayer process works in the aluminate field.',
+    note: 'Redox has no effect on aluminium in water: boundaries between dissolved and solid aluminium are vertical.',
+    species: [
+      metal('al', 'Al'),
+      { id: 'al3', label: 'Al³⁺', k: 1, O: 0, H: 0, z: 3, G: -485.0, aq: true, kind: 'cation', color: '#2563eb' },
+      { id: 'aloh3', label: 'Al(OH)₃', k: 1, O: 3, H: 3, z: 0, G: -1154.9, aq: false, kind: 'solid', color: '#0f766e', note: 'Gibbsite.' },
+      { id: 'alo2', label: 'AlO₂⁻', k: 1, O: 2, H: 0, z: -1, G: -830.9, aq: true, kind: 'anion', color: '#7c3aed', note: 'Aluminate, Al(OH)₄⁻.' },
     ],
   },
   {
-    id: 'cr',
-    metal: 'Cr',
-    name: 'Chromium',
-    system: 'Cr–H₂O',
-    T: 25,
-    activity: '10⁻⁶ M Cr',
-    note: 'Cr³⁺ / Cr(OH)₃ vs toxic Cr(VI) chromate/dichromate under oxidizing alkaline conditions.',
-    hydromet: 'Keep chromium reduced as Cr³⁺ for precipitation; avoid creating Cr(VI) in effluent.',
-    regions: [
-      { id: 'cr-metal', label: 'Cr', kind: 'immunity', fill: '#334155',
-        points: [[0, -1.2], [0, -0.75], [7, -1.05], [14, -1.2]] },
-      { id: 'cr3+', label: 'Cr³⁺', kind: 'dissolved', fill: '#1d4ed8',
-        points: [[0, 1.05], [0, -0.75], [5.5, -0.95], [6.5, -0.2], [4, 0.85]] },
-      { id: 'croh3', label: 'Cr(OH)₃', kind: 'hydroxide', fill: '#0f766e',
-        points: [[4, 0.85], [6.5, -0.2], [5.5, -0.95], [9.5, -0.85], [10.5, 0.15], [8, 0.95]] },
-      { id: 'cro42', label: 'CrO₄²⁻', kind: 'complex', fill: '#b45309',
-        points: [[6, 1.6], [14, 1.6], [14, 0.35], [10.5, 0.15], [8, 0.95], [4, 0.85], [4, 1.6]],
-        note: 'Cr(VI) — environmentally critical species.' },
-      { id: 'cr2o72', label: 'Cr₂O₇²⁻', kind: 'complex', fill: '#a16207',
-        points: [[0, 1.6], [4, 1.6], [4, 1.05], [0, 1.05]] },
+    id: 'cr', metal: 'Cr', name: 'Chromium', system: 'Cr–H₂O', ehMin: -1.6, ehMax: 1.6,
+    hydromet: 'Keep chromium as Cr(III) and precipitate it as Cr₂O₃/Cr(OH)₃ near pH 5–9. Oxidising alkaline conditions form toxic Cr(VI) chromate, a key effluent risk.',
+    note: 'Dichromate only takes over from HCrO₄⁻ at high chromium concentration; switch the activity to 1 M to see it.',
+    species: [
+      metal('cr', 'Cr'),
+      { id: 'cr2', label: 'Cr²⁺', k: 1, O: 0, H: 0, z: 2, G: -176.1, aq: true, kind: 'cation', color: '#0284c7' },
+      { id: 'cr3', label: 'Cr³⁺', k: 1, O: 0, H: 0, z: 3, G: -215.5, aq: true, kind: 'cation', color: '#2563eb' },
+      { id: 'cr2o3', label: 'Cr₂O₃', k: 2, O: 3, H: 0, z: 0, G: -1058.1, aq: false, kind: 'solid', color: '#0f766e' },
+      { id: 'cro2', label: 'CrO₂⁻', k: 1, O: 2, H: 0, z: -1, G: -535.6, aq: true, kind: 'anion', color: '#6d28d9' },
+      { id: 'hcro4', label: 'HCrO₄⁻', k: 1, O: 4, H: 1, z: -1, G: -764.7, aq: true, kind: 'anion', color: '#c2410c', note: 'Cr(VI).' },
+      { id: 'cro4', label: 'CrO₄²⁻', k: 1, O: 4, H: 0, z: -2, G: -727.75, aq: true, kind: 'anion', color: '#ea580c', note: 'Chromate, Cr(VI): toxic, mobile in effluent.' },
+      { id: 'cr2o7', label: 'Cr₂O₇²⁻', k: 2, O: 7, H: 0, z: -2, G: -1301.1, aq: true, kind: 'anion', color: '#b45309', note: 'Dichromate, Cr(VI).' },
     ],
   },
   {
-    id: 'u',
-    metal: 'U',
-    name: 'Uranium',
-    system: 'U–H₂O',
-    T: 25,
-    activity: '10⁻⁶ M U',
-    note: 'Simplified: UO₂ (IV) solid vs UO₂²⁺ (VI) in acid oxidising leach; uranates in alkali.',
-    hydromet: 'Acid or alkaline leach oxidises U(IV) minerals to U(VI); IX/SX recover uranyl; precipitate yellowcake.',
-    regions: [
-      { id: 'uo2', label: 'UO₂', kind: 'oxide', fill: '#334155',
-        points: [[0, -1.2], [0, 0.05], [6, -0.3], [14, -0.75], [14, -1.2]],
-        note: 'U(IV) oxide — needs oxidant to leach.' },
-      { id: 'uo22+', label: 'UO₂²⁺', kind: 'dissolved', fill: '#1d4ed8',
-        points: [[0, 1.6], [5.5, 1.6], [5.5, 0.25], [3.5, 0.1], [0, 0.05]],
-        note: 'Uranyl ion in acid leach and SX/IX feed.' },
-      { id: 'huo4', label: 'HUO₄⁻', kind: 'complex', fill: '#0f766e',
-        points: [[5.5, 1.6], [10.5, 1.6], [10.5, 0.15], [5.5, 0.25]] },
-      { id: 'uo42', label: 'UO₄²⁻', kind: 'complex', fill: '#7c3aed',
-        points: [[10.5, 1.6], [14, 1.6], [14, -0.2], [10.5, 0.15]],
-        note: 'Alkaline carbonate leach window (simplified).' },
-      { id: 'u3o8', label: 'U₃O₈', kind: 'oxide', fill: '#a16207',
-        points: [[3.5, 0.1], [5.5, 0.25], [10.5, 0.15], [8, -0.35], [6, -0.3]] },
+    id: 'u', metal: 'U', name: 'Uranium', system: 'U–H₂O', ehMin: -2.2, ehMax: 1.6,
+    hydromet: 'Uraninite (UO₂) must be oxidised to U(VI) uranyl to dissolve; acid leaching adds Fe³⁺ or another oxidant to hold Eh above ≈0.4–0.5 V. Uranyl is then recovered by IX or SX.',
+    note: 'Carbonate-free system. In alkaline carbonate leaching, uranyl carbonate complexes replace the solid U(VI) field.',
+    species: [
+      metal('u', 'U'),
+      { id: 'u3', label: 'U³⁺', k: 1, O: 0, H: 0, z: 3, G: -476.2, aq: true, kind: 'cation', color: '#0284c7' },
+      { id: 'u4', label: 'U⁴⁺', k: 1, O: 0, H: 0, z: 4, G: -531.0, aq: true, kind: 'cation', color: '#0369a1' },
+      { id: 'uo2p', label: 'UO₂⁺', k: 1, O: 2, H: 0, z: 1, G: -961.0, aq: true, kind: 'cation', color: '#1d4ed8' },
+      { id: 'uo22', label: 'UO₂²⁺', k: 1, O: 2, H: 0, z: 2, G: -953.5, aq: true, kind: 'cation', color: '#2563eb', note: 'Uranyl, the leach and IX/SX target.' },
+      { id: 'uo2', label: 'UO₂', k: 1, O: 2, H: 0, z: 0, G: -1031.8, aq: false, kind: 'solid', color: '#334155', note: 'Uraninite, U(IV).' },
+      { id: 'u4o9', label: 'U₄O₉', k: 4, O: 9, H: 0, z: 0, G: -4275.0, aq: false, kind: 'solid', color: '#57534e' },
+      { id: 'u3o8', label: 'U₃O₈', k: 3, O: 8, H: 0, z: 0, G: -3369.5, aq: false, kind: 'solid', color: '#a16207' },
+      { id: 'schoepite', label: 'UO₃·2H₂O', k: 1, O: 5, H: 4, z: 0, G: -1636.5, aq: false, kind: 'solid', color: '#ca8a04', note: 'Schoepite, U(VI).' },
     ],
   },
   {
-    id: 'au',
-    metal: 'Au',
-    name: 'Gold',
-    system: 'Au–H₂O (no CN⁻)',
-    T: 25,
-    activity: '10⁻⁶ M Au',
-    note: 'Without complexants gold metal is stable almost everywhere; Au³⁺ only under extreme oxidation in strong acid.',
-    hydromet: 'Real gold leach needs CN⁻, thiosulfate or chloride complexes — this plain H₂O diagram shows why.',
-    regions: [
-      { id: 'au-metal', label: 'Au', kind: 'immunity', fill: '#854d0e',
-        points: [[0, -1.2], [0, 1.35], [14, 0.55], [14, -1.2]],
-        note: 'Metallic gold — thermodynamically preferred in plain water.' },
-      { id: 'au3+', label: 'Au³⁺', kind: 'dissolved', fill: '#1d4ed8',
-        points: [[0, 1.6], [2.8, 1.6], [2.8, 1.4], [0, 1.35]],
-        note: 'Only under very oxidizing acid conditions without CN⁻.' },
-      { id: 'auoh3', label: 'Au(OH)₃', kind: 'hydroxide', fill: '#0f766e',
-        points: [[2.8, 1.6], [11, 1.6], [11, 0.75], [2.8, 1.4]] },
-      { id: 'auo2', label: 'H₂AuO₃⁻', kind: 'complex', fill: '#7c3aed',
-        points: [[11, 1.6], [14, 1.6], [14, 0.55], [11, 0.75]] },
+    id: 'au', metal: 'Au', name: 'Gold', system: 'Au–H₂O', ehMin: -1.2, ehMax: 1.8,
+    hydromet: 'Without a ligand gold is stable almost everywhere in water. Cyanide, thiosulfate or chloride complexes pull the dissolution line down into the water window — that is why every gold leach needs a lixiviant.',
+    note: 'Au³⁺ predominates only below pH 0 at 10⁻⁶ M, so it does not appear on this diagram.',
+    species: [
+      metal('au', 'Au'),
+      { id: 'au1', label: 'Au⁺', k: 1, O: 0, H: 0, z: 1, G: 163.2, aq: true, kind: 'cation', color: '#0284c7' },
+      { id: 'au3', label: 'Au³⁺', k: 1, O: 0, H: 0, z: 3, G: 433.5, aq: true, kind: 'cation', color: '#2563eb' },
+      { id: 'auoh3', label: 'Au(OH)₃', k: 1, O: 3, H: 3, z: 0, G: -349.8, aq: false, kind: 'solid', color: '#0f766e' },
     ],
   },
 ]
 
 export function ehPhById(id: string) {
   return EHPH_DIAGRAMS.find((d) => d.id === id)
+}
+
+// Per-metal-atom constant part of g: ΔG_r/k + RT ln(a) for dissolved species
+function prep(s: EhPhSpecies, logA: number) {
+  const k = s.k
+  const b = s.O / k
+  const c = s.H / k
+  const z = s.z / k
+  // Dissolved species carry the chosen total metal activity; a k-mer ion has activity a/k,
+  // and its free energy is shared across k metal atoms
+  const g0 = (s.G - s.O * G_H2O) / k + (s.aq ? (RT * (LN10 * logA - Math.log(k))) / k : 0)
+  return { s, g0, h: 2 * b - c, n: z + 2 * b - c }
+}
+
+/** Species that predominates at (pH, Eh) for dissolved-metal activity 10^logA. */
+export function predominant(d: EhPhDiagram, pH: number, eh: number, logA: number) {
+  let best = d.species[0]
+  let bestG = Infinity
+  for (const p of d.species.map((s) => prep(s, logA))) {
+    const g = p.g0 - p.h * RT * LN10 * pH - p.n * F * eh
+    if (g < bestG) {
+      bestG = g
+      best = p.s
+    }
+  }
+  return best
+}
+
+export type EhPhGrid = {
+  nx: number
+  ny: number
+  /** species index per cell, row 0 at the top (ehMax) */
+  cells: Int16Array
+  runs: { row: number; x0: number; x1: number; idx: number }[]
+  labels: { idx: number; pH: number; eh: number }[]
+}
+
+/** Predominance map on an nx × ny grid, with row runs for drawing and a label point per field. */
+export function computeGrid(d: EhPhDiagram, logA: number, nx = 280, ny = 220): EhPhGrid {
+  const pre = d.species.map((s) => prep(s, logA))
+  const cells = new Int16Array(nx * ny)
+  const runs: EhPhGrid['runs'] = []
+  const sum = d.species.map(() => ({ n: 0, x: 0, y: 0 }))
+  for (let j = 0; j < ny; j++) {
+    const eh = d.ehMax - ((j + 0.5) / ny) * (d.ehMax - d.ehMin)
+    let start = 0
+    let cur = -1
+    for (let i = 0; i < nx; i++) {
+      const pH = PH_MIN + ((i + 0.5) / nx) * (PH_MAX - PH_MIN)
+      let bi = 0
+      let bg = Infinity
+      for (let q = 0; q < pre.length; q++) {
+        const p = pre[q]
+        const g = p.g0 - p.h * RT * LN10 * pH - p.n * F * eh
+        if (g < bg) {
+          bg = g
+          bi = q
+        }
+      }
+      cells[j * nx + i] = bi
+      sum[bi].n++
+      sum[bi].x += i
+      sum[bi].y += j
+      if (bi !== cur) {
+        if (cur >= 0) runs.push({ row: j, x0: start, x1: i, idx: cur })
+        cur = bi
+        start = i
+      }
+    }
+    runs.push({ row: j, x0: start, x1: nx, idx: cur })
+  }
+  // Label at the field cell nearest its centroid (fields can be concave)
+  const labels: EhPhGrid['labels'] = []
+  sum.forEach((t, idx) => {
+    if (t.n < nx * ny * 0.012) return // too small to label; still listed and readable on hover
+    const cx = t.x / t.n
+    const cy = t.y / t.n
+    let best = -1
+    let bd = Infinity
+    for (let j = 0; j < ny; j += 2)
+      for (let i = 0; i < nx; i += 2) {
+        if (cells[j * nx + i] !== idx) continue
+        const dd = (i - cx) ** 2 + (j - cy) ** 2
+        if (dd < bd) {
+          bd = dd
+          best = j * nx + i
+        }
+      }
+    if (best < 0) return
+    const i = best % nx
+    const j = Math.floor(best / nx)
+    labels.push({
+      idx,
+      pH: PH_MIN + ((i + 0.5) / nx) * (PH_MAX - PH_MIN),
+      eh: d.ehMax - ((j + 0.5) / ny) * (d.ehMax - d.ehMin),
+    })
+  })
+  return { nx, ny, cells, runs, labels }
 }
