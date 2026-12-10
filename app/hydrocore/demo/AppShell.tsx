@@ -2,8 +2,6 @@ import Link from 'next/link'
 import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
 import NewProjectButton from './NewProjectModal'
-import { TOOLS } from '@/lib/hydrocore/tools'
-import { LIBRARY } from '@/lib/hydrocore/library'
 
 type P = { id: string; name: string; updatedAt: Date }
 
@@ -32,7 +30,7 @@ export default function AppShell({ label, projects, active, children }: { label:
           <div className="flex items-center px-4 pb-2 text-[11px] font-bold tracking-widest text-slate-500">
             PROJECTS <span className="ml-auto font-normal">{projects.length}</span>
           </div>
-          <ul className="max-h-[38vh] overflow-y-auto px-2 pb-2">
+          <ul className="px-2 pb-3">
             {projects.length === 0 && <li className="px-2 py-2 text-xs text-slate-500">No projects yet.</li>}
             {projects.map((p) => (
               <li key={p.id}>
@@ -45,35 +43,6 @@ export default function AppShell({ label, projects, active, children }: { label:
                 </Link>
               </li>
             ))}
-          </ul>
-          <div className="border-t border-[#1f2b45] px-4 pb-1 pt-3 text-[11px] font-bold tracking-widest text-slate-500">LIBRARY</div>
-          <ul className="px-2">
-            {LIBRARY.map((l) => {
-              const cls = `flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] ${active === l.key ? 'bg-[#1a2744] font-semibold text-white' : l.status === 'available' ? 'text-slate-300 hover:bg-white/5' : 'text-slate-600'}`
-              const body = (
-                <>
-                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={l.icon} /></svg>
-                  <span className="flex-1">{l.title}</span>
-                  {l.status === 'planned' && <span className="text-[10px] text-slate-500">soon</span>}
-                </>
-              )
-              return <li key={l.key}>{l.status === 'available' ? <Link href={l.href} className={cls}>{body}</Link> : <span className={cls}>{body}</span>}</li>
-            })}
-          </ul>
-          <div className="px-4 pb-2 pt-3 text-[11px] font-bold tracking-widest text-slate-500">TOOLS</div>
-          <ul className="px-2 pb-3">
-            {TOOLS.map((t) => {
-              const on = active === t.slug
-              const body = (
-                <>
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.status === 'available' ? t.color : '#334155' }} />
-                  <span className="flex-1 truncate">{t.title}</span>
-                  {t.status === 'planned' && <span className="text-[10px] text-slate-500">soon</span>}
-                </>
-              )
-              const cls = `flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] ${on ? 'bg-[#1a2744] font-semibold text-white' : t.status === 'available' ? 'text-slate-300 hover:bg-white/5' : 'text-slate-600'}`
-              return <li key={t.slug}>{t.status === 'available' ? <Link href={t.href} className={cls}>{body}</Link> : <span className={cls}>{body}</span>}</li>
-            })}
           </ul>
         </nav>
         <div className="flex items-center gap-2 border-t border-[#1f2b45] px-4 py-3 text-xs text-slate-400">
