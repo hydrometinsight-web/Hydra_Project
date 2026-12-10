@@ -16,7 +16,7 @@ export type LibrarySection = {
 }
 
 export const LIBRARY: LibrarySection[] = [
-  { key: 'library', title: 'Equipment', href: '/hydrocore/demo/library', status: 'available', count: EQUIPMENT.length,
+  { key: 'library', title: 'Equipment', href: '/hydrocore/demo/library/equipment', status: 'available', count: EQUIPMENT.length,
     desc: `Units for the flowsheet in ${CATEGORIES.length} categories, from crushing and flotation to SX and EW.`,
     sample: ['SAG mill', 'Flotation cells', 'Autoclave', 'Thickener', 'Mixer-settler', 'EW cell'], icon: 'M4 20h16M6 20V9l6-5 6 5v11M10 20v-6h4v6' },
   { key: 'library-elements', title: 'Elements', href: '/hydrocore/demo/library/elements', status: 'available', count: ELEMENTS.length,

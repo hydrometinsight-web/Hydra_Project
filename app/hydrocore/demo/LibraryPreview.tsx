@@ -5,10 +5,6 @@ import { LIBRARY } from '@/lib/hydrocore/library'
 export default function LibraryPreview() {
   return (
     <section>
-      <div className="mb-3 flex items-baseline gap-3">
-        <h2 className="text-lg font-bold">Library</h2>
-        <Link href="/hydrocore/demo/library" className="text-[13px] font-semibold text-[#93D419] hover:underline">View all →</Link>
-      </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {LIBRARY.map((l) => {
           const live = l.status === 'available'
