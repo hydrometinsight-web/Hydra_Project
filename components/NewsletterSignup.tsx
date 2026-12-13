@@ -78,6 +78,7 @@ export default function NewsletterSignup({
 
   return (
     <section
+      data-nl-inline
       aria-labelledby={`${id}-title`}
       className={`not-prose overflow-hidden rounded-2xl border border-[#2a3a57] bg-[#0f1a2e] text-gray-200 ${page ? 'p-6 sm:p-8' : 'my-8 p-5 sm:p-6'}`}
     >
@@ -92,7 +93,7 @@ export default function NewsletterSignup({
         <div className="min-w-0 flex-1">
           <div className="text-[11px] font-bold tracking-[2px] text-[#93D419]">WEEKLY BRIEF · FREE</div>
           <h2 id={`${id}-title`} className={`mt-1 font-bold leading-tight text-white ${page ? 'text-2xl sm:text-3xl' : 'text-xl'}`}>
-            {page ? 'The week in hydrometallurgy, every Monday' : 'Liked this? Get the week in hydromet every Monday'}
+            {page ? 'Subscribe for free' : 'Liked this? Get the week in hydromet every Monday'}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-gray-300">
             Battery recycling, rare earths, SX and leaching news in five minutes, plus a HydroCore puzzle for process engineers.

@@ -46,8 +46,14 @@ export default function NewsletterPopup() {
     const onMq = (e: MediaQueryListEvent) => setMobile(e.matches)
     mq.addEventListener?.('change', onMq)
 
+    // Do not open over an in-page signup box the reader can already see (e.g. the one after each article).
+    const inlineVisible = () =>
+      Array.from(document.querySelectorAll('[data-nl-inline]')).some((el) => {
+        const r = el.getBoundingClientRect()
+        return r.bottom > 0 && r.top < window.innerHeight
+      })
     const fire = () => {
-      if (fired.current || !shouldShow()) return
+      if (fired.current || !shouldShow() || inlineVisible()) return
       fired.current = true
       setOpen(true)
       cleanup()
