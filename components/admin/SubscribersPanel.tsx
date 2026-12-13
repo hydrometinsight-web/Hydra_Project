@@ -10,6 +10,7 @@ export interface AdminSubscriber {
   confirmedAt?: string | null
   createdAt: string
   updatedAt?: string
+  source?: string | null
 }
 
 type Filter = 'all' | 'confirmed' | 'pending' | 'unsubscribed'
@@ -104,8 +105,8 @@ export default function SubscribersPanel({
   }
 
   function exportCsv() {
-    const lines = [['email', 'status', 'subscribed', 'confirmed_at'].join(',')]
-    rows.forEach((s) => lines.push([s.email, statusOf(s), s.createdAt, s.confirmedAt || ''].join(',')))
+    const lines = [['email', 'status', 'source', 'subscribed', 'confirmed_at'].join(',')]
+    rows.forEach((s) => lines.push([s.email, statusOf(s), s.source || '', s.createdAt, s.confirmedAt || ''].join(',')))
     const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
@@ -213,7 +214,7 @@ export default function SubscribersPanel({
                     onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))}
                   />
                 </th>
-                {['Email', 'Status', 'Subscribed', 'Confirmed', ''].map((h) => (
+                {['Email', 'Status', 'Source', 'Subscribed', 'Confirmed', ''].map((h) => (
                   <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     {h}
                   </th>
@@ -232,6 +233,7 @@ export default function SubscribersPanel({
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span className={`px-2 py-1 text-xs font-medium rounded-full ${BADGE[st].cls}`}>{BADGE[st].label}</span>
                     </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">{s.source || '—'}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">{fmt(s.createdAt)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">{fmt(s.confirmedAt)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-right text-sm">

@@ -16,6 +16,7 @@ import SocialShare from '@/components/SocialShare'
 import RelatedContent from '@/components/RelatedContent'
 import PDFExportButton from '@/components/PDFExportButton'
 import NewsletterPopup from '@/components/NewsletterPopup'
+import NewsletterSignup from '@/components/NewsletterSignup'
 import { promoteDueNews } from '@/lib/scheduling'
 
 async function getNews(slug: string) {
@@ -226,6 +227,10 @@ export default async function NewsDetailPage({ params }: { params: { slug: strin
             <div className="prose prose-lg max-w-none mb-8" itemProp="articleBody" style={{ textAlign: 'inherit' }}>
               <div dangerouslySetInnerHTML={{ __html: news.content }} />
             </div>
+          </div>
+
+          <div className="print:hidden">
+            <NewsletterSignup source="article" />
           </div>
 
           <div className="border-t border-gray-200 pt-4 mt-8">

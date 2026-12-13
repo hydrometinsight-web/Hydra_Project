@@ -171,6 +171,7 @@ model Newsletter {
   confirmed   Boolean   @default(false) // double opt-in
   confirmedAt DateTime?
   token       String?   @unique // confirm + unsubscribe link token
+  source      String?   // where the signup came from: popup, footer, article, newsletter-page, linkedin, forwarded-email...
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

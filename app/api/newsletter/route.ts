@@ -18,7 +18,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const { email } = await request.json()
+    const { email, source: rawSource } = await request.json()
+    // Signup source for tracking: short lowercase slug only, anything else is dropped
+    const source = typeof rawSource === 'string' && /^[a-z0-9-]{1,40}$/.test(rawSource) ? rawSource : null
     if (!email) return NextResponse.json({ error: 'Email is required' }, { status: 400 })
 
     const sanitizedEmail = sanitizeEmail(email)
@@ -34,10 +36,10 @@ export async function POST(request: NextRequest) {
     if (existing) {
       await prisma.newsletter.update({
         where: { email: sanitizedEmail },
-        data: { token, confirmed: false, active: true },
+        data: { token, confirmed: false, active: true, ...(existing.source || !source ? {} : { source }) },
       })
     } else {
-      await prisma.newsletter.create({ data: { email: sanitizedEmail, active: true, confirmed: false, token } })
+      await prisma.newsletter.create({ data: { email: sanitizedEmail, active: true, confirmed: false, token, source } })
     }
 
     const mail = confirmationEmail(token)

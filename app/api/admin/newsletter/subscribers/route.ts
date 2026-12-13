@@ -16,7 +16,11 @@ async function stats() {
     prisma.newsletter.count({ where: { active: true, confirmed: false } }),
     prisma.newsletter.count({ where: { active: false } }),
   ])
-  return { total, confirmed, pending, unsubscribed, active: confirmed + pending, inactive: unsubscribed }
+  const grouped = await prisma.newsletter.groupBy({ by: ['source'], where: { active: true }, _count: { _all: true } })
+  const bySource = grouped
+    .map((g) => ({ source: g.source || 'unknown', count: g._count._all }))
+    .sort((a, b) => b.count - a.count)
+  return { total, confirmed, pending, unsubscribed, active: confirmed + pending, inactive: unsubscribed, bySource }
 }
 
 export async function GET(request: NextRequest) {
@@ -24,7 +28,7 @@ export async function GET(request: NextRequest) {
   try {
     const subscribers = await prisma.newsletter.findMany({
       orderBy: { createdAt: 'desc' },
-      select: { id: true, email: true, active: true, confirmed: true, confirmedAt: true, createdAt: true, updatedAt: true },
+      select: { id: true, email: true, active: true, confirmed: true, confirmedAt: true, createdAt: true, updatedAt: true, source: true },
     })
     return NextResponse.json({ subscribers, stats: await stats() })
   } catch (error) {

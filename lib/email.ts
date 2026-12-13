@@ -179,6 +179,10 @@ export function issueKicker(issue?: number, date = new Date()) {
   return `WEEKLY BRIEF${issue ? ` · ISSUE #${issue}` : ''} · ${d}`
 }
 
+// Link in every campaign footer for readers who got the email forwarded; the newsletter page
+// records signups from it as source "forwarded-email".
+export const FORWARD_URL = `${SITE_URL}/newsletter?utm_source=newsletter&utm_medium=email&utm_campaign=forward`
+
 // Builds the exact email a subscriber receives for a campaign.
 export function renderCampaign(
   c: { subject: string; content: string; htmlContent?: string | null },
@@ -190,10 +194,11 @@ export function renderCampaign(
     subject: c.subject,
     html: layout(
       inner,
-      `You get this because you subscribed at hydrometinsight.com. <a href="${unsubscribeUrl(token)}" style="color:#a3e635;text-decoration:none">Unsubscribe</a><br>`,
+      `<div style="margin:0 0 10px;padding:10px 12px;border:1px solid #1f2937;border-radius:8px;color:#e5e7eb">Forwarded this email? <a href="${FORWARD_URL}" style="color:#a3e635;font-weight:bold;text-decoration:none">Get your own copy every Monday</a>${opts.issue ? ` &middot; <a href="${SITE_URL}/newsletter/${opts.issue}" style="color:#a3e635;text-decoration:none">View online</a>` : ''}</div>` +
+        `You get this because you subscribed at hydrometinsight.com. <a href="${unsubscribeUrl(token)}" style="color:#a3e635;text-decoration:none">Unsubscribe</a><br>`,
       issueKicker(opts.issue, opts.date)
     ),
-    text: `${c.content}\n\n--\nUnsubscribe: ${unsubscribeUrl(token)}`,
+    text: `${c.content}\n\n--\nForwarded this email? Subscribe: ${FORWARD_URL}\nUnsubscribe: ${unsubscribeUrl(token)}`,
     headers: unsubscribeHeaders(token),
   }
 }

@@ -26,6 +26,7 @@ export default function NewsletterPage() {
     confirmed: 0,
     pending: 0,
     unsubscribed: 0,
+    bySource: [] as { source: string; count: number }[],
   })
 
   useEffect(() => {
@@ -50,7 +51,7 @@ export default function NewsletterPage() {
       if (subscribersRes.ok) {
         const subscribersData = await subscribersRes.json()
         setSubscribers(subscribersData.subscribers || [])
-        setStats({ total: 0, active: 0, inactive: 0, confirmed: 0, pending: 0, unsubscribed: 0, ...(subscribersData.stats || {}) })
+        setStats({ total: 0, active: 0, inactive: 0, confirmed: 0, pending: 0, unsubscribed: 0, bySource: [], ...(subscribersData.stats || {}) })
       }
 
       // Fetch campaigns
@@ -142,6 +143,20 @@ export default function NewsletterPage() {
           <p className="text-3xl font-bold text-gray-500">{stats.unsubscribed}</p>
         </div>
       </div>
+
+      {stats.bySource.length > 0 && (
+        <div className="bg-white rounded-lg shadow-md p-4 mb-6">
+          <p className="text-sm font-medium text-gray-600 mb-2">Active subscribers by signup source</p>
+          <div className="flex flex-wrap gap-2">
+            {stats.bySource.map((s) => (
+              <span key={s.source} className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-sm">
+                <span className="text-gray-700">{s.source}</span>
+                <span className="font-semibold text-gray-900">{s.count}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="bg-white rounded-lg shadow-md">

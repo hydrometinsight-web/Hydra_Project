@@ -29,7 +29,7 @@ export default function Footer() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, source: 'footer' }),
       })
 
       const data = await response.json()
@@ -67,7 +67,7 @@ export default function Footer() {
     ['/topics/critical-minerals', 'Critical Minerals', 'CRM'],
   ]
   const links: [string, string][] = [
-    ['/', 'Home'], ['/news', 'News'], ['/techinsight', 'Tech Insights'], ['/atlas', 'Atlas'], ['/events', 'Events'],
+    ['/', 'Home'], ['/news', 'News'], ['/techinsight', 'Tech Insights'], ['/atlas', 'Atlas'], ['/events', 'Events'], ['/newsletter', 'Newsletter'],
     ['/calculations', 'Calculations'], ['/sponsor', 'Sponsors'], ['/about', 'About'], ['/editorial', 'Editorial'], ['/contact', 'Contact Us'], ['/rss.xml', 'RSS feed'],
   ]
   const socials: [string, string, string][] = [
