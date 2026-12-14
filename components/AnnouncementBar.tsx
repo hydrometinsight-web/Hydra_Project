@@ -4,7 +4,13 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-const KEY = 'hmi-announce-hydrocore-v1'
+const KEY = 'hmi-announce-hydrocore-v2'
+
+/** Which design the live site shows. Options A-D are drawn by HydroCoreBar below. */
+export const LIVE_VARIANT: Variant = 'A'
+export type Variant = 'A' | 'B' | 'C' | 'D'
+
+const FEATURES = ['Mass balance with recycles', 'SX McCabe-Thiele staging', 'PFD & P&ID drawings', 'Electrowinning & reagent dosing']
 
 export default function AnnouncementBar() {
   const pathname = usePathname()
@@ -29,26 +35,127 @@ export default function AnnouncementBar() {
     }
   }
 
+  return <HydroCoreBar variant={LIVE_VARIANT} onDismiss={dismiss} />
+}
+
+function Logo({ size = 22, dark = false }: { size?: number; dark?: boolean }) {
   return (
-    <div className="relative bg-[#0b1220] text-slate-200 border-b border-gray-800">
-      <div className="mx-auto flex max-w-7xl items-center justify-center gap-3 px-10 py-2.5 text-sm">
-        <span className="rounded bg-[#93D419] px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wider text-[#0b1220]">NEW</span>
-        <span className="hidden sm:inline">We are building HydroCore, a flowsheet simulator for hydrometallurgy.</span>
-        <span className="sm:hidden">HydroCore simulator is coming.</span>
-        <Link href="/hydrocore" className="whitespace-nowrap font-bold text-[#93D419] hover:underline">
+    <span className={`inline-flex shrink-0 items-center justify-center rounded-md ${dark ? 'bg-[#0b1220]' : 'bg-[#93D419]'}`} style={{ width: size, height: size }}>
+      <svg aria-hidden="true" width={size * 0.6} height={size * 0.6} viewBox="0 0 24 24" fill="none" stroke={dark ? '#93D419' : '#0b1220'} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 3h6M10 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-10V3" />
+      </svg>
+    </span>
+  )
+}
+
+function Close({ onClick, dark = false }: { onClick: () => void; dark?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} aria-label="Dismiss announcement"
+      className={`absolute right-2 top-1/2 -translate-y-1/2 p-2 ${dark ? 'text-[#0b1220]/60 hover:text-[#0b1220]' : 'text-slate-500 hover:text-slate-200'}`}>
+      <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeWidth={2} d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  )
+}
+
+/** Small animated flowsheet: leach tank -> SX column -> EW cell, with moving dots on the streams. */
+function MiniFlow() {
+  return (
+    <svg aria-hidden="true" width="132" height="30" viewBox="0 0 132 30" className="hidden shrink-0 md:block">
+      <style>{`.hc-dot{animation:hcflow 2.4s linear infinite}@keyframes hcflow{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}@media (prefers-reduced-motion: reduce){.hc-dot{animation:none}}`}</style>
+      <path d="M4 6V26H26V6" fill="none" stroke="#93D419" strokeWidth="1.6" />
+      <path d="M15 3V18M10 16L15 18L20 16" fill="none" stroke="#93D419" strokeWidth="1.4" />
+      <rect x="54" y="3" width="14" height="24" rx="6" fill="none" stroke="#38bdf8" strokeWidth="1.6" />
+      <rect x="98" y="9" width="30" height="16" fill="none" stroke="#93D419" strokeWidth="1.6" />
+      {[104, 110, 116, 122].map((x) => <path key={x} d={`M${x} 11V23`} stroke="#93D419" strokeWidth="1" />)}
+      <path className="hc-dot" d="M26 16H54" stroke="#e5e7eb" strokeWidth="2" strokeDasharray="3 9" />
+      <path className="hc-dot" d="M68 16H98" stroke="#e5e7eb" strokeWidth="2" strokeDasharray="3 9" />
+    </svg>
+  )
+}
+
+export function HydroCoreBar({ variant, onDismiss }: { variant: Variant; onDismiss: () => void }) {
+  // A: bright lime strip, dark text and a dark button. Loudest option.
+  if (variant === 'A') {
+    return (
+      <div className="relative bg-[#93D419] text-[#0b1220]">
+        <div className="mx-auto flex max-w-7xl items-center justify-center gap-3 px-10 py-2.5 text-sm">
+          <Logo dark />
+          <span className="font-extrabold tracking-tight">HydroCore</span>
+          <span className="hidden font-medium md:inline">The flowsheet simulator built for hydrometallurgy: mass balance, SX staging, PFD &amp; P&amp;ID in your browser.</span>
+          <span className="hidden font-medium sm:inline md:hidden">Flowsheet simulator for hydromet.</span>
+          <Link href="/hydrocore" className="whitespace-nowrap rounded-full bg-[#0b1220] px-3.5 py-1 text-xs font-bold text-[#93D419] shadow-sm hover:bg-black">
+            Join the waitlist →
+          </Link>
+        </div>
+        <Close onClick={onDismiss} dark />
+      </div>
+    )
+  }
+
+  // B: dark strip with a live mini flowsheet and an outlined lime button.
+  if (variant === 'B') {
+    return (
+      <div className="relative border-b border-[#93D419]/30 bg-[#0b1220] text-slate-200">
+        <div className="mx-auto flex max-w-7xl items-center justify-center gap-4 px-10 py-2 text-sm">
+          <MiniFlow />
+          <span className="hidden sm:inline"><b className="text-white">HydroCore</b> · Draw a leach, SX and EW flowsheet and get the mass balance in seconds.</span>
+          <span className="sm:hidden"><b className="text-white">HydroCore</b> simulator</span>
+          <Link href="/hydrocore" className="whitespace-nowrap rounded-md border border-[#93D419] px-3 py-1 text-xs font-bold text-[#93D419] hover:bg-[#93D419] hover:text-[#0b1220]">
+            Join the waitlist →
+          </Link>
+        </div>
+        <Close onClick={onDismiss} />
+      </div>
+    )
+  }
+
+  // C: dark strip with a rotating feature line and a solid lime button.
+  if (variant === 'C') return <BarC onDismiss={onDismiss} />
+
+  // D: taller two-tone banner with logo, tagline and two buttons.
+  return (
+    <div className="relative overflow-hidden bg-gradient-to-r from-[#0b1220] via-[#0f2238] to-[#12324a] text-slate-200">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.15]" style={{ backgroundImage: 'radial-gradient(#93D419 1px, transparent 1px)', backgroundSize: '14px 14px', maskImage: 'linear-gradient(90deg, transparent 40%, #000)' }} />
+      <div className="relative mx-auto flex max-w-7xl items-center gap-4 px-6 py-3 pr-12 sm:px-10">
+        <Logo size={34} />
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-base font-extrabold text-white">HydroCore</span>
+            <span className="hidden whitespace-nowrap rounded bg-[#93D419]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#93D419] sm:inline">Early access</span>
+          </div>
+          <p className="hidden truncate text-xs text-slate-400 sm:block">Flowsheet simulator for hydrometallurgy · mass balance · SX staging · PFD &amp; P&amp;ID</p>
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <Link href="/hydrocore" className="hidden rounded-md border border-slate-600 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-400 md:inline-block">See what it does</Link>
+          <Link href="/hydrocore" className="rounded-md bg-[#93D419] px-3.5 py-1.5 text-xs font-bold text-[#0b1220] hover:brightness-110">Join the waitlist →</Link>
+        </div>
+      </div>
+      <Close onClick={onDismiss} />
+    </div>
+  )
+}
+
+function BarC({ onDismiss }: { onDismiss: () => void }) {
+  const [i, setI] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setI((n) => (n + 1) % FEATURES.length), 2800)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <div className="relative border-b border-gray-800 bg-[#0b1220] text-slate-200">
+      <div className="mx-auto flex max-w-7xl items-center justify-center gap-3 px-10 py-2 text-sm">
+        <span className="flex items-center gap-1.5 rounded-full bg-[#93D419]/10 py-0.5 pl-0.5 pr-2.5 ring-1 ring-[#93D419]/40">
+          <Logo size={20} />
+          <b className="text-[#93D419]">HydroCore</b>
+        </span>
+        <span className="hidden text-slate-400 sm:inline">is coming:</span>
+        <span key={i} className="hidden min-w-[15rem] font-semibold text-white motion-safe:animate-[hcfade_.5s_ease-out] sm:inline">{FEATURES[i]}</span>
+        <style>{'@keyframes hcfade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}'}</style>
+        <Link href="/hydrocore" className="whitespace-nowrap rounded-md bg-[#93D419] px-3 py-1 text-xs font-bold text-[#0b1220] hover:brightness-110">
           Join the waitlist →
         </Link>
       </div>
-      <button
-        type="button"
-        onClick={dismiss}
-        aria-label="Dismiss announcement"
-        className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-500 hover:text-slate-200"
-      >
-        <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeWidth={2} d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </button>
+      <Close onClick={onDismiss} />
     </div>
   )
 }
