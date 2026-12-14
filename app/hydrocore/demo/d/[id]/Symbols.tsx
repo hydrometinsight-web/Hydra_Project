@@ -2,6 +2,8 @@
 // Black line work on white paper, so exports and prints look like ordinary engineering drawings.
 
 export const INK = '#111827'
+// Not plain #fff: the light theme remaps svg [fill="#fff"] to dark ink, which would hide the symbols.
+export const PAPER = '#fffffe'
 const sw = 2
 
 /** Instrument tag split for a bubble: letters on top, loop number below (FIC-101 -> FIC / 101). */
@@ -11,7 +13,7 @@ export function splitTag(tag: string) {
 }
 
 export function SymbolShape({ id, tag = '' }: { id: string; tag?: string }) {
-  const p = { fill: '#fff', stroke: INK, strokeWidth: sw, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
+  const p = { fill: PAPER, stroke: INK, strokeWidth: sw, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
   const n = { fill: 'none', stroke: INK, strokeWidth: sw, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
   const thin = { ...n, strokeWidth: 1.2 }
   const bubble = (inner?: JSX.Element) => {

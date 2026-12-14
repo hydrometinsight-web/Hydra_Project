@@ -4,7 +4,7 @@
 // orthogonal process and signal lines, a title block and (on the PFD) a stream table that
 // reads the live mass balance. Saved inside the project's flowsheet data.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { concOf, type BalanceResult, type Flowsheet } from '@/lib/hydrocore/flowsheet'
 import {
   SYMBOLS, SYM, SYM_CATS, LINE_KINDS, SHEET_W, SHEET_H, FRAME, TB_W, TB_H,
@@ -12,7 +12,7 @@ import {
   type DItem, type DLine, type Drawing, type DrawingKind, type LineKind, type Pt, type Rot, type TitleBlock,
 } from '@/lib/hydrocore/drawingModel'
 import { orthoRoute, pfdFromFlowsheet, pidFromPfd } from '@/lib/hydrocore/drawingAuto'
-import { SymbolShape, INK } from './Symbols'
+import { SymbolShape, INK, PAPER } from './Symbols'
 
 type Fmt = { num: (v: number) => string; flowOut: (v: number) => number; massOut: (v: number) => number; flowUnit: string; massUnit: string }
 type Sel = { kind: 'item' | 'line'; id: string } | null
@@ -21,13 +21,14 @@ type End = { item: string; port: number }
 type Drag =
   | { kind: 'item'; id: string; start: Pt; orig: Drawing; moved: boolean }
   | { kind: 'vertex'; line: string; idx: number; orig: Drawing }
+  | { kind: 'pan'; sx: number; sy: number; sl: number; st: number; moved: boolean }
   | null
 type Draft = { pts: Pt[]; from?: End; cursor: Pt } | null
 
 const GRID = 10
 const SNAP = 14
 const snap = (v: number) => Math.round(v / GRID) * GRID
-const C = { line: '#1f2b45', lime: '#93D419' }
+const C = { line: '#1f2b45', lime: '#93D419', sel: '#2563eb' }
 
 const LINE_STYLE: Record<LineKind, { w: number; dash?: string; mark?: 'pneu' | 'data' | 'cap' }> = {
   process: { w: 2.4 },
@@ -78,7 +79,7 @@ function marks(pts: Pt[], mark: 'pneu' | 'data' | 'cap') {
     const ux = (b.x - a.x) / (len || 1), uy = (b.y - a.y) / (len || 1)
     for (let s = 18; s < len - 10; s += 30) {
       const x = a.x + ux * s, y = a.y + uy * s
-      if (mark === 'data') out.push(<circle key={key++} cx={x} cy={y} r={3} fill="#fff" stroke={INK} strokeWidth={1} />)
+      if (mark === 'data') out.push(<circle key={key++} cx={x} cy={y} r={3} fill={PAPER} stroke={INK} strokeWidth={1} />)
       else if (mark === 'cap') out.push(<path key={key++} d={`M${x - 4} ${y - 4}L${x + 4} ${y + 4}M${x - 4} ${y + 4}L${x + 4} ${y - 4}`} stroke={INK} strokeWidth={1} />)
       else {
         const nx = -uy, ny = ux
@@ -149,6 +150,34 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     setZoom(Math.max(0.3, Math.min(1.4, (el.clientWidth - 32) / SHEET_W, (el.clientHeight - 32) / SHEET_H)))
   }, [])
   useEffect(() => { fit() }, [fit])
+
+  // Mouse wheel / trackpad pinch zooms around the cursor
+  const anchor = useRef<{ px: number; py: number; cx: number; cy: number } | null>(null)
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      const cx = e.clientX - r.left, cy = e.clientY - r.top
+      setZoom((z) => {
+        const nz = Math.max(0.25, Math.min(3, z * Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0012)))
+        // keep the first anchor until the scroll has been applied, so fast wheel bursts stay on the same point
+        const a = anchor.current
+        anchor.current = a ? { ...a, cx, cy } : { px: (el.scrollLeft + cx - 16) / z, py: (el.scrollTop + cy - 16) / z, cx, cy }
+        return +nz.toFixed(3)
+      })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+  useLayoutEffect(() => {
+    const a = anchor.current, el = boxRef.current
+    if (!a || !el) return
+    el.scrollLeft = a.px * zoom + 16 - a.cx
+    el.scrollTop = a.py * zoom + 16 - a.cy
+    anchor.current = null
+  }, [zoom])
 
   // reset transient state when switching between PFD and P&ID
   useEffect(() => { setSel(null); setDraft(null); setTool('select'); past.current = []; future.current = [] }, [kind])
@@ -246,7 +275,14 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   }
 
   // ----- pointer handlers
+  function startPan(e: React.PointerEvent) {
+    const el = boxRef.current
+    if (!el) return
+    setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, sl: el.scrollLeft, st: el.scrollTop, moved: false })
+    ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+  }
   function onDown(e: React.PointerEvent) {
+    if (e.button === 1) { e.preventDefault(); startPan(e); return }
     if (e.button !== 0) return
     const p = toSvg(e)
     if (tool === 'line') { lineClick(p, e.shiftKey); return }
@@ -270,8 +306,14 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     }
     if (lineId) { setSel({ kind: 'line', id: lineId }); return }
     setSel(null)
+    startPan(e)
   }
   function onMove(e: React.PointerEvent) {
+    if (drag?.kind === 'pan') {
+      const el = boxRef.current
+      if (el) { el.scrollLeft = drag.sl - (e.clientX - drag.sx); el.scrollTop = drag.st - (e.clientY - drag.sy) }
+      return
+    }
     const p = toSvg(e)
     if (tool === 'line') {
       const hit = portNear(p)
@@ -387,7 +429,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
       const c = document.createElement('canvas')
       c.width = SHEET_W * 2; c.height = SHEET_H * 2
       const ctx = c.getContext('2d')!
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height)
+      ctx.fillStyle = PAPER; ctx.fillRect(0, 0, c.width, c.height)
       ctx.drawImage(img, 0, 0, c.width, c.height)
       URL.revokeObjectURL(url)
       c.toBlob((b) => b && download(b, `${fileBase()}.png`), 'image/png')
@@ -456,7 +498,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
           <div className="ml-auto flex items-center gap-1">
             <ToolBtn onClick={() => setZoom((z) => Math.max(0.3, +(z - 0.1).toFixed(2)))} title="Zoom out">−</ToolBtn>
             <span className="w-10 text-center font-mono text-slate-400">{Math.round(zoom * 100)}%</span>
-            <ToolBtn onClick={() => setZoom((z) => Math.min(2, +(z + 0.1).toFixed(2)))} title="Zoom in">+</ToolBtn>
+            <ToolBtn onClick={() => setZoom((z) => Math.min(3, +(z + 0.1).toFixed(2)))} title="Zoom in">+</ToolBtn>
             <ToolBtn onClick={fit} title="Fit sheet">Fit</ToolBtn>
             <div className="relative">
               <ToolBtn onClick={() => setMenu((m) => !m)} title="Export the sheet">Export ▾</ToolBtn>
@@ -481,8 +523,8 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
             width={SHEET_W * zoom}
             height={SHEET_H * zoom}
             viewBox={`0 0 ${SHEET_W} ${SHEET_H}`}
-            className={`select-none touch-none shadow-2xl ${tool === 'line' ? 'cursor-crosshair' : tool === 'text' ? 'cursor-text' : ''}`}
-            style={{ background: '#fff', fontFamily: 'Arial, Helvetica, sans-serif' }}
+            className={`select-none touch-none shadow-2xl ${tool === 'line' ? 'cursor-crosshair' : tool === 'text' ? 'cursor-text' : drag?.kind === 'pan' ? 'cursor-grabbing' : 'cursor-grab'}`}
+            style={{ background: PAPER, fontFamily: 'Arial, Helvetica, sans-serif' }}
             onPointerDown={onDown}
             onPointerMove={onMove}
             onPointerUp={onUp}
@@ -494,7 +536,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
               <marker id="dArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill={INK} /></marker>
               <pattern id="dGrid" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="#d6dbe3" /></pattern>
             </defs>
-            <rect width={SHEET_W} height={SHEET_H} fill="#fff" />
+            <rect width={SHEET_W} height={SHEET_H} fill={PAPER} />
             <rect data-ui="1" x={FRAME} y={FRAME} width={SHEET_W - 2 * FRAME} height={SHEET_H - 2 * FRAME} fill="url(#dGrid)" />
             <Frame />
             <TitleBlockView t={d.title} kind={kind} project={linked?.fs.info?.client} />
@@ -511,7 +553,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
                   <path d={pathOf(l.pts)} fill="none" stroke={INK} strokeWidth={st.w} strokeDasharray={st.dash} strokeLinejoin="round" markerEnd={l.arrow ? 'url(#dArr)' : undefined} />
                   {st.mark && marks(l.pts, st.mark)}
                   {lp && <text x={lp.x} y={lp.y} textAnchor={lp.anchor as 'middle' | 'start'} fontSize={10} fill={INK}>{l.label}</text>}
-                  {on && <path data-ui="1" d={pathOf(l.pts)} fill="none" stroke={C.lime} strokeWidth={st.w + 4} strokeOpacity={0.45} />}
+                  {on && <path data-ui="1" d={pathOf(l.pts)} fill="none" stroke={C.sel} strokeWidth={st.w + 5} strokeOpacity={0.35} />}
                 </g>
               )
             })}
@@ -536,14 +578,14 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
                       </g>
                     )}
                   <rect x={b.x - 4} y={b.y - 4} width={b.w + 8} height={b.h + 8} fill="transparent" />
-                  {on && <rect data-ui="1" x={b.x - 6} y={b.y - 6} width={b.w + 12} height={b.h + 12} fill="none" stroke={C.lime} strokeWidth={2} strokeDasharray="5 4" rx={4} />}
+                  {on && <rect data-ui="1" x={b.x - 6} y={b.y - 6} width={b.w + 12} height={b.h + 12} fill="#2563eb" fillOpacity={0.08} stroke={C.sel} strokeWidth={2} rx={4} />}
                 </g>
               )
             })}
 
             {/* Vertex handles for the selected line */}
             {selLine && tool === 'select' && selLine.pts.map((p, i) => (
-              <rect data-ui="1" key={i} data-vertex={`${selLine.id}:${i}`} x={p.x - 5} y={p.y - 5} width={10} height={10} fill={C.lime} stroke="#0b1220" strokeWidth={1} className="cursor-move" />
+              <rect data-ui="1" key={i} data-vertex={`${selLine.id}:${i}`} x={p.x - 5} y={p.y - 5} width={10} height={10} fill={C.sel} stroke={PAPER} strokeWidth={1.5} className="cursor-move" />
             ))}
 
             {/* Ports while drawing lines */}
@@ -562,7 +604,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
         <p className="border-t border-[#1f2b45] bg-[#111c33] px-3 py-1.5 text-[11px] text-slate-500">
           {tool === 'line'
             ? draft ? 'Click to add a bend (Shift: straight segment). Click a blue port or press Enter / double-click to finish. Esc cancels.' : 'Click a blue port or anywhere on the sheet to start a line.'
-            : 'Drag symbols from the left or click to place. R rotates, arrow keys nudge, Delete removes. Drag the green handles to reshape a line.'}
+            : 'Drag symbols from the left or click to place. Mouse wheel zooms; drag empty space to pan. R rotates, arrow keys nudge, Delete removes. Drag the blue handles to reshape a line.'}
         </p>
       </section>
 
@@ -618,7 +660,7 @@ function TitleBlockView({ t, kind, project }: { t: TitleBlock; kind: DrawingKind
   const x = SHEET_W - FRAME - TB_W, y = SHEET_H - FRAME - TB_H
   const cell = (cx: number, cy: number, w: number, h: number, label: string, value: string, big = false) => (
     <g>
-      <rect x={cx} y={cy} width={w} height={h} fill="#fff" stroke={INK} strokeWidth={1} />
+      <rect x={cx} y={cy} width={w} height={h} fill={PAPER} stroke={INK} strokeWidth={1} />
       <text x={cx + 5} y={cy + 10} fontSize={7.5} fill="#6b7280">{label}</text>
       <text x={cx + 5} y={cy + h - 7} fontSize={big ? 15 : 11} fontWeight={big ? 700 : 400} fill={INK}>{value}</text>
     </g>
@@ -663,7 +705,7 @@ function StreamTable({ cols, fs, result, fmt }: { cols: { no: string; s: Flowshe
         const top = bottom - (blocks.length - bi) * (bh + 10) + 10
         return (
           <g key={bi}>
-            <rect x={left} y={top} width={LW + blk.length * CW} height={bh} fill="#fff" stroke={INK} strokeWidth={1} />
+            <rect x={left} y={top} width={LW + blk.length * CW} height={bh} fill={PAPER} stroke={INK} strokeWidth={1} />
             <rect x={left} y={top} width={LW + blk.length * CW} height={RH} fill="#eef2f7" stroke={INK} strokeWidth={1} />
             <text x={left + 5} y={top + 11} fontSize={9.5} fontWeight={700} fill={INK}>Stream no.</text>
             {blk.map((c, ci) => (
@@ -809,7 +851,7 @@ function Inspector({ kind, item, line, title, kinds, onItem, onLine, onTitle, on
           <p className="pt-1 text-[11px] text-slate-500">{counts.items} symbols · {counts.lines} lines</p>
           <div className="rounded-lg border border-[#1f2b45] p-3">
             <div className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">Line legend</div>
-            <svg width="100%" viewBox={`0 0 220 ${kinds.length * 20}`} aria-hidden="true" style={{ background: '#fff', borderRadius: 6 }}>
+            <svg width="100%" viewBox={`0 0 220 ${kinds.length * 20}`} aria-hidden="true" style={{ background: PAPER, borderRadius: 6 }}>
               {kinds.map((k, i) => {
                 const st = LINE_STYLE[k.id]
                 const pts = [{ x: 8, y: 10 + i * 20 }, { x: 78, y: 10 + i * 20 }]
