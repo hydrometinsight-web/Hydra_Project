@@ -38,6 +38,11 @@ export type ProcessStep =
   | 'magnet-making'
   | 'magnet-recycling'
   | 'sc-recovery'
+  // HPAL nickel-cobalt
+  | 'hpal-leach'
+  | 'mhp'
+  | 'mixed-sulphide'
+  | 'ni-refining'
 
 export type Region = 'Europe' | 'North America' | 'Asia' | 'Oceania' | 'South America' | 'Africa' | 'Middle East'
 

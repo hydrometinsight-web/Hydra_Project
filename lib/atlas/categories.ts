@@ -32,11 +32,12 @@ export const CATEGORIES: CategoryDef[] = [
     id: 'hpal',
     label: 'HPAL nickel–cobalt',
     shortLabel: 'HPAL',
-    description: 'High-pressure acid leach plants producing MHP or mixed sulfides from laterite ore.',
-    enabled: false,
-    processes: ['hydrometallurgy'],
+    description:
+      'High-pressure acid leach (HPAL) plants that dissolve nickel laterite ore in autoclaves and recover nickel and cobalt as mixed hydroxide (MHP) or mixed sulphide (MSP), some with refining to sulphate, cathode or briquettes on site.',
+    enabled: true,
+    processes: ['hpal-leach', 'mhp', 'mixed-sulphide', 'ni-refining'],
     title: 'HPAL Nickel–Cobalt Atlas',
-    tagline: 'Laterite HPAL plants in Indonesia, Australia and beyond, with MHP capacity.',
+    tagline: 'Laterite HPAL plants in Indonesia, the Philippines, Australia and beyond, with nickel capacity and status.',
     accent: '#38bdf8',
     icon: 'industry',
   },
@@ -97,6 +98,10 @@ export const PROCESS: Record<ProcessStep, string> = {
   'magnet-making': 'Magnet manufacturing',
   'magnet-recycling': 'Magnet recycling',
   'sc-recovery': 'Scandium recovery',
+  'hpal-leach': 'HPAL leaching',
+  'mhp': 'MHP production',
+  'mixed-sulphide': 'Mixed sulphide (MSP) production',
+  'ni-refining': 'Ni/Co refining (sulphate, cathode, briquettes)',
 }
 
 export function categoryById(id: FacilityCategoryId) {

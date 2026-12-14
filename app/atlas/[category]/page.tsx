@@ -25,6 +25,13 @@ const COPY: Record<string, { title: string; description: string; intro: string }
     intro:
       'Where rare earths are separated, turned into metal and made into magnets, and who is building the capacity outside China. The map covers mine-site concentrators in Africa and elsewhere, cracking and separation plants, metal and alloy makers, magnet factories, magnet recyclers and scandium oxide producers. Each site shows its status and capacity, with public sources.',
   },
+  hpal: {
+    title: 'HPAL Nickel–Cobalt Atlas: High-Pressure Acid Leach Plants Worldwide',
+    description:
+      'Interactive map of HPAL nickel-cobalt plants on laterite ore in Indonesia, the Philippines, Australia, Papua New Guinea, Madagascar, Cuba and Türkiye: MHP and mixed sulphide capacity, owners, status and sources.',
+    intro:
+      'Where nickel laterite is leached in autoclaves, and who owns the plants. Indonesia now holds most of the world\'s HPAL capacity, with new plants in Morowali, Weda Bay, Pomalaa and Halmahera; older plants run in the Philippines, Papua New Guinea, Australia, Madagascar and Türkiye. Each site shows its product (MHP or mixed sulphide), contained nickel capacity and status, with public sources.',
+  },
 }
 
 export function generateMetadata({ params }: { params: { category: string } }): Metadata {
