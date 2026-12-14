@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { currentDemoInvite } from '@/lib/demoAuth'
-import { sanitizeDrawing, type DrawingKind } from '@/lib/hydrocore/drawingModel'
+import { sanitizeDoc, type DrawingKind } from '@/lib/hydrocore/drawingModel'
 
 export const dynamic = 'force-dynamic'
 type Ctx = { params: { id: string } }
@@ -36,7 +36,7 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     if (!p) return NextResponse.json({ error: 'Project not found.' }, { status: 404 })
     projectId = p.id
   }
-  const data = body.data !== undefined ? sanitizeDrawing(body.data, r.drawing.kind as DrawingKind) : undefined
+  const data = body.data !== undefined ? sanitizeDoc(body.data, r.drawing.kind as DrawingKind) : undefined
   const drawing = await prisma.demoDrawing.update({
     where: { id: r.drawing.id },
     data: {

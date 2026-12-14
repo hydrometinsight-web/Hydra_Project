@@ -106,8 +106,9 @@ function labelPos(pts: Pt[]) {
 
 export type Linked = { fs: Flowsheet; result: BalanceResult } | null
 type Ref = { id: string; name: string }
+export type SheetInfo = { id: string; name: string; offpage: { tag: string; toSheet?: string }[] }
 
-export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author }: {
+export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author, sheets = [], sheetId, sheetNo, onGoSheet, onPair, focusTag }: {
   kind: DrawingKind
   drawing?: Drawing
   onChange: (d: Drawing) => void
@@ -120,6 +121,14 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   loadPfd: (id: string) => Promise<Drawing | null>
   fmt: Fmt
   author: string
+  /** All sheets of this drawing, for off-page connector links. */
+  sheets?: SheetInfo[]
+  sheetId?: string
+  sheetNo?: string
+  onGoSheet?: (sheetId: string, tag: string) => void
+  onPair?: (item: DItem) => void
+  /** Select the off-page connector with this tag when the sheet opens. */
+  focusTag?: string
 }) {
   const d = drawing ?? emptyDrawing(kind)
   const [tool, setTool] = useState<Tool>('select')
@@ -136,6 +145,15 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   const boxRef = useRef<HTMLDivElement>(null)
   const dRef = useRef(d)
   dRef.current = d
+  const sheetName = (id?: string) => sheets.find((x) => x.id === id)?.name
+
+  useEffect(() => {
+    if (!focusTag) return
+    const it = d.items.find((i) => i.sym === 'offpage' && i.tag === focusTag)
+    // after the mount-time reset below has run
+    if (it) { const t = setTimeout(() => setSel({ kind: 'item', id: it.id }), 0); return () => clearTimeout(t) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusTag])
 
   const set = useCallback((next: Drawing, commit = true) => {
     if (commit) { past.current = [...past.current.slice(-60), dRef.current]; future.current = [] }
@@ -528,7 +546,13 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
             onPointerDown={onDown}
             onPointerMove={onMove}
             onPointerUp={onUp}
-            onDoubleClick={() => { if (draft) finishLine() }}
+            onDoubleClick={(e) => {
+              if (draft) { finishLine(); return }
+              // the pointer is captured by the sheet while dragging, so use the selection as well as the target
+              const id = (e.target as Element).closest('[data-item]')?.getAttribute('data-item') || (sel?.kind === 'item' ? sel.id : undefined)
+              const it = d.items.find((i) => i.id === id)
+              if (it?.sym === 'offpage' && it.toSheet && sheetName(it.toSheet)) onGoSheet?.(it.toSheet, it.tag)
+            }}
             role="img"
             aria-label={kind === 'pfd' ? 'Process flow diagram sheet' : 'P&ID sheet'}
           >
@@ -539,7 +563,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
             <rect width={SHEET_W} height={SHEET_H} fill={PAPER} />
             <rect data-ui="1" x={FRAME} y={FRAME} width={SHEET_W - 2 * FRAME} height={SHEET_H - 2 * FRAME} fill="url(#dGrid)" />
             <Frame />
-            <TitleBlockView t={d.title} kind={kind} project={linked?.fs.info?.client} />
+            <TitleBlockView t={d.title} kind={kind} project={linked?.fs.info?.client} sheetNo={sheetNo} />
             {kind === 'pfd' && d.table && <StreamTable cols={streamCols} fs={linked?.fs} result={linked?.result} fmt={fmt} />}
 
             {/* Lines */}
@@ -577,6 +601,11 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
                         {it.text && !valve && <text x={b.cx} y={b.y + b.h + (it.tag ? 28 : 15)} textAnchor="middle" fontSize={10} fill="#374151">{it.text.slice(0, 40)}</text>}
                       </g>
                     )}
+                  {it.sym === 'offpage' && it.toSheet && sheetName(it.toSheet) && (
+                    <text x={b.cx} y={b.y + b.h + 13} textAnchor="middle" fontSize={9.5} fontStyle="italic" fill="#374151">
+                      {d.lines.some((l) => l.to?.item === it.id) ? 'to ' : 'from '}{sheetName(it.toSheet)!.slice(0, 26)}
+                    </text>
+                  )}
                   <rect x={b.x - 4} y={b.y - 4} width={b.w + 8} height={b.h + 8} fill="transparent" />
                   {on && <rect data-ui="1" x={b.x - 6} y={b.y - 6} width={b.w + 12} height={b.h + 12} fill="#2563eb" fillOpacity={0.08} stroke={C.sel} strokeWidth={2} rx={4} />}
                 </g>
@@ -620,6 +649,10 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
         onRotate={() => selItem && rotate(selItem.id)}
         onStraighten={() => selLine && patchLine(selLine.id, { pts: orthoRoute(selLine.pts[0], selLine.pts[selLine.pts.length - 1]) })}
         onDelete={removeSel}
+        sheets={sheets.filter((x) => x.id !== sheetId)}
+        onGoSheet={onGoSheet}
+        onPair={onPair}
+        flowIn={!!selItem && d.lines.some((l) => l.to?.item === selItem.id)}
         counts={{ items: d.items.length, lines: d.lines.length }}
       />
     </div>
@@ -656,7 +689,7 @@ function Frame() {
   )
 }
 
-function TitleBlockView({ t, kind, project }: { t: TitleBlock; kind: DrawingKind; project?: string }) {
+function TitleBlockView({ t, kind, project, sheetNo }: { t: TitleBlock; kind: DrawingKind; project?: string; sheetNo?: string }) {
   const x = SHEET_W - FRAME - TB_W, y = SHEET_H - FRAME - TB_H
   const cell = (cx: number, cy: number, w: number, h: number, label: string, value: string, big = false) => (
     <g>
@@ -675,7 +708,7 @@ function TitleBlockView({ t, kind, project }: { t: TitleBlock; kind: DrawingKind
       {cell(x + TB_W * 0.65, y + 64, TB_W * 0.35, 28, 'DATE', t.date)}
       {cell(x, y + 92, TB_W * 0.4, 28, 'DRAWN', t.drawn.slice(0, 22))}
       {cell(x + TB_W * 0.4, y + 92, TB_W * 0.4, 28, 'CHECKED', t.checked.slice(0, 22))}
-      {cell(x + TB_W * 0.8, y + 92, TB_W * 0.2, 28, 'SCALE', 'NTS')}
+      {cell(x + TB_W * 0.8, y + 92, TB_W * 0.2, 28, 'SHEET', sheetNo || '1 of 1')}
     </g>
   )
 }
@@ -787,8 +820,9 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 const inputCls = 'h-8 w-full rounded-md border border-[#1f2b45] bg-[#0b1220] px-2 text-xs font-normal text-white focus:border-[#93D419] focus:outline-none'
 
-function Inspector({ kind, item, line, title, kinds, onItem, onLine, onTitle, onRotate, onStraighten, onDelete, counts }: {
+function Inspector({ kind, item, line, title, kinds, onItem, onLine, onTitle, onRotate, onStraighten, onDelete, counts, sheets, onGoSheet, onPair, flowIn }: {
   kind: DrawingKind; item?: DItem; line?: DLine; title: TitleBlock; kinds: typeof LINE_KINDS
+  sheets: SheetInfo[]; onGoSheet?: (id: string, tag: string) => void; onPair?: (item: DItem) => void; flowIn: boolean
   onItem: (p: Partial<DItem>) => void; onLine: (p: Partial<DLine>) => void; onTitle: (t: TitleBlock) => void
   onRotate: () => void; onStraighten: () => void; onDelete: () => void; counts: { items: number; lines: number }
 }) {
@@ -809,6 +843,34 @@ function Inspector({ kind, item, line, title, kinds, onItem, onLine, onTitle, on
                 <Field label="Description"><input value={item.text || ''} onChange={(e) => onItem({ text: e.target.value.slice(0, 120) })} placeholder="e.g. Leach tank 1" className={inputCls} /></Field>
               )}
             </>
+          )}
+          {item.sym === 'offpage' && (
+            <div className="space-y-2 rounded-lg border border-[#1f2b45] p-3">
+              <Field label={flowIn ? 'Flow continues on sheet' : 'Flow comes from sheet'}>
+                <select value={item.toSheet || ''} onChange={(e) => onItem({ toSheet: e.target.value || undefined })} className={inputCls}>
+                  <option value="">Not linked</option>
+                  {sheets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </Field>
+              {!sheets.length && <p className="text-[11px] text-slate-500">Add another sheet with the + tab below to link process areas.</p>}
+              {item.toSheet && (() => {
+                const t = sheets.find((x) => x.id === item.toSheet)
+                if (!t) return null
+                const paired = t.offpage.some((o) => o.tag === item.tag)
+                return (
+                  <>
+                    <p className="text-[11px] text-slate-500">{paired
+                      ? <>Paired with connector <b className="text-slate-300">{item.tag}</b> on {t.name}.</>
+                      : <>No connector tagged <b className="text-slate-300">{item.tag}</b> on {t.name} yet.</>}</p>
+                    <div className="flex gap-2">
+                      {!paired && <button type="button" onClick={() => onPair?.(item)} className="h-8 flex-1 rounded-md bg-[#93D419] px-2 text-xs font-bold text-[#0b1220] hover:brightness-110">Create matching connector</button>}
+                      <button type="button" onClick={() => onGoSheet?.(t.id, item.tag)} className="h-8 flex-1 rounded-md border border-[#1f2b45] px-2 text-xs font-semibold text-slate-200 hover:bg-white/5">Go to {t.name.slice(0, 16)}</button>
+                    </div>
+                    <p className="text-[11px] text-slate-500">Tip: double-click a linked connector on the sheet to jump to its pair.</p>
+                  </>
+                )
+              })()}
+            </div>
           )}
           {item.link && <p className="text-[11px] text-slate-500">Linked to the flowsheet project{item.sym === 'stream_no' ? ': the stream table reads this stream from the mass balance.' : '.'}</p>}
           <div className="flex gap-2 pt-1">

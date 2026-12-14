@@ -118,7 +118,8 @@ export const LINE_KINDS: { id: LineKind; label: string; pid?: true }[] = [
   { id: 'capillary', label: 'Capillary tube', pid: true },
 ]
 
-export type DItem = { id: string; sym: string; x: number; y: number; rot: Rot; tag: string; text?: string; link?: string }
+/** `toSheet`: for off-page connectors, the id of the sheet the flow continues on (paired by the same tag). */
+export type DItem = { id: string; sym: string; x: number; y: number; rot: Rot; tag: string; text?: string; link?: string; toSheet?: string }
 export type DLine = { id: string; kind: LineKind; pts: Pt[]; from?: { item: string; port: number }; to?: { item: string; port: number }; label?: string; arrow?: boolean }
 export type TitleBlock = { title: string; number: string; rev: string; date: string; drawn: string; checked: string; client: string }
 export type Drawing = { v: 1; items: DItem[]; lines: DLine[]; title: TitleBlock; table?: boolean }
@@ -128,6 +129,23 @@ export const emptyTitle = (kind: DrawingKind): TitleBlock => ({
   number: kind === 'pfd' ? 'PFD-001' : 'PID-001', rev: 'A', date: '', drawn: '', checked: '', client: '',
 })
 export const emptyDrawing = (kind: DrawingKind): Drawing => ({ v: 1, items: [], lines: [], title: emptyTitle(kind), table: kind === 'pfd' })
+
+/** A drawing can hold several sheets (process areas), linked by off-page connectors. */
+export type Sheet = Drawing & { id: string; name: string }
+export type DrawingDoc = { v: 2; sheets: Sheet[] }
+export const MAX_SHEETS = 12
+export const emptyDoc = (kind: DrawingKind): DrawingDoc => ({ v: 2, sheets: [{ ...emptyDrawing(kind), id: 's1', name: 'Sheet 1' }] })
+export const docFrom = (d: Drawing, name = 'Sheet 1'): DrawingDoc => ({ v: 2, sheets: [{ ...d, id: 's1', name }] })
+/** Next drawing number for a new sheet: PID-001 -> PID-002. */
+export function nextNumber(n: string, used: string[]) {
+  const m = n.match(/^(.*?)(\d+)$/)
+  if (!m) return `${n}-2`
+  for (let k = Number(m[2]) + 1; k < 10000; k++) {
+    const c = m[1] + String(k).padStart(m[2].length, '0')
+    if (!used.includes(c)) return c
+  }
+  return n
+}
 
 export const dId = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`
 
@@ -181,6 +199,7 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind): Drawing | unde
       tag: str(i.tag, 40),
       ...(typeof i.text === 'string' && i.text ? { text: str(i.text, 300) } : {}),
       ...(typeof i.link === 'string' && i.link ? { link: str(i.link, 40) } : {}),
+      ...(sym === 'offpage' && typeof i.toSheet === 'string' && i.toSheet ? { toSheet: str(i.toSheet, 40) } : {}),
     }]
   })
   const ids = new Set(items.map((i) => i.id))
@@ -210,6 +229,31 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind): Drawing | unde
     drawn: str(t.drawn, 40), checked: str(t.checked, 40), client: str(t.client, 60),
   }
   return { v: 1, items, lines, title, ...(r.table !== undefined ? { table: !!r.table } : { table: kind === 'pfd' }) }
+}
+
+/** Accepts a stored v2 document or an older single-sheet drawing. */
+export function sanitizeDoc(raw: unknown, kind: DrawingKind): DrawingDoc | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Record<string, unknown>
+  if (!Array.isArray(r.sheets)) {
+    const d = sanitizeDrawing(raw, kind)
+    return d ? docFrom(d) : undefined
+  }
+  const seen = new Set<string>()
+  const sheets: Sheet[] = r.sheets.slice(0, MAX_SHEETS).flatMap((s0, i) => {
+    const s = (s0 || {}) as Record<string, unknown>
+    const d = sanitizeDrawing(s, kind)
+    if (!d) return []
+    let id = str(s.id, 40) || `s${i + 1}`
+    if (seen.has(id)) id = dId('s')
+    seen.add(id)
+    return [{ ...d, id, name: str(s.name, 40).trim() || `Sheet ${i + 1}` }]
+  })
+  if (!sheets.length) return undefined
+  // Drop connector links to sheets that no longer exist, or to the connector's own sheet
+  for (const sh of sheets) sh.items = sh.items.map((it) => (it.toSheet && (!seen.has(it.toSheet) || it.toSheet === sh.id) ? { ...it, toSheet: undefined } : it))
+    .map((it) => { if (it.toSheet === undefined) delete it.toSheet; return it })
+  return { v: 2, sheets }
 }
 
 export function sanitizeDrawings(raw: unknown): { pfd?: Drawing; pid?: Drawing } | undefined {

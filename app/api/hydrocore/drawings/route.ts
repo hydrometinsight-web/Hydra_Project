@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeFlowsheet } from '@/lib/hydrocore/flowsheet'
-import { emptyDrawing, sanitizeDrawing, type Drawing, type DrawingKind } from '@/lib/hydrocore/drawingModel'
+import { emptyDrawing, sanitizeDoc, type Drawing, type DrawingKind } from '@/lib/hydrocore/drawingModel'
 import { pfdFromFlowsheet, pidFromPfd } from '@/lib/hydrocore/drawingAuto'
 
 export const dynamic = 'force-dynamic'
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
   } else if (body.from === 'pfd' && typeof body.pfdId === 'string') {
     const src = await prisma.demoDrawing.findFirst({ where: { id: body.pfdId, inviteId: invite.id } })
     if (!src) return NextResponse.json({ error: 'PFD not found.' }, { status: 404 })
-    const pfd = sanitizeDrawing(src.data, 'pfd') ?? emptyDrawing('pfd')
+    const pfd = sanitizeDoc(src.data, 'pfd')?.sheets[0] ?? emptyDrawing('pfd')
     data = kind === 'pid' ? pidFromPfd(pfd) : pfd
     projectId = src.projectId
     if (!name) name = `${src.name.replace(/ · PFD$/, '')} · P&ID`

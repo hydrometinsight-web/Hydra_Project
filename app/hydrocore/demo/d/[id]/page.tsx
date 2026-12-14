@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeFlowsheet } from '@/lib/hydrocore/flowsheet'
 import { sanitizeSettings } from '@/lib/hydrocore/settings'
-import { emptyDrawing, sanitizeDrawing, type DrawingKind } from '@/lib/hydrocore/drawingModel'
+import { emptyDoc, sanitizeDoc, type DrawingKind } from '@/lib/hydrocore/drawingModel'
 import DrawingApp from './DrawingApp'
 
 export const dynamic = 'force-dynamic'
@@ -26,7 +26,7 @@ export default async function DrawingPage({ params }: { params: { id: string } }
       id={dr.id}
       kind={kind}
       initialName={dr.name}
-      initial={sanitizeDrawing(dr.data, kind) ?? emptyDrawing(kind)}
+      initial={sanitizeDoc(dr.data, kind) ?? emptyDoc(kind)}
       projectId={linked ? linked.id : null}
       linkedFlowsheet={linked ? sanitizeFlowsheet(linked.data) : null}
       projects={projects}
