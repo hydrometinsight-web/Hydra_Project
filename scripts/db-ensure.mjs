@@ -71,6 +71,19 @@ const statements = [
   )`,
   'CREATE INDEX IF NOT EXISTS "DemoProject_inviteId_updatedAt_idx" ON "DemoProject"("inviteId", "updatedAt")',
   'ALTER TABLE "DemoInvite" ADD COLUMN IF NOT EXISTS "settings" JSONB',
+  // HydroCore PFD / P&ID drawings (Dec 2026)
+  `CREATE TABLE IF NOT EXISTS "DemoDrawing" (
+    "id" TEXT NOT NULL,
+    "inviteId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "projectId" TEXT,
+    "data" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "DemoDrawing_pkey" PRIMARY KEY ("id")
+  )`,
+  'CREATE INDEX IF NOT EXISTS "DemoDrawing_inviteId_updatedAt_idx" ON "DemoDrawing"("inviteId", "updatedAt")',
   // Admin security: session revocation, two-factor sign-in, persistent login lockout (Dec 2026)
   'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "tokenVersion" INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpSecret" TEXT',

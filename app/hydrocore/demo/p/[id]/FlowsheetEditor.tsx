@@ -9,8 +9,6 @@ import {
   UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
   type Equipment, type Feed, type Flowsheet, type Stream, type Unit,
 } from '@/lib/hydrocore/flowsheet'
-import DrawingEditor from './DrawingEditor'
-import type { Drawing, DrawingKind } from '@/lib/hydrocore/drawingModel'
 
 const UW = 150
 const UH = 72
@@ -68,7 +66,6 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   const [drag, setDrag] = useState<Drag>(null)
   const [save, setSave] = useState<'saved' | 'saving' | 'dirty' | 'error'>('saved')
   const [tab, setTab] = useState<'table' | 'warn'>('table')
-  const [view, setView] = useState<'flowsheet' | DrawingKind>('flowsheet')
   const [zoom, setZoom] = useState(1)
   const [panel, setPanel] = useState<{ kind: 'item' | 'project'; x: number; y: number } | null>(null)
   const openPanel = (e: { clientX: number; clientY: number }, kind: 'item' | 'project' = 'item') => setPanel({ kind, x: e.clientX, y: e.clientY })
@@ -84,8 +81,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   const svgRef = useRef<SVGSVGElement>(null)
   const first = useRef(true)
 
-  // drawings live in the same project data; only re-solve when the process model changes
-  const result = useMemo(() => solveBalance(fs), [fs.units, fs.streams, fs.components]) // eslint-disable-line react-hooks/exhaustive-deps
+  const result = useMemo(() => solveBalance(fs), [fs])
   const unitById = useMemo(() => Object.fromEntries(fs.units.map((u) => [u.id, u])), [fs.units])
   const lowY = useMemo(() => Math.max(200, ...fs.units.map((u) => u.y + UH)) + 60, [fs.units])
 
@@ -149,7 +145,6 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
-      if (view !== 'flowsheet') return
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSelected() }
       if (e.key === 'Escape') { if (panel) setPanel(null); else setSel(null) }
     }
@@ -209,12 +204,6 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           onChange={(e) => setName(e.target.value.slice(0, 80))}
           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-white hover:border-[#1f2b45] focus:border-[#93D419] focus:outline-none sm:max-w-md"
         />
-        <nav aria-label="Project views" className="flex shrink-0 items-center rounded-lg border border-[#1f2b45] p-0.5 text-xs font-semibold">
-          {([['flowsheet', 'Flowsheet'], ['pfd', 'PFD'], ['pid', 'P&ID']] as const).map(([k, l]) => (
-            <button key={k} type="button" aria-pressed={view === k} onClick={() => { setView(k); setSel(null); setPanel(null) }}
-              className={`h-7 rounded-md px-3 ${view === k ? 'bg-[#93D419] text-[#0b1220]' : 'text-slate-300 hover:bg-white/5'}`}>{l}</button>
-          ))}
-        </nav>
         {fs.info && (fs.info.commodity || fs.info.client || fs.info.stage) && (
           <span className="hidden truncate text-xs text-slate-500 xl:inline">
             {[commodityLabel(fs.info.commodity), fs.info.client, fs.info.stage, fs.info.revision && `Rev ${fs.info.revision}`].filter(Boolean).join(' · ')}
@@ -222,8 +211,21 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         )}
         <button
           type="button"
+          title="Create a PFD from this flowsheet in the PFD & P&ID tool, with a stream table linked to this mass balance"
+          onClick={async () => {
+            const r = await fetch('/api/hydrocore/drawings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'pfd', from: 'project', projectId: id }) }).catch(() => null)
+            const j = r && r.ok ? await r.json().catch(() => null) : null
+            if (j?.id) window.location.assign(`/hydrocore/demo/d/${j.id}`)
+            else window.alert('Could not create the PFD.')
+          }}
+          className="ml-auto hidden h-8 rounded-md border border-[#93D419]/50 px-3 text-xs font-semibold text-[#93D419] hover:bg-[#93D419]/10 lg:block"
+        >
+          Make PFD
+        </button>
+        <button
+          type="button"
           onClick={(e) => { setSel(null); openPanel({ clientX: e.clientX - 340, clientY: e.clientY + 20 }, 'project') }}
-          className="ml-auto h-8 rounded-md border border-[#1f2b45] px-3 text-xs font-semibold text-slate-300 hover:bg-white/5"
+          className="h-8 rounded-md border border-[#1f2b45] px-3 text-xs font-semibold text-slate-300 hover:bg-white/5"
         >
           Project settings · {fs.components.join(', ')}
         </button>
@@ -235,7 +237,6 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         </span>
       </header>
 
-      {view === 'flowsheet' ? (
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[250px_1fr]">
         {/* Palette */}
         <EquipmentPalette onAdd={addUnit} />
@@ -435,17 +436,6 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         </section>
 
       </div>
-      ) : (
-        <DrawingEditor
-          kind={view}
-          drawing={fs.drawings?.[view]}
-          onChange={(dr: Drawing) => setFs((f) => ({ ...f, drawings: { ...f.drawings, [view]: dr } }))}
-          fs={fs}
-          result={result}
-          fmt={{ num, flowOut: U.flowOut, massOut: U.massOut, flowUnit: U.flowUnit, massUnit: U.massUnit }}
-          author={settings.name || ''}
-        />
-      )}
       {panel && (panel.kind === 'project' || selUnit || selStream) && (
         <div
           role="dialog"

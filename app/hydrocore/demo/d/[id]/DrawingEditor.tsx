@@ -103,12 +103,20 @@ function labelPos(pts: Pt[]) {
   return { x: (a.x + b.x) / 2 + (horiz ? 0 : 6), y: (a.y + b.y) / 2 + (horiz ? -6 : 4), anchor: horiz ? 'middle' : 'start' }
 }
 
-export default function DrawingEditor({ kind, drawing, onChange, fs, result, fmt, author }: {
+export type Linked = { fs: Flowsheet; result: BalanceResult } | null
+type Ref = { id: string; name: string }
+
+export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author }: {
   kind: DrawingKind
   drawing?: Drawing
   onChange: (d: Drawing) => void
-  fs: Flowsheet
-  result: BalanceResult
+  /** Flowsheet the PFD is linked to (stream table and generation), or null. */
+  linked: Linked
+  projectId: string | null
+  projects: Ref[]
+  onLinkProject: (id: string | null) => Promise<Flowsheet | null>
+  pfds: Ref[]
+  loadPfd: (id: string) => Promise<Drawing | null>
   fmt: Fmt
   author: string
 }) {
@@ -326,24 +334,35 @@ export default function DrawingEditor({ kind, drawing, onChange, fs, result, fmt
   })
 
   // ----- generators and export
-  function generatePfd() {
-    if (fs.units.length === 0) { window.alert('The flowsheet is empty. Add units and streams in the Flowsheet tab first.'); return }
+  const [srcProject, setSrcProject] = useState(projectId || '')
+  const [srcPfd, setSrcPfd] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function generatePfd() {
+    if (!srcProject) { window.alert('Pick the flowsheet project to build the PFD from.'); return }
     if (d.items.length > 0 && !window.confirm('Replace this PFD with one generated from the flowsheet? Your title block is kept; you can undo with Ctrl+Z.')) return
-    set(withAuthor(pfdFromFlowsheet(fs, d)))
+    setBusy(true)
+    const fs = srcProject === projectId && linked ? linked.fs : await onLinkProject(srcProject)
+    setBusy(false)
+    if (!fs) { window.alert('Could not load that project.'); return }
+    if (fs.units.length === 0) { window.alert('That flowsheet is empty. Add units and streams to the project first.'); return }
+    set(withAuthor(pfdFromFlowsheet(fs, d), fs))
     setSel(null); setTimeout(fit, 0)
   }
-  function startFromPfd() {
-    const pfd = fs.drawings?.pfd
-    if (!pfd || pfd.items.length === 0) { window.alert('There is no PFD yet. Open the PFD tab and generate it from the flowsheet first.'); return }
+  async function startFromPfd() {
+    if (!srcPfd) { window.alert('Pick the PFD to start from.'); return }
     if (d.items.length > 0 && !window.confirm('Replace this P&ID with the equipment and lines from the PFD? You can undo with Ctrl+Z.')) return
+    setBusy(true)
+    const pfd = await loadPfd(srcPfd)
+    setBusy(false)
+    if (!pfd || pfd.items.length === 0) { window.alert('That PFD is empty.'); return }
     set(withAuthor(pidFromPfd(pfd, d)))
     setSel(null)
   }
-  function withAuthor(x: Drawing): Drawing {
+  function withAuthor(x: Drawing, fs?: Flowsheet): Drawing {
     const t = { ...x.title }
     if (!t.drawn && author) t.drawn = author
     if (!t.date) t.date = new Date().toISOString().slice(0, 10)
-    if (!t.client && fs.info?.client) t.client = fs.info.client
+    if (!t.client && fs?.info?.client) t.client = fs.info.client
     return { ...x, title: t }
   }
   function sheetSvg() {
@@ -391,10 +410,10 @@ export default function DrawingEditor({ kind, drawing, onChange, fs, result, fmt
   const streamCols = useMemo(() => {
     if (kind !== 'pfd' || !d.table) return []
     return d.items
-      .filter((i) => i.sym === 'stream_no' && i.link && fs.streams.some((s) => s.id === i.link))
-      .map((i) => ({ no: i.tag, s: fs.streams.find((s) => s.id === i.link)! }))
+      .filter((i) => i.sym === 'stream_no' && i.link && linked?.fs.streams.some((s) => s.id === i.link))
+      .map((i) => ({ no: i.tag, s: linked!.fs.streams.find((s) => s.id === i.link)! }))
       .sort((a, b) => (Number(a.no) || 0) - (Number(b.no) || 0) || a.no.localeCompare(b.no))
-  }, [kind, d.table, d.items, fs.streams])
+  }, [kind, d.table, d.items, linked])
 
   const palette = SYMBOLS.filter((s) => kind === 'pid' || !s.pid)
   const kinds = LINE_KINDS.filter((k) => kind === 'pid' || !k.pid)
@@ -418,11 +437,21 @@ export default function DrawingEditor({ kind, drawing, onChange, fs, result, fmt
           <span className="mx-1 h-5 w-px bg-[#1f2b45]" />
           {kind === 'pfd' ? (
             <>
-              <ToolBtn onClick={generatePfd} title="Build the PFD from the units and streams in the Flowsheet tab" accent>Generate from flowsheet</ToolBtn>
+              <select aria-label="Flowsheet project" value={srcProject} onChange={(e) => setSrcProject(e.target.value)} className="h-7 max-w-[180px] rounded-md border border-[#1f2b45] bg-[#0b1220] px-1.5 text-xs text-slate-200">
+                <option value="">Flowsheet project…</option>
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <ToolBtn onClick={generatePfd} disabled={busy} title="Build the PFD from the units and streams of the chosen HydroCore project, and link the stream table to its mass balance" accent>Generate PFD</ToolBtn>
               <label className="ml-1 flex items-center gap-1 text-slate-300"><input type="checkbox" checked={!!d.table} onChange={(e) => set({ ...d, table: e.target.checked })} className="accent-[#93D419]" /> Stream table</label>
             </>
           ) : (
-            <ToolBtn onClick={startFromPfd} title="Copy the equipment and process lines from the PFD" accent>Start from PFD</ToolBtn>
+            <>
+              <select aria-label="PFD to start from" value={srcPfd} onChange={(e) => setSrcPfd(e.target.value)} className="h-7 max-w-[180px] rounded-md border border-[#1f2b45] bg-[#0b1220] px-1.5 text-xs text-slate-200">
+                <option value="">PFD…</option>
+                {pfds.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <ToolBtn onClick={startFromPfd} disabled={busy} title="Copy the equipment and process lines from the chosen PFD" accent>Start from PFD</ToolBtn>
+            </>
           )}
           <div className="ml-auto flex items-center gap-1">
             <ToolBtn onClick={() => setZoom((z) => Math.max(0.3, +(z - 0.1).toFixed(2)))} title="Zoom out">−</ToolBtn>
@@ -468,8 +497,8 @@ export default function DrawingEditor({ kind, drawing, onChange, fs, result, fmt
             <rect width={SHEET_W} height={SHEET_H} fill="#fff" />
             <rect data-ui="1" x={FRAME} y={FRAME} width={SHEET_W - 2 * FRAME} height={SHEET_H - 2 * FRAME} fill="url(#dGrid)" />
             <Frame />
-            <TitleBlockView t={d.title} kind={kind} project={fs.info?.client} />
-            {kind === 'pfd' && d.table && <StreamTable cols={streamCols} fs={fs} result={result} fmt={fmt} />}
+            <TitleBlockView t={d.title} kind={kind} project={linked?.fs.info?.client} />
+            {kind === 'pfd' && d.table && <StreamTable cols={streamCols} fs={linked?.fs} result={linked?.result} fmt={fmt} />}
 
             {/* Lines */}
             {d.lines.map((l) => {
@@ -609,24 +638,25 @@ function TitleBlockView({ t, kind, project }: { t: TitleBlock; kind: DrawingKind
   )
 }
 
-function StreamTable({ cols, fs, result, fmt }: { cols: { no: string; s: Flowsheet['streams'][number] }[]; fs: Flowsheet; result: BalanceResult; fmt: Fmt }) {
+function StreamTable({ cols, fs, result, fmt }: { cols: { no: string; s: Flowsheet['streams'][number] }[]; fs?: Flowsheet; result?: BalanceResult; fmt: Fmt }) {
+  if (!fs || !result || cols.length === 0) {
+    return <text x={FRAME + 12} y={SHEET_H - FRAME - 16} fontSize={11} fill="#6b7280">Stream table: pick a flowsheet project and press Generate PFD to number the streams and read them from the mass balance.</text>
+  }
+  const fsx: Flowsheet = fs, res: BalanceResult = result
   const left = FRAME + 12
   const right = SHEET_W - FRAME - TB_W - 16
   const LW = 128, CW = 74, RH = 15
   const perRow = Math.max(1, Math.floor((right - left - LW) / CW))
   const rows: { label: string; val: (s: Flowsheet['streams'][number]) => string }[] = [
     { label: 'Stream name', val: (s) => s.name.slice(0, 11) },
-    { label: `Flow, ${fmt.flowUnit}`, val: (s) => fmt.num(fmt.flowOut(result.streams[s.id]?.flow ?? 0)) },
-    ...fs.components.map((c) => ({ label: `${c}, ${fmt.massUnit}`, val: (s: Flowsheet['streams'][number]) => fmt.num(fmt.massOut(result.streams[s.id]?.mass[c] ?? 0)) })),
-    ...fs.components.map((c) => ({ label: `${c}, g/L`, val: (s: Flowsheet['streams'][number]) => { const r = result.streams[s.id]; return r && r.flow > 0 ? fmt.num(concOf(r, c)) : '–' } })),
+    { label: `Flow, ${fmt.flowUnit}`, val: (s) => fmt.num(fmt.flowOut(res.streams[s.id]?.flow ?? 0)) },
+    ...fsx.components.map((c) => ({ label: `${c}, ${fmt.massUnit}`, val: (s: Flowsheet['streams'][number]) => fmt.num(fmt.massOut(res.streams[s.id]?.mass[c] ?? 0)) })),
+    ...fsx.components.map((c) => ({ label: `${c}, g/L`, val: (s: Flowsheet['streams'][number]) => { const r = res.streams[s.id]; return r && r.flow > 0 ? fmt.num(concOf(r, c)) : '–' } })),
   ]
   const blocks: (typeof cols)[] = []
   for (let i = 0; i < cols.length; i += perRow) blocks.push(cols.slice(i, i + perRow))
   const bh = (rows.length + 1) * RH
   const bottom = SHEET_H - FRAME - 12
-  if (cols.length === 0) {
-    return <text x={left} y={bottom - 4} fontSize={11} fill="#6b7280">Stream table: generate the PFD from the flowsheet to number the streams.</text>
-  }
   return (
     <g>
       {blocks.map((blk, bi) => {
@@ -738,7 +768,7 @@ function Inspector({ kind, item, line, title, kinds, onItem, onLine, onTitle, on
               )}
             </>
           )}
-          {item.link && <p className="text-[11px] text-slate-500">Linked to the flowsheet{item.sym === 'stream_no' ? ': the stream table reads this stream from the mass balance.' : '.'}</p>}
+          {item.link && <p className="text-[11px] text-slate-500">Linked to the flowsheet project{item.sym === 'stream_no' ? ': the stream table reads this stream from the mass balance.' : '.'}</p>}
           <div className="flex gap-2 pt-1">
             <button type="button" onClick={onRotate} className="h-8 flex-1 rounded-md border border-[#1f2b45] text-xs font-semibold text-slate-200 hover:bg-white/5">Rotate 90° (R)</button>
             <button type="button" onClick={onDelete} className="h-8 rounded-md border border-red-400/40 px-3 text-xs font-semibold text-red-300 hover:bg-red-500/10">Delete</button>

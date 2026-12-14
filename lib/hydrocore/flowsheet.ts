@@ -1,5 +1,4 @@
 import { sanitizeInfo, type ProjectInfo } from './projectInfo'
-import { sanitizeDrawings, type Drawing } from './drawingModel'
 // HydroCore flowsheet model and steady-state mass balance.
 //
 // The balance is a split-fraction (black-box) model, the usual first step in flowsheeting:
@@ -185,7 +184,7 @@ export type Stream = {
   feed?: Feed
 }
 
-export type Flowsheet = { v: 1; components: string[]; units: Unit[]; streams: Stream[]; info?: ProjectInfo; drawings?: { pfd?: Drawing; pid?: Drawing } }
+export type Flowsheet = { v: 1; components: string[]; units: Unit[]; streams: Stream[]; info?: ProjectInfo }
 
 export type StreamResult = { flow: number; mass: Record<string, number> } // m³/h, kg/h
 
@@ -270,8 +269,7 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
     }]
   })
   const info = sanitizeInfo(r.info)
-  const drawings = sanitizeDrawings(r.drawings)
-  return { v: 1, components, units, streams, ...(info ? { info } : {}), ...(drawings ? { drawings } : {}) }
+  return { v: 1, components, units, streams, ...(info ? { info } : {}) }
 }
 
 /** Fractions actually used: the last outlet takes whatever the others leave. */

@@ -8,6 +8,7 @@ export const TOOLS: Tool[] = [
   { slug: 'electrowinning', title: 'Electrowinning', short: 'Faraday', text: 'Production, current efficiency and specific energy from current, cells and voltage.', status: 'available', href: '/hydrocore/demo/tools/electrowinning', color: '#93D419' },
   { slug: 'neutralisation', title: 'Neutralisation', short: 'Reagent dose', text: 'Limestone, lime or caustic needed to neutralise free acid, with gypsum and CO2 formed.', status: 'available', href: '/hydrocore/demo/tools/neutralisation', color: '#f472b6' },
   { slug: 'slurry', title: 'Slurry & pulp density', short: 'Pulp density', text: 'Slurry SG, volume % solids and flows from % solids and the SG of each phase.', status: 'available', href: '/hydrocore/demo/tools/slurry', color: '#94a3b8' },
+  { slug: 'pfd-pid', title: 'PFD & P&ID', short: 'Drawings', text: 'Draw process flow diagrams and P&IDs on A3 sheets, or generate the PFD from a flowsheet with a live stream table.', status: 'available', href: '/hydrocore/demo/tools/pfd-pid', color: '#e2e8f0' },
   { slug: 'leach-kinetics', title: 'Leach kinetics', short: 'Model fit', text: 'Fit shrinking-core or empirical models to lab leach data and compare them.', status: 'planned', href: '', color: '#f59e0b' },
   { slug: 'ix-breakthrough', title: 'IX breakthrough', short: 'Column', text: 'Estimate breakthrough and resin capacity from column test data.', status: 'planned', href: '', color: '#a78bfa' },
 ]

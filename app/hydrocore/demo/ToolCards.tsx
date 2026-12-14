@@ -101,6 +101,24 @@ function Mini({ slug }: { slug: string }) {
         <text x={px(0.58)} y={py(0.5) + 14} fontSize="11" fill="#f472b6">end point</text>
       </>)
     }
+    case 'pfd-pid':
+      return svg(<>
+        <rect x="14" y="10" width="252" height="120" fill="#f8fafc" fillOpacity=".06" stroke={LINE} strokeWidth="1" />
+        <path d="M40 40V96H82V40" fill="none" stroke="#e2e8f0" strokeWidth="1.6" />
+        <path d="M55 30H67V38H55zM61 38V80M53 78L61 82L69 78" fill="none" stroke="#e2e8f0" strokeWidth="1.2" />
+        <path d="M82 86H108" stroke="#e2e8f0" strokeWidth="1.8" />
+        <circle cx="120" cy="86" r="11" fill="none" stroke="#e2e8f0" strokeWidth="1.6" />
+        <path d="M120 75H138V58H150" fill="none" stroke="#e2e8f0" strokeWidth="1.8" />
+        <path d="M150 52L168 64V52L150 64Z" fill="none" stroke="#93D419" strokeWidth="1.5" />
+        <path d="M159 58V44" stroke="#93D419" strokeWidth="1.2" /><path d="M151 44A8 7 0 0 1 167 44Z" fill="none" stroke="#93D419" strokeWidth="1.3" />
+        <path d="M168 58H232V92" fill="none" stroke="#e2e8f0" strokeWidth="1.8" />
+        <path d="M222 92H244L238 110H228Z" fill="none" stroke="#e2e8f0" strokeWidth="1.5" />
+        <circle cx="196" cy="32" r="11" fill="none" stroke="#38bdf8" strokeWidth="1.4" /><path d="M185 32H207" stroke="#38bdf8" strokeWidth="1" />
+        <text x="196" y="30" fontSize="6.5" fontWeight="700" fill="#38bdf8" textAnchor="middle">FIC</text>
+        <path d="M196 43V58M159 37V36H185" fill="none" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
+        <path d="M102 58L110 50L118 58L110 66Z" fill="none" stroke="#94a3b8" strokeWidth="1" /><text x="110" y="61" fontSize="7" fill="#94a3b8" textAnchor="middle">3</text>
+        <path d="M196 112H264V128H196Z" fill="none" stroke={LINE} strokeWidth="1" />
+      </>)
     case 'slurry':
       return svg(<>
         <path d="M95 18V112H185V18" fill="none" stroke="#94a3b8" strokeWidth="1.5" />

@@ -26,7 +26,7 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
   if ('error' in r) return r.error
   const body = await req.json().catch(() => ({}))
   const raw = JSON.stringify(body.data ?? null)
-  if (raw.length > 900_000) return NextResponse.json({ error: 'This flowsheet is too large to save.' }, { status: 413 })
+  if (raw.length > 400_000) return NextResponse.json({ error: 'This flowsheet is too large to save.' }, { status: 413 })
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : undefined
   const project = await prisma.demoProject.update({
     where: { id: r.project.id },

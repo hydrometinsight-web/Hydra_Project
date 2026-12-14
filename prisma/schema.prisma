@@ -216,6 +216,20 @@ model DemoProject {
   @@index([inviteId, updatedAt])
 }
 
+// HydroCore PFD / P&ID drawings (Dec 2026). projectId links a PFD to the flowsheet it was generated from.
+model DemoDrawing {
+  id        String   @id @default(cuid())
+  inviteId  String
+  name      String
+  kind      String
+  projectId String?
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([inviteId, updatedAt])
+}
+
 // Rows mirrored from the Google approval sheet (Dec 2026)
 model ApprovalItem {
   code        String   @id // H-YYYYMMDD-NN

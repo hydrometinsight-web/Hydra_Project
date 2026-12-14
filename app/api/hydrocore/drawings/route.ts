@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { currentDemoInvite } from '@/lib/demoAuth'
+import { sanitizeFlowsheet } from '@/lib/hydrocore/flowsheet'
+import { emptyDrawing, sanitizeDrawing, type Drawing, type DrawingKind } from '@/lib/hydrocore/drawingModel'
+import { pfdFromFlowsheet, pidFromPfd } from '@/lib/hydrocore/drawingAuto'
+
+export const dynamic = 'force-dynamic'
+const MAX_DRAWINGS = 60
+
+export async function GET() {
+  const invite = await currentDemoInvite()
+  if (!invite) return NextResponse.json({ error: 'Sign in with your invite code.' }, { status: 401 })
+  const drawings = await prisma.demoDrawing.findMany({
+    where: { inviteId: invite.id },
+    orderBy: { updatedAt: 'desc' },
+    select: { id: true, name: true, kind: true, projectId: true, updatedAt: true },
+  })
+  return NextResponse.json({ drawings })
+}
+
+// body: { kind: 'pfd' | 'pid', name?, from?: 'blank' | 'project' | 'pfd', projectId?, pfdId? }
+export async function POST(req: NextRequest) {
+  const invite = await currentDemoInvite()
+  if (!invite) return NextResponse.json({ error: 'Sign in with your invite code.' }, { status: 401 })
+  const body = await req.json().catch(() => ({}))
+  const kind: DrawingKind = body.kind === 'pid' ? 'pid' : 'pfd'
+  const count = await prisma.demoDrawing.count({ where: { inviteId: invite.id } })
+  if (count >= MAX_DRAWINGS) return NextResponse.json({ error: `You can keep up to ${MAX_DRAWINGS} drawings in the preview.` }, { status: 400 })
+
+  let data: Drawing = emptyDrawing(kind)
+  let projectId: string | null = null
+  let name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, 80)
+
+  if (body.from === 'project' && typeof body.projectId === 'string') {
+    const project = await prisma.demoProject.findFirst({ where: { id: body.projectId, inviteId: invite.id } })
+    if (!project) return NextResponse.json({ error: 'Project not found.' }, { status: 404 })
+    const fs = sanitizeFlowsheet(project.data)
+    const pfd = pfdFromFlowsheet(fs)
+    data = kind === 'pfd' ? pfd : pidFromPfd(pfd)
+    projectId = project.id
+    if (!name) name = `${project.name} · ${kind === 'pfd' ? 'PFD' : 'P&ID'}`
+  } else if (body.from === 'pfd' && typeof body.pfdId === 'string') {
+    const src = await prisma.demoDrawing.findFirst({ where: { id: body.pfdId, inviteId: invite.id } })
+    if (!src) return NextResponse.json({ error: 'PFD not found.' }, { status: 404 })
+    const pfd = sanitizeDrawing(src.data, 'pfd') ?? emptyDrawing('pfd')
+    data = kind === 'pid' ? pidFromPfd(pfd) : pfd
+    projectId = src.projectId
+    if (!name) name = `${src.name.replace(/ · PFD$/, '')} · P&ID`
+  }
+  if (!name) name = kind === 'pfd' ? 'Untitled PFD' : 'Untitled P&ID'
+  const today = new Date().toISOString().slice(0, 10)
+  data = { ...data, title: { ...data.title, date: data.title.date || today } }
+
+  const d = await prisma.demoDrawing.create({
+    data: { inviteId: invite.id, name: name.slice(0, 80), kind, projectId, data: data as unknown as Prisma.InputJsonValue },
+    select: { id: true },
+  })
+  return NextResponse.json({ id: d.id }, { status: 201 })
+}
