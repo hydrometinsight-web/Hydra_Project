@@ -835,6 +835,7 @@ export const REE_FACILITIES: Facility[] = [
       { title: 'Mining Weekly: Kangankunde rare earths project – update', url: 'https://www.miningweekly.com/article/kangankunde-rare-earths-project-malawi-update-2026-01-09', date: '2026-01-09' },
       { title: 'Business News: Lindian powers towards production in Malawi', url: 'https://www.businessnews.com.au/article/Lindian-powers-towards-rare-earths-production-lift-off-in-Malawi' },
       { title: "Lindian (PR Newswire): first monazite concentrate delivered on schedule at Kangankunde", url: "https://macaubusiness.com/lindian-becomes-a-rare-earths-producer-with-first-monazite-concentrate-delivered-on-schedule-at-kangankunde/", date: "2026-12-08" },
+      { title: "Lindian (PR Newswire): beneficiation plant mechanical completion; 20,000 t/y nameplate target", url: "https://macaubusiness.com/beneficiation-plant-mechanical-completion-achieved-first-concentrate-production-week-commencing-7-december-2026/", date: "2026-11-30" },
     ],
     lastVerified: '2026-12-14',
   },
