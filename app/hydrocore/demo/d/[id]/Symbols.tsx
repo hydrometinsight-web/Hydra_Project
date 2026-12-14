@@ -59,6 +59,19 @@ export function SymbolShape({ id, tag = '' }: { id: string; tag?: string }) {
       return <path d="M0 0H50V50L32 80H18L0 50Z" {...p} />
 
     // ---- Separation
+    case 'reactor_jacketed':
+      return (
+        <g>
+          <path d="M4 18A31 14 0 0 1 66 18V82A31 14 0 0 1 4 82Z" {...p} />
+          <path d="M10 30V80A25 10 0 0 0 60 80V30" {...thin} strokeDasharray="5 3" />
+          <path d="M35 4V60M24 56L35 60L46 56" {...n} /><rect x={29} y={-6} width={12} height={10} {...p} />
+        </g>
+      )
+    case 'tank_cone':
+      return <path d="M0 0H60V58L30 90L0 58Z" {...p} />
+    case 'sphere':
+      return <g><circle cx={30} cy={32} r={30} {...p} /><path d="M10 54L6 70M50 54L54 70" {...n} /></g>
+
     case 'thickener':
       return (
         <g>
@@ -113,6 +126,32 @@ export function SymbolShape({ id, tag = '' }: { id: string; tag?: string }) {
       )
 
     // ---- Size reduction & handling
+    case 'centrifuge':
+      return (
+        <g>
+          <path d="M6 10H86L104 20V30L86 40H6Z" {...p} />
+          <path d="M0 25H104M14 10V40" {...thin} />
+          <path d="M55 40V50" {...n} />
+        </g>
+      )
+    case 'drum_filter':
+      return (
+        <g>
+          <path d="M4 34V58H86V34" {...p} />
+          <circle cx={45} cy={30} r={26} {...p} />
+          <path d="M45 30L64 12" {...thin} /><circle cx={45} cy={30} r={3} fill={INK} />
+          <path d="M4 42H86" {...thin} strokeDasharray="4 3" />
+        </g>
+      )
+    case 'cartridge_filter':
+      return (
+        <g>
+          <path d="M2 10A18 8 0 0 1 38 10V66H2Z" {...p} />
+          {[12, 20, 28].map((x) => <path key={x} d={`M${x} 18V60`} {...thin} strokeDasharray="3 2" />)}
+          <path d="M20 66V76" {...n} />
+        </g>
+      )
+
     case 'crusher':
       return <g><path d="M0 0H60L40 60H20Z" {...p} /><path d="M12 8L26 52M48 8L34 52" {...thin} /></g>
     case 'mill':
@@ -186,6 +225,17 @@ export function SymbolShape({ id, tag = '' }: { id: string; tag?: string }) {
       return <g><rect x={7} y={0} width={16} height={12} {...p} /><path d="M15 12V54M2 50L15 56L28 50" {...n} /></g>
 
     // ---- Heat transfer
+    case 'pump_diaphragm':
+      return <g><circle cx={20} cy={20} r={17} {...p} /><path d="M20 4Q30 20 20 36" {...n} /><path d="M6 20H14M26 20H34" {...thin} /></g>
+    case 'pump_peristaltic':
+      return <g><circle cx={20} cy={20} r={17} {...p} /><path d="M0 30Q4 6 20 6Q36 6 40 30" {...n} /><circle cx={20} cy={20} r={3} fill={INK} /></g>
+    case 'pump_vacuum':
+      return <g><circle cx={20} cy={20} r={17} {...p} /><path d="M8 26L20 8L32 26" {...n} /><circle cx={20} cy={26} r={3} {...thin} /></g>
+    case 'static_mixer':
+      return <g><rect x={0} y={2} width={60} height={16} {...p} /><path d="M6 2L18 18L30 2L42 18L54 2" {...thin} /></g>
+    case 'ejector':
+      return <g><path d="M0 9H20L34 13V17L20 21H0ZM34 13L70 6V24L34 17Z" {...p} /><path d="M24 0V11" {...n} /></g>
+
     case 'hx':
       return <g><circle cx={25} cy={25} r={24} {...p} /><path d="M0 25H10L16 12L28 38L34 25H50" {...n} /></g>
     case 'hx_shell':
@@ -199,6 +249,36 @@ export function SymbolShape({ id, tag = '' }: { id: string; tag?: string }) {
       return <g><rect x={6} y={0} width={28} height={70} {...p} />{[12, 18, 24, 30].map((x) => <path key={x} d={`M${x - 2} 4L${x + 2} 66`} {...thin} />)}</g>
 
     // ---- Valves
+    case 'air_cooler':
+      return (
+        <g>
+          <rect x={0} y={24} width={100} height={20} {...p} />
+          <path d="M4 34H96" {...thin} />
+          {[30, 70].map((x) => <g key={x}><path d={`M${x - 14} 10L${x + 14} 18M${x - 14} 18L${x + 14} 10`} {...thin} /><path d={`M${x} 14V24`} {...thin} /></g>)}
+        </g>
+      )
+    case 'heater_electric':
+      return <g><rect x={1} y={1} width={48} height={48} rx={4} {...p} /><path d="M0 25H10L14 15L20 35L26 15L32 35L36 25H50" {...n} /></g>
+    case 'fired_heater':
+      return (
+        <g>
+          <path d="M2 100V40L18 24H52L68 40V100Z" {...p} />
+          <path d="M28 24V0H42V24" {...p} />
+          <path d="M0 80H20V50H50V40H70" {...thin} />
+          <path d="M28 98Q22 88 30 82Q34 90 35 84Q40 90 36 98" {...thin} />
+        </g>
+      )
+    case 'cooling_tower':
+      return (
+        <g>
+          <path d="M10 90Q24 50 14 10H66Q56 50 70 90Z" {...p} />
+          <path d="M0 30H20M60 80H80" {...n} />
+          <path d="M22 22H58" {...thin} strokeDasharray="4 3" />
+        </g>
+      )
+    case 'coil':
+      return <g><path d="M0 6H8Q12 6 12 14Q12 24 18 24Q24 24 24 14Q24 6 30 6Q36 6 36 14Q36 24 42 24Q46 24 46 14V6H50" {...n} /></g>
+
     case 'v_gate':
       return <path d="M0 0L30 16V0L0 16Z" {...p} />
     case 'v_globe':
@@ -231,12 +311,31 @@ export function SymbolShape({ id, tag = '' }: { id: string; tag?: string }) {
       )
 
     // ---- Instruments
+    case 'v_diaphragm':
+      return <g><path d="M0 8L30 24V8L0 24Z" {...p} /><path d="M5 8Q15 -2 25 8" {...n} /></g>
+    case 'v_pinch':
+      return <g><path d="M0 0L30 16V0L0 16Z" {...p} /><path d="M15 0V4M15 12V16" {...n} strokeWidth={3} /></g>
+    case 'v_knife':
+      return <g><path d="M0 12L30 28V12L0 28Z" {...p} /><path d="M15 20V2M9 2H21" {...n} /></g>
+    case 'v_needle':
+      return <g><path d="M0 10L30 26V10L0 26Z" {...p} /><path d="M10 0H20L15 18Z" fill={INK} stroke={INK} strokeWidth={1} /></g>
+    case 'v_angle':
+      return <g><path d="M0 0V16L8 8Z" {...p} /><path d="M0 16H16L8 8Z" {...p} transform="translate(0 0)" /><path d="M8 8L16 24H0Z" {...p} /></g>
+    case 'v_solenoid':
+      return <g><path d="M0 24L30 40V24L0 40Z" {...p} /><path d="M15 32V14" {...n} /><rect x={6} y={0} width={18} height={14} {...p} /><text x={15} y={11} textAnchor="middle" fontSize={10} fontWeight={700} fill={INK} fontFamily="Arial, sans-serif">S</text></g>
+    case 'v_motor':
+      return <g><path d="M0 26L30 42V26L0 42Z" {...p} /><path d="M15 34V16" {...n} /><circle cx={15} cy={9} r={8} {...p} /><text x={15} y={12.5} textAnchor="middle" fontSize={9.5} fontWeight={700} fill={INK} fontFamily="Arial, sans-serif">M</text></g>
+    case 'rupture_disc':
+      return <g><path d="M12 30V18M12 0V8" {...n} /><path d="M2 18H22M2 10Q12 0 22 10" {...n} /></g>
+
     case 'i_field':
       return bubble(<circle cx={18} cy={18} r={17} {...p} />)
     case 'i_panel':
       return bubble(<g><circle cx={18} cy={18} r={17} {...p} /><path d="M1 18H35" {...n} /></g>)
     case 'i_dcs':
       return bubble(<g><rect x={1} y={1} width={34} height={34} {...p} /><circle cx={18} cy={18} r={17} {...n} /><path d="M1 18H35" {...n} /></g>)
+    case 'i_aux':
+      return bubble(<g><circle cx={18} cy={18} r={17} {...p} /><path d="M1 16H35M1 20H35" {...n} strokeWidth={1.4} /></g>)
     case 'i_plc':
       return bubble(<g><rect x={1} y={1} width={34} height={34} {...p} /><path d="M18 1L35 18L18 35L1 18Z" {...n} /><path d="M1 18H35" {...n} /></g>)
     case 'orifice':
@@ -245,12 +344,40 @@ export function SymbolShape({ id, tag = '' }: { id: string; tag?: string }) {
       return <g><path d="M6 0H18L15 36H9Z" {...p} /><path d="M9 22H15" {...n} strokeWidth={3} /></g>
 
     // ---- Fittings
+    case 'magmeter':
+      return <g><path d="M0 12H6M30 12H36" {...n} /><rect x={6} y={2} width={24} height={20} {...p} /><text x={18} y={16} textAnchor="middle" fontSize={11} fontWeight={700} fill={INK} fontFamily="Arial, sans-serif">M</text></g>
+    case 'coriolis':
+      return <g><path d="M0 24H8V6Q18 -4 28 6V24H36" {...n} /><path d="M12 24V10Q18 4 24 10V24" {...thin} /></g>
+    case 'ultrasonic':
+      return <g><rect x={7} y={0} width={16} height={14} {...p} /><path d="M15 14V30M8 20Q15 26 22 20M5 25Q15 33 25 25" {...thin} /></g>
+    case 'thermowell':
+      return <g><path d="M8 0V8" {...n} /><path d="M4 8H12V30A4 4 0 0 1 4 30Z" {...p} /></g>
+    case 'level_gauge':
+      return <g><path d="M10 0V6M10 58V64M4 6H16M4 58H16" {...n} /><rect x={5} y={6} width={10} height={52} {...p} /><path d="M5 30H15" {...thin} /></g>
+    case 'sample_point':
+      return <g><path d="M12 0V12" {...n} /><path d="M2 12H22L18 30H6Z" {...p} /><text x={12} y={25} textAnchor="middle" fontSize={8} fontWeight={700} fill={INK} fontFamily="Arial, sans-serif">S</text></g>
+
     case 'reducer':
       return <path d="M0 0L20 6V14L0 20Z" {...p} />
     case 'strainer':
       return <g><path d="M0 6H30" {...n} /><path d="M8 6L18 22" {...n} /><rect x={14} y={18} width={10} height={8} transform="rotate(-30 19 22)" {...p} /></g>
     case 'blind':
       return <g><path d="M7 0V34" {...n} /><circle cx={7} cy={9} r={6} fill={INK} stroke={INK} /><circle cx={7} cy={25} r={6} {...p} /></g>
+    case 'flange':
+      return <g><path d="M0 13H12" {...n} /><path d="M4 0V26M8 0V26" {...n} strokeWidth={2.5} /></g>
+    case 'hose':
+      return <path d="M0 8H5Q8 0 11 8Q14 16 17 8Q20 0 23 8Q26 16 29 8H34" {...n} />
+    case 'vent':
+      return <path d="M12 30V8Q12 2 18 2Q24 2 24 8" {...n} />
+    case 'drain':
+      return <g><path d="M12 0V12" {...n} /><path d="M2 12H22L14 22V30H10V22Z" {...p} /></g>
+    case 'spray':
+      return <g><path d="M15 0V10" {...n} /><path d="M9 10H21L18 16H12Z" {...p} /><path d="M15 16V28M13 16L4 28M17 16L26 28" {...thin} strokeDasharray="2 2" /></g>
+    case 'flame_arrestor':
+      return <g><path d="M0 10H6M24 10H30" {...n} /><rect x={6} y={0} width={18} height={20} {...p} />{[10, 15, 20].map((x) => <path key={x} d={`M${x} 2V18`} {...thin} />)}</g>
+    case 'steam_trap':
+      return <g><path d="M0 12H2M22 12H24" {...n} /><circle cx={12} cy={12} r={10} {...p} /><text x={12} y={16} textAnchor="middle" fontSize={11} fontWeight={700} fill={INK} fontFamily="Arial, sans-serif">T</text></g>
+
     case 'node':
       return <circle cx={5} cy={5} r={4} fill={INK} />
 

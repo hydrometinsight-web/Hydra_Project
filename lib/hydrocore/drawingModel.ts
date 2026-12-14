@@ -39,6 +39,9 @@ export const SYMBOLS: SymDef[] = [
   S('pond', 'Pond', 'Vessels & tanks', 120, 34, [[0, 4], [120, 4], [60, 34]], { prefix: 'PD' }),
   S('stockpile', 'Stockpile', 'Vessels & tanks', 100, 50, [[50, 0], [50, 50], [0, 50], [100, 50]], { prefix: 'SP' }),
   S('bin', 'Bin / silo', 'Vessels & tanks', 50, 80, [[25, 0], [25, 80]], { prefix: 'BN' }),
+  S('reactor_jacketed', 'Jacketed reactor', 'Vessels & tanks', 70, 100, [[35, 0], [35, 100], [0, 70], [70, 30]], { prefix: 'R' }),
+  S('tank_cone', 'Cone-bottom tank', 'Vessels & tanks', 60, 90, [[30, 0], [30, 90], [0, 20], [60, 20]], { prefix: 'TK' }),
+  S('sphere', 'Spherical vessel', 'Vessels & tanks', 60, 70, [[30, 0], [30, 70]], { prefix: 'V' }),
 
   // Separation
   S('thickener', 'Thickener / CCD', 'Separation', 120, 60, [[0, 20], [120, 16], [60, 60]], { prefix: 'TH' }),
@@ -48,6 +51,9 @@ export const SYMBOLS: SymDef[] = [
   S('belt_filter', 'Belt filter', 'Separation', 130, 44, [[0, 10], [130, 22], [65, 44]], { prefix: 'FL' }),
   S('flotation', 'Flotation cell', 'Separation', 80, 70, [[0, 40], [80, 14], [40, 70]], { prefix: 'FC' }),
   S('magsep', 'Magnetic separator', 'Separation', 70, 60, [[0, 14], [20, 60], [60, 60]], { prefix: 'MS' }),
+  S('centrifuge', 'Centrifuge / decanter', 'Separation', 110, 50, [[0, 25], [110, 18], [55, 50]], { prefix: 'CF' }),
+  S('drum_filter', 'Rotary drum vacuum filter', 'Separation', 90, 64, [[0, 40], [90, 20], [45, 64]], { prefix: 'FL' }),
+  S('cartridge_filter', 'Cartridge / bag filter', 'Separation', 40, 76, [[0, 20], [40, 56], [20, 76]], { prefix: 'F' }),
 
   // Size reduction & handling
   S('crusher', 'Crusher', 'Size reduction & handling', 60, 60, [[30, 0], [30, 60]], { prefix: 'CR' }),
@@ -67,11 +73,21 @@ export const SYMBOLS: SymDef[] = [
   S('blower', 'Blower / fan', 'Pumps & machines', 40, 40, [[0, 20], [40, 20]], { prefix: 'B' }),
   S('compressor', 'Compressor', 'Pumps & machines', 44, 40, [[0, 20], [44, 20]], { prefix: 'K' }),
   S('agitator', 'Agitator', 'Pumps & machines', 30, 60, [[15, 0]], { prefix: 'AG' }),
+  S('pump_diaphragm', 'Diaphragm pump', 'Pumps & machines', 40, 40, [[0, 20], [40, 20]], { prefix: 'P' }),
+  S('pump_peristaltic', 'Peristaltic (hose) pump', 'Pumps & machines', 40, 40, [[0, 30], [40, 30]], { prefix: 'P' }),
+  S('pump_vacuum', 'Vacuum pump', 'Pumps & machines', 40, 40, [[0, 20], [40, 20]], { prefix: 'P' }),
+  S('static_mixer', 'Static mixer', 'Pumps & machines', 60, 20, [[0, 10], [60, 10]], { prefix: 'MX' }),
+  S('ejector', 'Ejector / eductor', 'Pumps & machines', 70, 30, [[0, 15], [70, 15], [24, 0]], { prefix: 'EJ' }),
 
   // Heat transfer
   S('hx', 'Heat exchanger', 'Heat transfer', 50, 50, [[0, 25], [50, 25], [25, 0], [25, 50]], { prefix: 'E' }),
   S('hx_shell', 'Shell & tube exchanger', 'Heat transfer', 120, 44, [[0, 22], [120, 22], [30, 0], [90, 44]], { prefix: 'E' }),
   S('plate_hx', 'Plate exchanger', 'Heat transfer', 40, 70, [[0, 10], [0, 60], [40, 10], [40, 60]], { prefix: 'E' }),
+  S('air_cooler', 'Air cooler (fin-fan)', 'Heat transfer', 100, 44, [[0, 34], [100, 34]], { prefix: 'E' }),
+  S('heater_electric', 'Electric heater', 'Heat transfer', 50, 50, [[0, 25], [50, 25]], { prefix: 'EH' }),
+  S('fired_heater', 'Fired heater / furnace', 'Heat transfer', 70, 100, [[0, 80], [70, 40], [35, 0]], { prefix: 'H' }),
+  S('cooling_tower', 'Cooling tower', 'Heat transfer', 80, 90, [[0, 30], [80, 80]], { prefix: 'CT' }),
+  S('coil', 'Heating / cooling coil', 'Heat transfer', 50, 30, [[0, 6], [50, 6]], { prefix: 'E' }),
 
   // Valves
   S('v_gate', 'Gate valve', 'Valves', 30, 16, [[0, 8], [30, 8]], { pid: true }),
@@ -83,19 +99,41 @@ export const SYMBOLS: SymDef[] = [
   S('v_3way', 'Three-way valve', 'Valves', 30, 26, [[0, 8], [30, 8], [15, 26]], { pid: true }),
   S('v_control', 'Control valve (diaphragm)', 'Valves', 30, 40, [[0, 32], [30, 32], [15, 4]], { pid: true, prefix: 'FV' }),
   S('v_relief', 'Relief valve (PSV)', 'Valves', 34, 36, [[12, 36], [34, 22]], { pid: true, prefix: 'PSV' }),
+  S('v_diaphragm', 'Diaphragm valve', 'Valves', 30, 24, [[0, 16], [30, 16]], { pid: true }),
+  S('v_pinch', 'Pinch valve', 'Valves', 30, 16, [[0, 8], [30, 8]], { pid: true }),
+  S('v_knife', 'Knife gate valve', 'Valves', 30, 28, [[0, 20], [30, 20]], { pid: true }),
+  S('v_needle', 'Needle valve', 'Valves', 30, 26, [[0, 18], [30, 18]], { pid: true }),
+  S('v_angle', 'Angle valve', 'Valves', 24, 24, [[0, 8], [16, 24]], { pid: true }),
+  S('v_solenoid', 'Solenoid valve', 'Valves', 30, 40, [[0, 32], [30, 32]], { pid: true, prefix: 'XV' }),
+  S('v_motor', 'Motor-operated valve', 'Valves', 30, 42, [[0, 34], [30, 34]], { pid: true, prefix: 'MOV' }),
+  S('rupture_disc', 'Rupture disc', 'Valves', 24, 30, [[12, 30], [12, 0]], { pid: true, prefix: 'PSE' }),
 
   // Instruments (ISA-5.1)
   S('i_field', 'Instrument, field mounted', 'Instruments', 36, 36, [[18, 0], [18, 36], [0, 18], [36, 18]], { pid: true, inside: true, prefix: 'FI' }),
   S('i_panel', 'Instrument, control room', 'Instruments', 36, 36, [[18, 0], [18, 36], [0, 18], [36, 18]], { pid: true, inside: true, prefix: 'FIC' }),
   S('i_dcs', 'DCS function (shared display)', 'Instruments', 36, 36, [[18, 0], [18, 36], [0, 18], [36, 18]], { pid: true, inside: true, prefix: 'FIC' }),
+  S('i_aux', 'Instrument, local panel', 'Instruments', 36, 36, [[18, 0], [18, 36], [0, 18], [36, 18]], { pid: true, inside: true, prefix: 'PI' }),
   S('i_plc', 'PLC / logic function', 'Instruments', 36, 36, [[18, 0], [18, 36], [0, 18], [36, 18]], { pid: true, inside: true, prefix: 'US' }),
   S('orifice', 'Orifice plate', 'Instruments', 20, 30, [[0, 15], [20, 15]], { pid: true, prefix: 'FE' }),
   S('rotameter', 'Variable-area flowmeter', 'Instruments', 24, 36, [[12, 0], [12, 36]], { pid: true, prefix: 'FI' }),
+  S('magmeter', 'Magnetic flowmeter', 'Instruments', 36, 24, [[0, 12], [36, 12]], { pid: true, prefix: 'FE' }),
+  S('coriolis', 'Coriolis flowmeter', 'Instruments', 36, 30, [[0, 24], [36, 24]], { pid: true, prefix: 'FE' }),
+  S('ultrasonic', 'Ultrasonic / radar level', 'Instruments', 30, 30, [[15, 30]], { pid: true, prefix: 'LE' }),
+  S('thermowell', 'Thermowell / temperature element', 'Instruments', 16, 34, [[8, 0]], { pid: true, prefix: 'TE' }),
+  S('level_gauge', 'Level gauge glass', 'Instruments', 20, 64, [[10, 0], [10, 64]], { pid: true, prefix: 'LG' }),
+  S('sample_point', 'Sample point', 'Instruments', 24, 30, [[12, 0]], { pid: true, prefix: 'SC' }),
 
   // Fittings
   S('reducer', 'Reducer', 'Fittings', 20, 20, [[0, 10], [20, 10]], { pid: true }),
   S('strainer', 'Y-strainer', 'Fittings', 30, 26, [[0, 6], [30, 6]], { pid: true }),
   S('blind', 'Spectacle blind', 'Fittings', 14, 34, [[7, 0], [7, 34]], { pid: true }),
+  S('flange', 'Flange pair', 'Fittings', 12, 26, [[0, 13], [12, 13]], { pid: true }),
+  S('hose', 'Flexible hose / expansion joint', 'Fittings', 34, 16, [[0, 8], [34, 8]], { pid: true }),
+  S('vent', 'Vent', 'Fittings', 24, 30, [[12, 30]], { pid: true }),
+  S('drain', 'Drain / funnel', 'Fittings', 24, 30, [[12, 0]], { pid: true }),
+  S('spray', 'Spray nozzle', 'Fittings', 30, 30, [[15, 0]], { pid: true }),
+  S('flame_arrestor', 'Flame arrestor', 'Fittings', 30, 20, [[0, 10], [30, 10]], { pid: true }),
+  S('steam_trap', 'Steam trap', 'Fittings', 24, 24, [[0, 12], [24, 12]], { pid: true }),
   S('node', 'Junction / tee', 'Fittings', 10, 10, [[5, 5]]),
 
   // Annotation
@@ -106,6 +144,20 @@ export const SYMBOLS: SymDef[] = [
 
 export const SYM: Record<string, SymDef> = Object.fromEntries(SYMBOLS.map((s) => [s.id, s]))
 export const SYM_CATS: SymCat[] = ['Vessels & tanks', 'Separation', 'Size reduction & handling', 'Hydromet units', 'Pumps & machines', 'Heat transfer', 'Valves', 'Instruments', 'Fittings', 'Annotation']
+
+/** Palette tab labels and the standard each group is drawn after (simplified). */
+export const CAT_TAB: Record<SymCat, { short: string; std: string }> = {
+  'Vessels & tanks': { short: 'Vessels', std: 'ISO 10628-2 · vessels, tanks, columns' },
+  'Separation': { short: 'Separation', std: 'ISO 10628-2 · filters, centrifuges, separators; mineral-processing units after common industry practice' },
+  'Size reduction & handling': { short: 'Solids', std: 'ISO 10628-2 · size reduction and conveying; mills and kilns after common industry practice' },
+  'Hydromet units': { short: 'Hydromet', std: 'Hydrometallurgy units drawn after common industry practice, in ISO 10628 line style' },
+  'Pumps & machines': { short: 'Pumps', std: 'ISO 10628-2 · pumps, compressors, fans, mixers' },
+  'Heat transfer': { short: 'Heat', std: 'ISO 10628-2 · heat exchangers, heaters, cooling towers' },
+  'Valves': { short: 'Valves', std: 'ISO 10628-2 and ANSI/ISA-5.1 · valve bodies and actuators' },
+  'Instruments': { short: 'Instruments', std: 'ANSI/ISA-5.1 · instrument bubbles and identification letters; primary elements' },
+  'Fittings': { short: 'Fittings', std: 'ISO 10628-2 · piping fittings and specials' },
+  'Annotation': { short: 'Notes', std: 'Drawing practice (ISO 10628-1): connectors, stream numbers, notes' },
+}
 
 export type LineKind = 'process' | 'secondary' | 'utility' | 'signal' | 'pneumatic' | 'data' | 'capillary'
 export const LINE_KINDS: { id: LineKind; label: string; pid?: true }[] = [
@@ -163,6 +215,67 @@ export function rotPt(it: DItem, px: number, py: number): Pt {
   const [rx, ry] = it.rot === 90 ? [-dy, dx] : it.rot === 180 ? [-dx, -dy] : it.rot === 270 ? [dy, -dx] : [dx, dy]
   return { x: Math.round(it.x + cx + rx), y: Math.round(it.y + cy + ry) }
 }
+/** Outward direction of a port: the side of the symbol box it sits on, after rotation. */
+export function portDir(it: DItem, i: number): Pt {
+  const s = SYM[it.sym]
+  const p = s?.ports[i]
+  if (!s || !p || s.ports.length === 1 && s.w <= 12) return { x: 0, y: 0 }
+  const [px, py] = p
+  const dl = px, dr = s.w - px, dt = py, db = s.h - py
+  const m = Math.min(dl, dr, dt, db)
+  let d: Pt = m === dl ? { x: -1, y: 0 } : m === dr ? { x: 1, y: 0 } : m === dt ? { x: 0, y: -1 } : { x: 0, y: 1 }
+  // a port inside the box (e.g. centre) has no preferred side
+  if (m > Math.min(s.w, s.h) / 3) d = { x: 0, y: 0 }
+  const r = it.rot
+  return r === 90 ? { x: -d.y, y: d.x } : r === 180 ? { x: -d.x, y: -d.y } : r === 270 ? { x: d.y, y: -d.x } : d
+}
+
+const STUB = 20
+const simplify = (pts: Pt[]) => {
+  const q = pts.filter((p, i) => i === 0 || p.x !== pts[i - 1].x || p.y !== pts[i - 1].y)
+  return q.filter((p, i) => i === 0 || i === q.length - 1 || !((q[i - 1].x === p.x && p.x === q[i + 1].x) || (q[i - 1].y === p.y && p.y === q[i + 1].y)))
+}
+const segDir = (a: Pt, b: Pt): Pt => ({ x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) })
+
+/**
+ * Orthogonal route from a to b that leaves and enters ports square to the side they sit on:
+ * a port on the left of a symbol is reached from the left, a bottom port from below, and so on.
+ * da / db are the ports' outward directions ({0,0} or undefined for a free end).
+ */
+export function routePorts(a: Pt, da: Pt | undefined, b: Pt, db: Pt | undefined): Pt[] {
+  const A = da && (da.x || da.y) ? { x: a.x + da.x * STUB, y: a.y + da.y * STUB } : a
+  const B = db && (db.x || db.y) ? { x: b.x + db.x * STUB, y: b.y + db.y * STUB } : b
+  const mx = Math.round((A.x + B.x) / 20) * 10, my = Math.round((A.y + B.y) / 20) * 10
+  const mids: Pt[][] = [
+    [{ x: B.x, y: A.y }],
+    [{ x: A.x, y: B.y }],
+    [{ x: mx, y: A.y }, { x: mx, y: B.y }],
+    [{ x: A.x, y: my }, { x: B.x, y: my }],
+  ]
+  let best: Pt[] = [a, b], bestScore = Infinity
+  for (const mid of mids) {
+    const pts = simplify([a, A, ...mid, B, b])
+    let score = 0
+    for (let i = 1; i < pts.length; i++) score += Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y)
+    score += (pts.length - 2) * 30
+    // leaving: the first segment must go out of the port, not back into the symbol
+    if (da && (da.x || da.y)) { const d = segDir(pts[0], pts[1]); if (d.x !== da.x || d.y !== da.y) score += 10000 }
+    // entering: the last segment must arrive from outside, i.e. travel opposite to the port's outward direction
+    if (db && (db.x || db.y)) { const d = segDir(pts[pts.length - 2], pts[pts.length - 1]); if (d.x !== -db.x || d.y !== -db.y) score += 10000 }
+    // no doubling back on itself
+    for (let i = 2; i < pts.length; i++) { const d1 = segDir(pts[i - 2], pts[i - 1]), d2 = segDir(pts[i - 1], pts[i]); if (d1.x === -d2.x && d1.y === -d2.y) score += 5000 }
+    if (score < bestScore) { bestScore = score; best = pts }
+  }
+  return best
+}
+
+/** Route a line between two (optional) item ports. */
+export function routeLine(items: DItem[], a: Pt, from: { item: string; port: number } | undefined, b: Pt, to: { item: string; port: number } | undefined): Pt[] {
+  const f = from && items.find((i) => i.id === from.item)
+  const t = to && items.find((i) => i.id === to.item)
+  return routePorts(a, f ? portDir(f, from!.port) : undefined, b, t ? portDir(t, to!.port) : undefined)
+}
+
 /** Axis-aligned box of an item after rotation. */
 export function itemBox(it: DItem) {
   const s = SYM[it.sym]

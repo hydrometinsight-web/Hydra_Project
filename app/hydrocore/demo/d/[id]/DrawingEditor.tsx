@@ -8,10 +8,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { concOf, type BalanceResult, type Flowsheet } from '@/lib/hydrocore/flowsheet'
 import {
   SYMBOLS, SYM, SYM_CATS, LINE_KINDS, SHEET_W, SHEET_H, FRAME, TB_W, TB_H,
-  dId, emptyDrawing, itemBox, nextTag, portXY,
-  type DItem, type DLine, type Drawing, type DrawingKind, type LineKind, type Pt, type Rot, type TitleBlock,
+  CAT_TAB, dId, emptyDrawing, itemBox, nextTag, portDir, portXY, routeLine,
+  type DItem, type DLine, type Drawing, type DrawingKind, type LineKind, type Pt, type Rot, type SymCat, type TitleBlock,
 } from '@/lib/hydrocore/drawingModel'
-import { orthoRoute, pfdFromFlowsheet, pidFromPfd } from '@/lib/hydrocore/drawingAuto'
+import { pfdFromFlowsheet, pidFromPfd } from '@/lib/hydrocore/drawingAuto'
 import { SymbolShape, INK, PAPER } from './Symbols'
 
 type Fmt = { num: (v: number) => string; flowOut: (v: number) => number; massOut: (v: number) => number; flowUnit: string; massUnit: string }
@@ -60,9 +60,29 @@ function reattach(lines: DLine[], items: DItem[], touched: Set<string>, orig: DL
     if (hitFrom) fix(0, 1, portXY(byId[l.from!.item], l.from!.port))
     if (hitTo) fix(pts.length - 1, pts.length - 2, portXY(byId[l.to!.item], l.to!.port))
     const ortho = pts.every((p, i) => i === 0 || p.x === pts[i - 1].x || p.y === pts[i - 1].y)
-    if (!ortho) pts = orthoRoute(pts[0], pts[pts.length - 1])
+    if (!ortho || !squareToPorts(pts, l, byId)) pts = routeLine(items, pts[0], l.from, pts[pts.length - 1], l.to)
     return { ...l, pts }
   })
+}
+
+/** True when the line leaves its start port and enters its end port square to the symbol side. */
+function squareToPorts(pts: Pt[], l: DLine, byId: Record<string, DItem>) {
+  const sd = (a: Pt, b: Pt) => ({ x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) })
+  if (pts.length < 2) return true
+  if (l.from && byId[l.from.item]) {
+    const d = portDir(byId[l.from.item], l.from.port), s = sd(pts[0], pts[1])
+    if ((d.x || d.y) && (s.x !== d.x || s.y !== d.y)) return false
+  }
+  if (l.to && byId[l.to.item]) {
+    const d = portDir(byId[l.to.item], l.to.port), s = sd(pts[pts.length - 2], pts[pts.length - 1])
+    if ((d.x || d.y) && (s.x !== -d.x || s.y !== -d.y)) return false
+  }
+  return true
+}
+
+/** Re-route every line that ends on a symbol, so it meets each port square to the symbol side. */
+export function rerouteAll(d: Drawing): Drawing {
+  return { ...d, lines: d.lines.map((l) => (l.from || l.to ? { ...l, pts: routeLine(d.items, l.pts[0], l.from, l.pts[l.pts.length - 1], l.to) } : l)) }
 }
 
 function pathOf(pts: Pt[]) {
@@ -268,8 +288,9 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     let pts = [...draft.pts]
     if (endPt) {
       const last = pts[pts.length - 1]
-      if (last.x !== endPt.x && last.y !== endPt.y) pts.push({ x: endPt.x, y: last.y })
-      pts.push(endPt)
+      // route the final leg so it enters the end port square to the symbol side (and leaves the start port the same way)
+      const route = pts.length === 1 ? routeLine(d.items, last, draft.from, endPt, end) : routeLine(d.items, last, undefined, endPt, end)
+      pts = [...pts.slice(0, -1), ...route]
     }
     pts = pts.filter((p, i) => i === 0 || p.x !== pts[i - 1].x || p.y !== pts[i - 1].y)
     if (pts.length >= 2) {
@@ -647,7 +668,8 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
         onLine={(p) => selLine && patchLine(selLine.id, p)}
         onTitle={(t) => set({ ...d, title: t })}
         onRotate={() => selItem && rotate(selItem.id)}
-        onStraighten={() => selLine && patchLine(selLine.id, { pts: orthoRoute(selLine.pts[0], selLine.pts[selLine.pts.length - 1]) })}
+        onStraighten={() => selLine && patchLine(selLine.id, { pts: routeLine(d.items, selLine.pts[0], selLine.from, selLine.pts[selLine.pts.length - 1], selLine.to) })}
+        onRerouteAll={() => set(rerouteAll(d))}
         onDelete={removeSel}
         sheets={sheets.filter((x) => x.id !== sheetId)}
         onGoSheet={onGoSheet}
@@ -777,39 +799,50 @@ function MenuBtn({ onClick, children }: { onClick: () => void; children: React.R
 
 function Palette({ symbols, onPick }: { symbols: typeof SYMBOLS; onPick: (id: string) => void }) {
   const [q, setQ] = useState('')
-  const list = symbols.filter((s) => !q || s.label.toLowerCase().includes(q.toLowerCase()) || s.cat.toLowerCase().includes(q.toLowerCase()))
+  const cats = SYM_CATS.filter((c) => symbols.some((s) => s.cat === c))
+  const [tab, setTab] = useState<SymCat>(cats[0])
+  const cur = cats.includes(tab) ? tab : cats[0]
+  const ql = q.trim().toLowerCase()
+  const list = ql ? symbols.filter((s) => s.label.toLowerCase().includes(ql) || s.cat.toLowerCase().includes(ql) || (s.prefix || '').toLowerCase() === ql) : symbols.filter((s) => s.cat === cur)
   return (
     <aside className="hidden min-h-0 flex-col border-r border-[#1f2b45] bg-[#0b1220] lg:flex">
-      <div className="p-3">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search symbols…" aria-label="Search symbols"
+      <div className="space-y-2 p-3 pb-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search all symbols…" aria-label="Search symbols"
           className="h-8 w-full rounded-md border border-[#1f2b45] bg-[#111c33] px-2 text-xs text-white placeholder:text-slate-500 focus:border-[#93D419] focus:outline-none" />
+        <div role="tablist" aria-label="Symbol groups" className="grid grid-cols-3 gap-1">
+          {cats.map((c) => {
+            const on = !ql && c === cur
+            return (
+              <button key={c} type="button" role="tab" aria-selected={on} title={`${c} (${symbols.filter((s) => s.cat === c).length})`}
+                onClick={() => { setTab(c); setQ('') }}
+                className={`h-7 truncate rounded-md px-1 text-[10.5px] font-semibold ${on ? 'bg-[#93D419] text-[#0b1220]' : 'border border-[#1f2b45] text-slate-400 hover:border-slate-500 hover:text-white'}`}>
+                {CAT_TAB[c].short}
+              </button>
+            )
+          })}
+        </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }}>
-        {SYM_CATS.map((cat) => {
-          const items = list.filter((s) => s.cat === cat)
-          if (!items.length) return null
-          return (
-            <div key={cat} className="mb-3">
-              <div className="px-1 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">{cat}</div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {items.map((s) => {
-                  const k = Math.min(36 / s.w, 36 / s.h, 1)
-                  return (
-                    <button key={s.id} type="button" title={s.label} draggable
-                      onDragStart={(e) => { e.dataTransfer.setData('text/hc-sym', s.id); e.dataTransfer.effectAllowed = 'copy' }}
-                      onClick={() => onPick(s.id)}
-                      className="flex flex-col items-center gap-1 rounded-lg border border-[#1f2b45] bg-white p-1.5 hover:border-[#93D419]">
-                      <svg width={44} height={40} viewBox={`${-(44 / k - s.w) / 2} ${-(40 / k - s.h) / 2} ${44 / k} ${40 / k}`} aria-hidden="true">
-                        {s.id === 'text' ? <text x={10} y={15} fontSize={14} fill={INK}>Aa</text> : <SymbolShape id={s.id} tag={s.prefix ? `${s.prefix}-101` : s.id === 'stream_no' ? '1' : 'TO'} />}
-                      </svg>
-                      <span className="line-clamp-2 text-center text-[9.5px] leading-tight text-slate-700">{s.label}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })}
+      <div className="mx-3 mb-2 rounded-md bg-[#1a2744] px-2 py-1.5 text-[10px] leading-snug text-slate-400">
+        {ql ? `${list.length} result${list.length === 1 ? '' : 's'} across all groups` : <><b className="text-slate-300">{cur}</b> · {CAT_TAB[cur].std}</>}
+      </div>
+      <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }}>
+        <div className="grid grid-cols-3 gap-1.5">
+          {list.map((s) => {
+            const k = Math.min(36 / s.w, 36 / s.h, 1)
+            return (
+              <button key={s.id} type="button" title={`${s.label} · ${CAT_TAB[s.cat].std.split(' · ')[0]}`} draggable
+                onDragStart={(e) => { e.dataTransfer.setData('text/hc-sym', s.id); e.dataTransfer.effectAllowed = 'copy' }}
+                onClick={() => onPick(s.id)}
+                className="flex flex-col items-center gap-1 rounded-lg border border-[#1f2b45] bg-white p-1.5 hover:border-[#93D419]">
+                <svg width={44} height={40} viewBox={`${-(44 / k - s.w) / 2} ${-(40 / k - s.h) / 2} ${44 / k} ${40 / k}`} aria-hidden="true">
+                  {s.id === 'text' ? <text x={10} y={15} fontSize={14} fill={INK}>Aa</text> : <SymbolShape id={s.id} tag={s.prefix ? `${s.prefix}-101` : s.id === 'stream_no' ? '1' : 'TO'} />}
+                </svg>
+                <span className="line-clamp-2 text-center text-[9.5px] leading-tight text-slate-700">{s.label}</span>
+              </button>
+            )
+          })}
+          {!list.length && <p className="col-span-3 px-1 py-4 text-center text-xs text-slate-500">No symbols match.</p>}
+        </div>
       </div>
     </aside>
   )
@@ -820,11 +853,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 const inputCls = 'h-8 w-full rounded-md border border-[#1f2b45] bg-[#0b1220] px-2 text-xs font-normal text-white focus:border-[#93D419] focus:outline-none'
 
-function Inspector({ kind, item, line, title, kinds, onItem, onLine, onTitle, onRotate, onStraighten, onDelete, counts, sheets, onGoSheet, onPair, flowIn }: {
+function Inspector({ kind, item, line, title, kinds, onItem, onLine, onTitle, onRotate, onStraighten, onRerouteAll, onDelete, counts, sheets, onGoSheet, onPair, flowIn }: {
   kind: DrawingKind; item?: DItem; line?: DLine; title: TitleBlock; kinds: typeof LINE_KINDS
   sheets: SheetInfo[]; onGoSheet?: (id: string, tag: string) => void; onPair?: (item: DItem) => void; flowIn: boolean
   onItem: (p: Partial<DItem>) => void; onLine: (p: Partial<DLine>) => void; onTitle: (t: TitleBlock) => void
-  onRotate: () => void; onStraighten: () => void; onDelete: () => void; counts: { items: number; lines: number }
+  onRotate: () => void; onStraighten: () => void; onRerouteAll: () => void; onDelete: () => void; counts: { items: number; lines: number }
 }) {
   return (
     <aside className="hidden min-h-0 overflow-y-auto border-l border-[#1f2b45] bg-[#0b1220] p-4 lg:block" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }}>
@@ -911,6 +944,7 @@ function Inspector({ kind, item, line, title, kinds, onItem, onLine, onTitle, on
             <Field label="Checked"><input value={title.checked} onChange={(e) => onTitle({ ...title, checked: e.target.value.slice(0, 40) })} className={inputCls} /></Field>
           </div>
           <p className="pt-1 text-[11px] text-slate-500">{counts.items} symbols · {counts.lines} lines</p>
+          {counts.lines > 0 && <button type="button" onClick={onRerouteAll} title="Re-route every line that ends on a symbol so it meets the nozzle square to the symbol side" className="h-8 w-full rounded-md border border-[#1f2b45] text-xs font-semibold text-slate-200 hover:bg-white/5">Re-route all connections</button>}
           <div className="rounded-lg border border-[#1f2b45] p-3">
             <div className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">Line legend</div>
             <svg width="100%" viewBox={`0 0 220 ${kinds.length * 20}`} aria-hidden="true" style={{ background: PAPER, borderRadius: 6 }}>

@@ -1,7 +1,7 @@
 // Builds a PFD sheet from a HydroCore flowsheet, and a P&ID starting point from a PFD.
 import { EQUIPMENT, UNIT_TYPES, type Flowsheet, type Unit } from './flowsheet'
 import {
-  SYM, SHEET_W, SHEET_H, FRAME, TB_H, dId, emptyDrawing, nextTag, portXY,
+  SYM, SHEET_W, SHEET_H, FRAME, TB_H, dId, emptyDrawing, nextTag, portXY, routeLine,
   type DItem, type DLine, type Drawing, type Pt,
 } from './drawingModel'
 
@@ -107,7 +107,7 @@ export function pfdFromFlowsheet(fs: Flowsheet, prev?: Drawing): Drawing {
       items.push(conn)
       b = portXY(conn, 0); to = { item: conn.id, port: 0 }
     }
-    lines.push({ id: dId('l'), kind: 'process', pts: orthoRoute(a, b), from, to, arrow: true })
+    lines.push({ id: dId('l'), kind: 'process', pts: routeLine(items, a, from, b, to), from, to, arrow: true })
     n++
     // stream number diamond on the first horizontal run
     const pts = lines[lines.length - 1].pts
