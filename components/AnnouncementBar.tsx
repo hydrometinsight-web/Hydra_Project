@@ -8,7 +8,7 @@ import { usePathname } from 'next/navigation'
 const KEY = 'hmi-announce-hydrocore-v2'
 
 /** Which design the live site shows. Options A-D are drawn by HydroCoreBar below. */
-export const LIVE_VARIANT: Variant = 'A'
+export const LIVE_VARIANT: Variant = 'D3'
 export type Variant = 'A' | 'B' | 'C' | 'D' | 'D1' | 'D2' | 'D3' | 'D4'
 
 const FEATURES = ['Mass balance with recycles', 'SX McCabe-Thiele staging', 'PFD & P&ID drawings', 'Electrowinning & reagent dosing']
