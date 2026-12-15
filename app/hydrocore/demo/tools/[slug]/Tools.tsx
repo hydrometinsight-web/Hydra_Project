@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { METALS, REAGENTS, electrowinning, currentFor, neutralisation, slurry, sxStages, isoOrg, type IsoPoint } from '@/lib/hydrocore/calcs'
+import { METALS, REAGENTS, electrowinning, currentFor, neutralisation, slurry, type IsoPoint } from '@/lib/hydrocore/calcs'
 
-const card = 'rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5'
-const fmt = (v: number, d = 2) =>
+export const card = 'rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5'
+export const fmt = (v: number, d = 2) =>
   !isFinite(v) ? '—' : Math.abs(v) >= 1000 ? v.toLocaleString('en-GB', { maximumFractionDigits: 0 }) : v.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: Math.abs(v) < 10 ? Math.min(d, 2) : 0 })
 
-function Num({ label, unit, value, onChange, min = 0, max, step }: { label: string; unit?: string; value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number }) {
+export function Num({ label, unit, value, onChange, min = 0, max, step }: { label: string; unit?: string; value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number }) {
   const [t, setT] = useState(String(value))
   useEffect(() => { if (Number(t) !== value) setT(String(value)) }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -31,7 +31,7 @@ function Num({ label, unit, value, onChange, min = 0, max, step }: { label: stri
   )
 }
 
-function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
+export function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
   return (
     <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">
       {label}
@@ -42,7 +42,7 @@ function Pick({ label, value, onChange, options }: { label: string; value: strin
   )
 }
 
-function Big({ label, value, unit, accent }: { label: string; value: string; unit?: string; accent?: boolean }) {
+export function Big({ label, value, unit, accent }: { label: string; value: string; unit?: string; accent?: boolean }) {
   return (
     <div className="rounded-xl border border-[#1f2b45] bg-[#0b1220] p-4">
       <div className="text-xs text-slate-400">{label}</div>
@@ -51,7 +51,7 @@ function Big({ label, value, unit, accent }: { label: string; value: string; uni
   )
 }
 
-const Note = ({ children }: { children: React.ReactNode }) => <p className="text-xs leading-relaxed text-slate-500">{children}</p>
+export const Note = ({ children }: { children: React.ReactNode }) => <p className="text-xs leading-relaxed text-slate-500">{children}</p>
 
 /* ---------- Electrowinning ---------- */
 export function EwTool() {
@@ -173,102 +173,12 @@ export function SlurryTool() {
 }
 
 /* ---------- SX staging ---------- */
-const EXAMPLE_ISO: IsoPoint[] = [
+export const EXAMPLE_ISO: IsoPoint[] = [
   { aq: 0.1, org: 1.5 }, { aq: 0.3, org: 4.0 }, { aq: 0.6, org: 6.5 }, { aq: 1.0, org: 8.2 },
   { aq: 2.0, org: 10.2 }, { aq: 3.0, org: 11.2 }, { aq: 4.0, org: 11.8 }, { aq: 6.0, org: 12.4 },
 ]
 
-export function SxTool() {
-  const [pts, setPts] = useState<IsoPoint[]>(EXAMPLE_ISO)
-  const [feed, setFeed] = useState(3)
-  const [raff, setRaff] = useState(0.3)
-  const [oa, setOa] = useState(0.4)
-  const [barren, setBarren] = useState(1.0)
-  const r = useMemo(() => sxStages({ pts, feedAq: feed, raffAq: raff, oa, barrenOrg: barren }), [pts, feed, raff, oa, barren])
-  const sorted = [...pts].sort((a, b) => a.aq - b.aq)
-
-  // chart
-  const W = 620, H = 400, L = 56, B = 44, T = 16, R = 16
-  const xMax = Math.max(feed, ...sorted.map((p) => p.aq)) * 1.05
-  const yMax = Math.max(r.loaded, ...sorted.map((p) => p.org)) * 1.1
-  const sx = (v: number) => L + (v / xMax) * (W - L - R)
-  const sy = (v: number) => H - B - (v / yMax) * (H - B - T)
-  const isoPath = Array.from({ length: 80 }, (_, i) => { const a = (xMax * i) / 79; return `${i ? 'L' : 'M'}${sx(a).toFixed(1)} ${sy(isoOrg(sorted, a)).toFixed(1)}` }).join('')
-  const ticks = (max: number) => { const step = max > 8 ? 2 : max > 4 ? 1 : 0.5; return Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => +(i * step).toFixed(2)) }
-  const stepPath = r.steps.flat().map((p, i) => `${i ? 'L' : 'M'}${sx(p.aq).toFixed(1)} ${sy(p.org).toFixed(1)}`).join('')
-
-  return (
-    <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
-      <div className="flex flex-col gap-5">
-        <section className={`${card} flex flex-col gap-4`}>
-          <h2 className="text-sm font-bold">Operating conditions</h2>
-          <div className="grid grid-cols-2 gap-3">
-            <Num label="PLS, metal" unit="g/L" value={feed} onChange={setFeed} />
-            <Num label="Target raffinate" unit="g/L" value={raff} onChange={setRaff} />
-            <Num label="O/A ratio" value={oa} onChange={setOa} />
-            <Num label="Barren organic" unit="g/L" value={barren} onChange={setBarren} />
-          </div>
-        </section>
-        <section className={card}>
-          <div className="mb-3 flex items-center">
-            <h2 className="text-sm font-bold">Extraction isotherm</h2>
-            <button type="button" onClick={() => setPts(EXAMPLE_ISO)} className="ml-auto text-xs text-slate-400 hover:text-white">Reset example</button>
-          </div>
-          <table className="w-full text-xs">
-            <thead><tr className="text-slate-500"><th className="pb-1 text-left font-semibold">#</th><th className="pb-1 text-right font-semibold">Aqueous g/L</th><th className="pb-1 text-right font-semibold">Organic g/L</th><th /></tr></thead>
-            <tbody>
-              {pts.map((p, i) => (
-                <tr key={i}>
-                  <td className="py-1 text-slate-500">{i + 1}</td>
-                  <td className="py-1 pl-2"><IsoIn value={p.aq} onChange={(v) => setPts(pts.map((q, j) => (j === i ? { ...q, aq: v } : q)))} label={`Point ${i + 1} aqueous`} /></td>
-                  <td className="py-1 pl-2"><IsoIn value={p.org} onChange={(v) => setPts(pts.map((q, j) => (j === i ? { ...q, org: v } : q)))} label={`Point ${i + 1} organic`} /></td>
-                  <td className="py-1 pl-1 text-right"><button type="button" aria-label={`Remove point ${i + 1}`} onClick={() => setPts(pts.filter((_, j) => j !== i))} className="px-1 text-slate-500 hover:text-red-300">×</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <button type="button" onClick={() => setPts([...pts, { aq: (sorted[sorted.length - 1]?.aq ?? 0) + 1, org: sorted[sorted.length - 1]?.org ?? 0 }])} className="mt-3 h-9 w-full rounded-md border border-[#1f2b45] text-sm font-semibold text-[#38bdf8] hover:bg-white/5">+ Add point</button>
-          <p className="mt-3 text-xs text-slate-500">The points shown are an example isotherm. Paste your own shake-out test results.</p>
-        </section>
-      </div>
-      <div className="flex flex-col gap-5">
-        <section className={card}>
-          <h2 className="mb-2 text-sm font-bold">McCabe-Thiele diagram</h2>
-          <svg role="img" aria-label="McCabe-Thiele diagram" viewBox={`0 0 ${W} ${H}`} className="w-full">
-            {ticks(yMax).map((v) => <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke="#1f2b45" /><text x={L - 8} y={sy(v) + 4} textAnchor="end" fontSize="11" fill="#94a3b8" fontFamily="ui-monospace, monospace">{v}</text></g>)}
-            {ticks(xMax).map((v) => <text key={`x${v}`} x={sx(v)} y={H - B + 18} textAnchor="middle" fontSize="11" fill="#94a3b8" fontFamily="ui-monospace, monospace">{v}</text>)}
-            <path d={`M${L} ${T}V${H - B}H${W - R}`} stroke="#475569" fill="none" />
-            <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize="12" fill="#cbd5e1">Aqueous, g/L</text>
-            <text x={14} y={(T + H - B) / 2} textAnchor="middle" fontSize="12" fill="#cbd5e1" transform={`rotate(-90 14 ${(T + H - B) / 2})`}>Organic, g/L</text>
-            <path d={isoPath} stroke="#93D419" strokeWidth="2.5" fill="none" />
-            {sorted.map((p, i) => <circle key={i} cx={sx(p.aq)} cy={sy(p.org)} r="3.5" fill="#0b1220" stroke="#93D419" strokeWidth="2" />)}
-            <line x1={sx(raff)} y1={sy(barren)} x2={sx(feed)} y2={sy(r.loaded)} stroke="#38bdf8" strokeWidth="2.5" />
-            {stepPath && <path d={stepPath} stroke="#fff" strokeWidth="1.5" fill="none" />}
-            {r.steps.map((s, i) => <text key={i} x={sx(s[1].aq) - 6} y={sy(s[1].org) - 6} textAnchor="end" fontSize="11" fill="#fff" fontFamily="ui-monospace, monospace">{i + 1}</text>)}
-            <g fontSize="11" fill="#cbd5e1"><line x1={W - 200} x2={W - 182} y1={T + 12} y2={T + 12} stroke="#93D419" strokeWidth="2.5" /><text x={W - 176} y={T + 16}>Isotherm</text><line x1={W - 110} x2={W - 92} y1={T + 12} y2={T + 12} stroke="#38bdf8" strokeWidth="2.5" /><text x={W - 86} y={T + 16}>Operating line</text></g>
-          </svg>
-        </section>
-        <section className={card}>
-          {r.ok ? (
-            <div className="grid gap-3 sm:grid-cols-4">
-              <Big label="Theoretical stages" value={fmt(r.stages, 2)} accent />
-              <Big label="Stages to install" value={String(r.wholeStages)} />
-              <Big label="Loaded organic" value={fmt(r.loaded, 2)} unit="g/L" />
-              <Big label="Extraction" value={fmt(((feed - raff) / feed) * 100, 1)} unit="%" />
-            </div>
-          ) : (
-            <ul className="list-disc space-y-1 pl-5 text-sm text-amber-200">{r.errors.map((e) => <li key={e}>{e}</li>)}</ul>
-          )}
-          <p className="mt-3 text-xs leading-relaxed text-slate-500">
-            Counter-current extraction, stepped from the feed end. Operating line: organic = barren + (aqueous − raffinate) / (O/A). Real mixer-settlers reach 85–95% of equilibrium, so allow for stage efficiency when choosing the number of stages.
-          </p>
-        </section>
-      </div>
-    </div>
-  )
-}
-
-function IsoIn({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+export function IsoIn({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
   const [t, setT] = useState(String(value))
   useEffect(() => { if (Number(t) !== value) setT(String(value)) }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
