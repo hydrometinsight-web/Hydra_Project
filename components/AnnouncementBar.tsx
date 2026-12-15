@@ -230,7 +230,7 @@ function BarD({ variant, onDismiss }: { variant: 'D1' | 'D2' | 'D3' | 'D4'; onDi
     return (
       <div className={BG}>
         <Dots mask="radial-gradient(ellipse at center, #000 0%, transparent 70%)" />
-        <div className="relative mx-auto flex max-w-3xl flex-col items-center px-10 py-3.5 text-center">
+        <div className="relative mx-auto flex max-w-5xl flex-col items-center px-10 py-3.5 text-center">
           <div className="flex items-center gap-2.5">
             <SiteLogo size={30} />
             <span className="text-xl font-extrabold tracking-tight text-white">HydroCore</span>
