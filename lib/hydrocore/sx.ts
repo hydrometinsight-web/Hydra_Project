@@ -160,3 +160,62 @@ export function oaSweep(p: ExtractionIn, oaMin: number, n = 28) {
     return { oa, stages: r.ok ? r.stages : NaN }
   }).filter((x) => isFinite(x.stages))
 }
+
+/* ---------------- Isotherm models ---------------- */
+
+export type IsoKind = 'points' | 'langmuir' | 'freundlich' | 'linear'
+/** Langmuir: org = qmax·K·aq / (1 + K·aq). Freundlich: org = Kf·aq^(1/n). Linear: org = D·aq. */
+export type IsoModel = { kind: IsoKind; qmax: number; K: number; Kf: number; n: number; D: number }
+export const DEFAULT_MODEL: IsoModel = { kind: 'points', qmax: 13, K: 2, Kf: 8, n: 3, D: 3 }
+
+export function modelOrg(m: IsoModel, aq: number) {
+  if (aq <= 0) return 0
+  if (m.kind === 'langmuir') return (m.qmax * m.K * aq) / (1 + m.K * aq)
+  if (m.kind === 'freundlich') return m.Kf * Math.pow(aq, 1 / (m.n || 1))
+  return m.D * aq
+}
+
+/** The isotherm the calculation uses: the measured points, or the model sampled densely up to xMax. */
+export function effectiveIso(pts: IsoPoint[], m: IsoModel, xMax: number): IsoPoint[] {
+  if (m.kind === 'points') return pts
+  const top = Math.max(xMax, ...pts.map((p) => p.aq), 1e-3) * 1.2
+  return Array.from({ length: 160 }, (_, i) => { const aq = (top * (i + 1)) / 160; return { aq, org: modelOrg(m, aq) } })
+}
+
+function linreg(x: number[], y: number[]) {
+  const n = x.length, mx = x.reduce((a, b) => a + b, 0) / n, my = y.reduce((a, b) => a + b, 0) / n
+  let sxy = 0, sxx = 0
+  for (let i = 0; i < n; i++) { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) ** 2 }
+  const slope = sxx > 0 ? sxy / sxx : NaN
+  return { slope, intercept: my - slope * mx }
+}
+
+/** R² of a model against the measured points, on organic loading. */
+export function r2(pts: IsoPoint[], m: IsoModel) {
+  const p = pts.filter((q) => q.aq > 0)
+  if (p.length < 2) return NaN
+  const mean = p.reduce((a, q) => a + q.org, 0) / p.length
+  const ssTot = p.reduce((a, q) => a + (q.org - mean) ** 2, 0)
+  const ssRes = p.reduce((a, q) => a + (q.org - modelOrg(m, q.aq)) ** 2, 0)
+  return ssTot > 0 ? 1 - ssRes / ssTot : NaN
+}
+
+/** Fit a model to measured points (linearised least squares). Returns null if the points do not support it. */
+export function fitModel(pts: IsoPoint[], kind: Exclude<IsoKind, 'points'>, base: IsoModel): IsoModel | null {
+  const p = pts.filter((q) => q.aq > 0 && q.org > 0)
+  if (p.length < 2) return null
+  if (kind === 'linear') {
+    const D = p.reduce((a, q) => a + q.aq * q.org, 0) / p.reduce((a, q) => a + q.aq * q.aq, 0)
+    return isFinite(D) && D > 0 ? { ...base, kind, D } : null
+  }
+  if (kind === 'freundlich') {
+    const { slope, intercept } = linreg(p.map((q) => Math.log(q.aq)), p.map((q) => Math.log(q.org)))
+    if (!(slope > 0) || !isFinite(intercept)) return null
+    return { ...base, kind, Kf: Math.exp(intercept), n: 1 / slope }
+  }
+  // Langmuir, linearised as aq/org = 1/(qmax·K) + aq/qmax
+  const { slope, intercept } = linreg(p.map((q) => q.aq), p.map((q) => q.aq / q.org))
+  if (!(slope > 0) || !(intercept > 0)) return null
+  const qmax = 1 / slope
+  return { ...base, kind, qmax, K: 1 / (qmax * intercept) }
+}

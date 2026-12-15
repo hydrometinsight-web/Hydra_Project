@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isoOrg, type IsoPoint } from '@/lib/hydrocore/calcs'
-import { extractionStages, stripStages, minOA, oaSweep, type StageRow } from '@/lib/hydrocore/sx'
+import { extractionStages, stripStages, minOA, oaSweep, effectiveIso, fitModel, r2, DEFAULT_MODEL, type StageRow, type IsoModel, type IsoKind } from '@/lib/hydrocore/sx'
 import { Num, Big, Pick, card, fmt, IsoIn, EXAMPLE_ISO } from './Tools'
 
 /** Example strip isotherm (copper, high-acid spent electrolyte). Replace with your own strip test data. */
@@ -14,13 +14,18 @@ type Case = {
   project: string; caseName: string; author: string; metal: string; extractant: string; notes: string
   iso: IsoPoint[]; feed: number; raff: number; oa: number; barren: number; eff: number; flow: number; avail: number
   strip: boolean; stripIso: IsoPoint[]; spent: number; advance: number; soa: number; seff: number
+  isoModel: IsoModel; stripModel: IsoModel
 }
 const DEFAULT: Case = {
   project: '', caseName: 'Base case', author: '', metal: 'Cu', extractant: 'Aldoxime / ketoxime, 20% v/v (example)', notes: '',
   iso: EXAMPLE_ISO, feed: 3, raff: 0.3, oa: 0.4, barren: 1.0, eff: 90, flow: 500, avail: 95,
   strip: true, stripIso: EXAMPLE_STRIP, spent: 35, advance: 50, soa: 2.2, seff: 90,
+  isoModel: DEFAULT_MODEL, stripModel: { ...DEFAULT_MODEL, qmax: 6, K: 0.02, Kf: 0.002, n: 0.5, D: 0.04 },
 }
 const KEY = 'hc-sx-case-v1'
+const MODEL_OPTS: [IsoKind, string][] = [['points', 'Test points'], ['langmuir', 'Langmuir'], ['freundlich', 'Freundlich'], ['linear', 'Linear D']]
+const MODEL_EQ: Record<IsoKind, string> = { points: '', langmuir: 'org = qmax·K·aq / (1 + K·aq)', freundlich: 'org = Kf · aq^(1/n)', linear: 'org = D · aq' }
+const modelText = (m: IsoModel, pts: IsoPoint[]) => m.kind === 'points' ? 'Test points, linear interpolation' : m.kind === 'langmuir' ? `Langmuir: qmax = ${+m.qmax.toPrecision(4)} g/L, K = ${+m.K.toPrecision(4)} L/g (R² ${r2(pts, m).toFixed(3)})` : m.kind === 'freundlich' ? `Freundlich: Kf = ${+m.Kf.toPrecision(4)}, n = ${+m.n.toPrecision(4)} (R² ${r2(pts, m).toFixed(3)})` : `Linear: D = ${+m.D.toPrecision(4)} (R² ${r2(pts, m).toFixed(3)})`
 const METAL_OPTS: [string, string][] = [['Cu', 'Copper'], ['Zn', 'Zinc'], ['Ni', 'Nickel'], ['Co', 'Cobalt'], ['U', 'Uranium'], ['REE', 'Rare earths'], ['Other', 'Other']]
 
 /* ---------------- charts ---------------- */
@@ -33,8 +38,8 @@ const TH = {
 const niceStep = (max: number) => { const raw = max / 6; const p = Math.pow(10, Math.floor(Math.log10(raw))); const m = raw / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p }
 const ticksFrom = (min: number, max: number) => { const s = niceStep(max - min); const out: number[] = []; for (let v = Math.ceil(min / s) * s; v <= max + 1e-9; v += s) out.push(+v.toFixed(6)); return out }
 
-function McCabe({ title, iso, op, path, xMin = 0, xMax, yMax, theme, labelSide = 'left' }: {
-  title: string; iso: IsoPoint[]; op: [IsoPoint, IsoPoint]; path: IsoPoint[]; xMin?: number; xMax: number; yMax: number; theme: Theme; labelSide?: 'left' | 'inside'
+function McCabe({ title, iso, dots, op, path, xMin = 0, xMax, yMax, theme, labelSide = 'left' }: {
+  title: string; iso: IsoPoint[]; dots: IsoPoint[]; op: [IsoPoint, IsoPoint]; path: IsoPoint[]; xMin?: number; xMax: number; yMax: number; theme: Theme; labelSide?: 'left' | 'inside'
 }) {
   const c = TH[theme]
   const W = 620, H = 380, L = 56, B = 44, T = 16, R = 16
@@ -53,12 +58,12 @@ function McCabe({ title, iso, op, path, xMin = 0, xMax, yMax, theme, labelSide =
       <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize="12" fill={c.label} fontFamily="Inter, Arial, sans-serif">Aqueous, g/L</text>
       <text x={14} y={(T + H - B) / 2} textAnchor="middle" fontSize="12" fill={c.label} fontFamily="Inter, Arial, sans-serif" transform={`rotate(-90 14 ${(T + H - B) / 2})`}>Organic, g/L</text>
       <path d={isoPath} stroke={c.iso} strokeWidth="2.5" fill="none" />
-      {iso.filter((p) => p.aq >= xMin && p.aq <= xMax).map((p, i) => <circle key={i} cx={sx(p.aq)} cy={sy(p.org)} r="3.5" fill={c.dot} stroke={c.iso} strokeWidth="2" />)}
+      {dots.filter((p) => p.aq >= xMin && p.aq <= xMax).map((p, i) => <circle key={i} cx={sx(p.aq)} cy={sy(p.org)} r="3.5" fill={c.dot} stroke={c.iso} strokeWidth="2" />)}
       <line x1={sx(op[0].aq)} y1={sy(op[0].org)} x2={sx(op[1].aq)} y2={sy(op[1].org)} stroke={c.op} strokeWidth="2.5" />
       {stepPath && <path d={stepPath} stroke={c.step} strokeWidth="1.5" fill="none" />}
       {corners.map((p, i) => <text key={i} x={sx(p.aq) + (labelSide === 'left' ? -6 : 5)} y={sy(p.org) + (labelSide === 'left' ? -6 : 13)} textAnchor={labelSide === 'left' ? 'end' : 'start'} fontSize="11" fontWeight="700" fill={c.step} fontFamily="ui-monospace, Menlo, monospace">{i + 1}</text>)}
       <g fontSize="11" fill={c.label} fontFamily="Inter, Arial, sans-serif">
-        <line x1={W - 210} x2={W - 192} y1={T + 12} y2={T + 12} stroke={c.iso} strokeWidth="2.5" /><text x={W - 186} y={T + 16}>Isotherm</text>
+        <line x1={W - 210} x2={W - 192} y1={T + 12} y2={T + 12} stroke={c.iso} strokeWidth="2.5" /><text x={W - 186} y={T + 16}>Isotherm</text>{dots.length > 0 && <><circle cx={W - 286} cy={T + 12} r="3.5" fill={c.dot} stroke={c.iso} strokeWidth="2" /><text x={W - 278} y={T + 16}>Test data</text></>}
         <line x1={W - 120} x2={W - 102} y1={T + 12} y2={T + 12} stroke={c.op} strokeWidth="2.5" /><text x={W - 96} y={T + 16}>Operating line</text>
       </g>
     </svg>
@@ -103,15 +108,19 @@ export default function SxTool() {
   useEffect(() => { if (loadedSaved) try { localStorage.setItem(KEY, JSON.stringify(k)) } catch { /* ignore */ } }, [k, loadedSaved])
 
   const eff = k.eff / 100
-  const ideal = useMemo(() => extractionStages({ pts: k.iso, feedAq: k.feed, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff: 1 }), [k.iso, k.feed, k.raff, k.oa, k.barren])
-  const ext = useMemo(() => extractionStages({ pts: k.iso, feedAq: k.feed, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff }), [k.iso, k.feed, k.raff, k.oa, k.barren, eff])
-  const oaMin = useMemo(() => minOA({ pts: k.iso, feedAq: k.feed, raffAq: k.raff, barrenOrg: k.barren }), [k.iso, k.feed, k.raff, k.barren])
-  const sweep = useMemo(() => oaSweep({ pts: k.iso, feedAq: k.feed, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff }, oaMin), [k.iso, k.feed, k.raff, k.oa, k.barren, eff, oaMin])
-  const stripIdeal = useMemo(() => stripStages({ pts: k.stripIso, loadedOrg: ext.loaded, spentAq: k.spent, advanceAq: k.advance, oa: k.soa, eff: 1 }), [k.stripIso, ext.loaded, k.spent, k.advance, k.soa])
-  const strip = useMemo(() => stripStages({ pts: k.stripIso, loadedOrg: ext.loaded, spentAq: k.spent, advanceAq: k.advance, oa: k.soa, eff: k.seff / 100 }), [k.stripIso, ext.loaded, k.spent, k.advance, k.soa, k.seff])
+  const isoUse = useMemo(() => effectiveIso(k.iso, k.isoModel, k.feed), [k.iso, k.isoModel, k.feed])
+  const stripUse = useMemo(() => effectiveIso(k.stripIso, k.stripModel, k.advance), [k.stripIso, k.stripModel, k.advance])
+  const ideal = useMemo(() => extractionStages({ pts: isoUse, feedAq: k.feed, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff: 1 }), [isoUse, k.feed, k.raff, k.oa, k.barren])
+  const ext = useMemo(() => extractionStages({ pts: isoUse, feedAq: k.feed, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff }), [isoUse, k.feed, k.raff, k.oa, k.barren, eff])
+  const oaMin = useMemo(() => minOA({ pts: isoUse, feedAq: k.feed, raffAq: k.raff, barrenOrg: k.barren }), [isoUse, k.feed, k.raff, k.barren])
+  const sweep = useMemo(() => oaSweep({ pts: isoUse, feedAq: k.feed, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff }, oaMin), [isoUse, k.feed, k.raff, k.oa, k.barren, eff, oaMin])
+  const stripIdeal = useMemo(() => stripStages({ pts: stripUse, loadedOrg: ext.loaded, spentAq: k.spent, advanceAq: k.advance, oa: k.soa, eff: 1 }), [stripUse, ext.loaded, k.spent, k.advance, k.soa])
+  const strip = useMemo(() => stripStages({ pts: stripUse, loadedOrg: ext.loaded, spentAq: k.spent, advanceAq: k.advance, oa: k.soa, eff: k.seff / 100 }), [stripUse, ext.loaded, k.spent, k.advance, k.soa, k.seff])
 
-  const isoE = useMemo(() => [...k.iso].sort((a, b) => a.aq - b.aq), [k.iso])
-  const isoS = useMemo(() => [...k.stripIso].sort((a, b) => a.aq - b.aq), [k.stripIso])
+  const isoE = useMemo(() => [...isoUse].sort((a, b) => a.aq - b.aq), [isoUse])
+  const dotsE = useMemo(() => [...k.iso].sort((a, b) => a.aq - b.aq), [k.iso])
+  const dotsS = useMemo(() => [...k.stripIso].sort((a, b) => a.aq - b.aq), [k.stripIso])
+  const isoS = useMemo(() => [...stripUse].sort((a, b) => a.aq - b.aq), [stripUse])
   const maxLoad = isoOrg(isoE, k.feed)
   const orgFlow = k.flow * k.oa
   const metalTd = (k.flow * (k.feed - k.raff) * 24) / 1000
@@ -120,14 +129,14 @@ export default function SxTool() {
   const barrenMismatch = k.strip && strip.ok && strip.stripped > k.barren + 0.02
 
   // chart extents
-  const exMax = Math.max(k.feed, ...isoE.map((p) => p.aq)) * 1.05
-  const eyMax = Math.max(ext.loaded, ...isoE.map((p) => p.org)) * 1.1
-  const sxMin = Math.max(0, Math.min(k.spent, ...isoS.map((p) => p.aq)) * 0.9)
-  const sxMax = Math.max(k.advance, ...isoS.map((p) => p.aq)) * 1.04
-  const syMax = Math.max(ext.loaded, ...isoS.map((p) => p.org)) * 1.12
+  const exMax = Math.max(k.feed, ...dotsE.map((p) => p.aq)) * 1.05
+  const eyMax = Math.max(ext.loaded, isoOrg(isoE, exMax), ...dotsE.map((p) => p.org)) * 1.1
+  const sxMin = Math.max(0, Math.min(k.spent, ...dotsS.map((p) => p.aq)) * 0.9)
+  const sxMax = Math.max(k.advance, ...dotsS.map((p) => p.aq)) * 1.04
+  const syMax = Math.max(ext.loaded, ...dotsS.map((p) => p.org)) * 1.12
 
-  const extChart = (theme: Theme) => <McCabe title="Extraction McCabe-Thiele diagram" theme={theme} iso={isoE} op={[{ aq: k.raff, org: k.barren }, { aq: k.feed, org: ext.loaded }]} path={ext.path} xMax={exMax} yMax={eyMax} labelSide="inside" />
-  const stripChart = (theme: Theme) => <McCabe title="Stripping McCabe-Thiele diagram" theme={theme} iso={isoS} op={[{ aq: k.spent, org: strip.stripped }, { aq: k.advance, org: ext.loaded }]} path={strip.path} xMin={sxMin} xMax={sxMax} yMax={syMax} labelSide="left" />
+  const extChart = (theme: Theme) => <McCabe title="Extraction McCabe-Thiele diagram" theme={theme} iso={isoE} dots={dotsE} op={[{ aq: k.raff, org: k.barren }, { aq: k.feed, org: ext.loaded }]} path={ext.path} xMax={exMax} yMax={eyMax} labelSide="inside" />
+  const stripChart = (theme: Theme) => <McCabe title="Stripping McCabe-Thiele diagram" theme={theme} iso={isoS} dots={dotsS} op={[{ aq: k.spent, org: strip.stripped }, { aq: k.advance, org: ext.loaded }]} path={strip.path} xMin={sxMin} xMax={sxMax} yMax={syMax} labelSide="left" />
   const sweepChart = (theme: Theme) => <Sweep data={sweep} oa={k.oa} oaMin={oaMin} theme={theme} />
 
   // hidden print-theme charts, serialised into the report
@@ -172,7 +181,7 @@ export default function SxTool() {
             </div>
             <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">Extractant / diluent<input value={k.extractant} onChange={(e) => set('extractant', e.target.value)} className="h-10 rounded-lg border border-[#1f2b45] bg-[#0b1220] px-3 text-sm font-normal text-white focus:border-[#93D419] focus:outline-none" /></label>
           </section>
-          <IsoTable title="Extraction isotherm" pts={k.iso} onChange={(v) => set('iso', v)} onReset={() => set('iso', EXAMPLE_ISO)} hint="Example points. Paste your own shake-out test results at several O/A ratios." />
+          <IsoTable title="Extraction isotherm" pts={k.iso} onChange={(v) => set('iso', v)} onReset={() => set('iso', EXAMPLE_ISO)} model={k.isoModel} onModel={(m) => set('isoModel', m)} hint="Example points. Paste your own shake-out test results at several O/A ratios." />
         </div>
         <div className="flex flex-col gap-5">
           <section className={card}>
@@ -234,7 +243,7 @@ export default function SxTool() {
               </div>
               <p className="text-xs text-slate-500">Loaded organic comes from extraction: <b className="font-mono text-slate-300">{fmt(ext.loaded, 2)} g/L</b>.</p>
             </section>
-            <IsoTable title="Strip isotherm" pts={k.stripIso} onChange={(v) => set('stripIso', v)} onReset={() => set('stripIso', EXAMPLE_STRIP)} hint="Example points (organic left in equilibrium with each electrolyte grade). Use your strip tests at the plant's acid level." />
+            <IsoTable title="Strip isotherm" pts={k.stripIso} onChange={(v) => set('stripIso', v)} onReset={() => set('stripIso', EXAMPLE_STRIP)} model={k.stripModel} onModel={(m) => set('stripModel', m)} hint="Example points (organic left in equilibrium with each electrolyte grade). Use your strip tests at the plant's acid level." />
           </div>
           <div className="flex flex-col gap-5">
             <section className={card}>
@@ -287,7 +296,10 @@ export default function SxTool() {
   )
 }
 
-function IsoTable({ title, pts, onChange, onReset, hint }: { title: string; pts: IsoPoint[]; onChange: (v: IsoPoint[]) => void; onReset: () => void; hint: string }) {
+function IsoTable({ title, pts, onChange, onReset, hint, model, onModel }: { title: string; pts: IsoPoint[]; onChange: (v: IsoPoint[]) => void; onReset: () => void; hint: string; model: IsoModel; onModel: (m: IsoModel) => void }) {
+  const [fitMsg, setFitMsg] = useState('')
+  const fit = (kind: Exclude<IsoKind, 'points'>) => { const m = fitModel(pts, kind, model); if (m) { onModel(m); setFitMsg('') } else setFitMsg('These points do not support this model (check that organic rises with aqueous).') }
+  const R2 = model.kind === 'points' ? NaN : r2(pts, model)
   const sorted = [...pts].sort((a, b) => a.aq - b.aq)
   const paste = (text: string) => {
     const rows = text.trim().split(/\r?\n/).map((l) => l.split(/[\t;, ]+/).map((x) => Number(x.replace(',', '.')))).filter((r) => r.length >= 2 && isFinite(r[0]) && isFinite(r[1]))
@@ -315,7 +327,34 @@ function IsoTable({ title, pts, onChange, onReset, hint }: { title: string; pts:
       <button type="button" onClick={() => onChange([...pts, { aq: +((sorted[sorted.length - 1]?.aq ?? 0) * 1.2 + 0.5).toFixed(2), org: sorted[sorted.length - 1]?.org ?? 0 }])} className="mt-3 h-9 w-full rounded-md border border-[#1f2b45] text-sm font-semibold text-[#38bdf8] hover:bg-white/5">+ Add point</button>
       <textarea rows={2} onPaste={(e) => { e.preventDefault(); paste(e.clipboardData.getData('text')) }} placeholder="Or paste two columns from Excel (aqueous, organic)" className="mt-2 w-full rounded-md border border-dashed border-[#1f2b45] bg-transparent px-2 py-1.5 text-xs text-slate-300 placeholder:text-slate-600 focus:border-[#93D419] focus:outline-none" />
       <p className="mt-2 text-xs text-slate-500">{hint}</p>
+      <div className="mt-4 border-t border-[#1f2b45] pt-4">
+        <div className="mb-2 text-xs font-semibold text-slate-300">Draw the isotherm from</div>
+        <div role="radiogroup" aria-label={`${title} model`} className="grid grid-cols-4 gap-1">
+          {MODEL_OPTS.map(([v, l]) => (
+            <button key={v} type="button" role="radio" aria-checked={model.kind === v}
+              onClick={() => { if (v === 'points') onModel({ ...model, kind: 'points' }); else { const m = fitModel(pts, v, model); onModel(m ?? { ...model, kind: v }); setFitMsg(m ? '' : 'These points do not support this model; enter the parameters by hand.') } }}
+              className={`h-8 rounded-md text-[11px] font-semibold ${model.kind === v ? 'bg-[#93D419] text-[#0b1220]' : 'border border-[#1f2b45] text-slate-400 hover:text-white'}`}>{l}</button>
+          ))}
+        </div>
+        {model.kind !== 'points' && (
+          <div className="mt-3 space-y-2">
+            <p className="font-mono text-[11px] text-slate-400">{MODEL_EQ[model.kind]}</p>
+            <div className="grid grid-cols-2 gap-2">
+              {model.kind === 'langmuir' && <><Num label="qmax" unit="g/L" value={+model.qmax.toPrecision(4)} onChange={(v) => onModel({ ...model, qmax: v })} /><Num label="K" unit="L/g" value={+model.K.toPrecision(4)} onChange={(v) => onModel({ ...model, K: v })} /></>}
+              {model.kind === 'freundlich' && <><Num label="Kf" value={+model.Kf.toPrecision(4)} onChange={(v) => onModel({ ...model, Kf: v })} /><Num label="n" value={+model.n.toPrecision(4)} onChange={(v) => onModel({ ...model, n: v })} /></>}
+              {model.kind === 'linear' && <Num label="D (org/aq)" value={+model.D.toPrecision(4)} onChange={(v) => onModel({ ...model, D: v })} />}
+            </div>
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={() => fit(model.kind as Exclude<IsoKind, 'points'>)} className="h-8 rounded-md border border-[#1f2b45] px-3 text-xs font-semibold text-[#38bdf8] hover:bg-white/5">Fit to test points</button>
+              <span className="text-[11px] text-slate-400">R² = <b className="font-mono text-slate-200">{isFinite(R2) ? R2.toFixed(3) : '—'}</b></span>
+            </div>
+            {fitMsg && <p className="text-[11px] text-amber-200">{fitMsg}</p>}
+            <p className="text-[11px] text-slate-500">The model curve is used for staging; the test points stay on the chart for comparison.</p>
+          </div>
+        )}
+      </div>
     </section>
+
   )
 }
 
@@ -414,7 +453,7 @@ ${issues.length ? `<div class="issues"><b>Issues to review</b><ul>${issues.map((
 <h2>2. Extraction</h2>
 <div class="two"><div><h3>Inputs</h3>${kv([
     ['Metal', esc(metalName)], ['Extractant / diluent', esc(k.extractant || '—')], ['PLS flow', `${f(k.flow, 0)} m³/h`], ['PLS grade', `${f(k.feed, 3)} g/L`], ['Target raffinate', `${f(k.raff, 3)} g/L`],
-    ['O/A ratio', f(k.oa, 3)], ['Barren organic', `${f(k.barren, 3)} g/L`], ['Stage efficiency', `${k.eff}%`], ['Availability', `${k.avail}%`],
+    ['O/A ratio', f(k.oa, 3)], ['Barren organic', `${f(k.barren, 3)} g/L`], ['Stage efficiency', `${k.eff}%`], ['Availability', `${k.avail}%`], ['Isotherm', esc(modelText(k.isoModel, k.iso))],
   ])}</div><div><h3>Results</h3>${kv([
     ['Theoretical stages', ideal.ok ? f(ideal.stages, 2) : '—'], [`Stages at ${k.eff}% efficiency`, ext.ok ? f(ext.stages, 2) : '—'], ['Stages to install', ext.ok ? String(ext.wholeStages) : '—'],
     ['Extraction', `${f(ext.extractionPct, 1)}%`], ['Loaded organic', `${f(ext.loaded, 3)} g/L`], ['Net transfer', `${f(ext.loaded - k.barren, 3)} g/L`],
@@ -423,22 +462,22 @@ ${issues.length ? `<div class="issues"><b>Issues to review</b><ul>${issues.map((
   ])}</div></div>
 ${svgExt ? `<div class="fig">${svgExt}</div><p class="cap">Figure 1. Extraction McCabe-Thiele diagram at ${k.eff}% stage efficiency. Stage 1 is the PLS / loaded-organic end.</p>` : ''}
 ${svgSweep ? `<div class="fig">${svgSweep}</div><p class="cap">Figure 2. Extraction stages against O/A for the same PLS, raffinate and barren organic. The dot is the design O/A.</p>` : ''}
-<div class="two"><div><h3>Stage balance (g/L)</h3>${ext.rows.length ? stageTable(ext.rows) : '<p class="note">—</p>'}</div><div><h3>Extraction isotherm</h3>${isoTable(k.iso)}</div></div>
+<div class="two"><div><h3>Stage balance (g/L)</h3>${ext.rows.length ? stageTable(ext.rows) : '<p class="note">—</p>'}</div><div><h3>Extraction isotherm test points</h3>${isoTable(k.iso)}</div></div>
 
 ${k.strip ? `<h2>3. Stripping</h2>
 <div class="two"><div><h3>Inputs</h3>${kv([
-    ['Loaded organic (from extraction)', `${f(ext.loaded, 3)} g/L`], ['Spent electrolyte', `${f(k.spent, 2)} g/L`], ['Advance electrolyte', `${f(k.advance, 2)} g/L`], ['Strip O/A', f(k.soa, 3)], ['Stage efficiency', `${k.seff}%`],
+    ['Loaded organic (from extraction)', `${f(ext.loaded, 3)} g/L`], ['Spent electrolyte', `${f(k.spent, 2)} g/L`], ['Advance electrolyte', `${f(k.advance, 2)} g/L`], ['Strip O/A', f(k.soa, 3)], ['Stage efficiency', `${k.seff}%`], ['Strip isotherm', esc(modelText(k.stripModel, k.stripIso))],
   ])}</div><div><h3>Results</h3>${kv([
     ['Theoretical stages', stripIdeal.ok ? f(stripIdeal.stages, 2) : '—'], [`Stages at ${k.seff}% efficiency`, strip.ok ? f(strip.stages, 2) : '—'], ['Stages to install', strip.ok ? String(strip.wholeStages) : '—'],
     ['Stripped organic', `${f(strip.stripped, 3)} g/L`], ['Stripping', `${f(strip.stripPct, 1)}%`], ['Electrolyte flow', `${f(o.elFlow, 0)} m³/h`],
     ['Metal to tankhouse', `${f((o.elFlow * (k.advance - k.spent) * 24) / 1000, 2)} t/d`],
   ])}</div></div>
 ${svgStrip ? `<div class="fig">${svgStrip}</div><p class="cap">Figure 3. Stripping McCabe-Thiele diagram at ${k.seff}% stage efficiency. Stage 1 is the loaded-organic / advance-electrolyte end.</p>` : ''}
-<div class="two"><div><h3>Stage balance (g/L)</h3>${strip.rows.length ? stageTable(strip.rows) : '<p class="note">—</p>'}</div><div><h3>Strip isotherm</h3>${isoTable(k.stripIso)}</div></div>` : ''}
+<div class="two"><div><h3>Stage balance (g/L)</h3>${strip.rows.length ? stageTable(strip.rows) : '<p class="note">—</p>'}</div><div><h3>Strip isotherm test points</h3>${isoTable(k.stripIso)}</div></div>` : ''}
 
 <h2>${k.strip ? '4' : '3'}. Method and assumptions</h2>
 <ul class="note">
-<li>Counter-current mixer-settlers, solved graphically by McCabe-Thiele. Isotherms are interpolated linearly between the points given and held flat beyond the last point.</li>
+<li>Counter-current mixer-settlers, solved graphically by McCabe-Thiele. Isotherms are either interpolated linearly between the test points (held flat beyond the last point) or drawn from a fitted Langmuir, Freundlich or linear model, as stated in the inputs. Models are fitted by linearised least squares; R² is on organic loading.</li>
 <li>Extraction operating line: organic = barren + (aqueous − raffinate) / (O/A). Stripping operating line: organic = stripped + (aqueous − spent) / (strip O/A).</li>
 <li>Stage efficiency is a Murphree efficiency on the phase losing metal (aqueous in extraction, organic in stripping); the steps stop short of the isotherm by that fraction.</li>
 <li>Minimum O/A is the O/A at which the extraction operating line first touches the isotherm. Entrainment, wash stages, aqueous recycle and organic degradation are not included.</li>
