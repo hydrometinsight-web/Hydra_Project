@@ -138,7 +138,7 @@ export default async function HydroCoreDemoPage() {
     })
     return (
       <AppShell label={invite.label} projects={projects}>
-        <main className="mx-auto flex w-full max-w-none flex-col 2xl:px-14 gap-8 px-4 py-10 sm:px-6 lg:px-10">
+        <main className="mx-auto flex min-h-screen w-full max-w-none flex-col 2xl:px-14 gap-8 px-4 py-10 sm:px-6 lg:px-10">
           <div>
             <div className="font-mono text-xs font-semibold text-[#93D419]">HYDROCORE · PRIVATE PREVIEW</div>
             <h1 className="mt-2 text-3xl font-bold tracking-tight">Pick a tool to start</h1>
@@ -147,7 +147,7 @@ export default async function HydroCoreDemoPage() {
             </p>
           </div>
           <ToolCards />
-          <section className="rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5 sm:p-6">
+          <section className="mt-auto rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5 sm:p-6">
             <h2 className="text-base font-bold">Help shape HydroCore</h2>
             <p className="mt-1 text-sm text-slate-400">Tell us which circuit you want to model. The most requested tool is built next.</p>
             <a

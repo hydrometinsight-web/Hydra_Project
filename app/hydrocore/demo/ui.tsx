@@ -1,13 +1,10 @@
 import Link from 'next/link'
+import Image from 'next/image'
 
 export function Logo({ href = '/hydrocore/demo' }: { href?: string }) {
   return (
     <Link href={href} className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#93D419]">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0b1220" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M9 3h6M10 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-10V3" />
-        </svg>
-      </span>
+      <Image src="/logo1.png" alt="" width={36} height={36} priority className="h-9 w-9 shrink-0 object-contain" />
       <span>
         <span className="block text-lg font-extrabold leading-tight tracking-tight text-white">HydroCore</span>
         <span className="block font-mono text-[11px] text-slate-400">by HydroMetInsight</span>
