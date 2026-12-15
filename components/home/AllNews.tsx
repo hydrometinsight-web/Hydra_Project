@@ -51,7 +51,7 @@ export default function AllNews({ news, variant = LIVE_ALL_NEWS }: { news: N[]; 
   const cats = useMemo(() => {
     const c = new Map<string, number>()
     news.forEach((n) => n.category?.name && c.set(n.category.name, (c.get(n.category.name) || 0) + 1))
-    return ['All', ...[...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => k)]
+    return ['All', ...Array.from(c.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => k)]
   }, [news])
   if (news.length === 0) return null
 
