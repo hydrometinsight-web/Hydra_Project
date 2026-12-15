@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 
 const KEY = 'hmi-announce-hydrocore-v2'
 
 /** Which design the live site shows. Options A-D are drawn by HydroCoreBar below. */
 export const LIVE_VARIANT: Variant = 'A'
-export type Variant = 'A' | 'B' | 'C' | 'D'
+export type Variant = 'A' | 'B' | 'C' | 'D' | 'D1' | 'D2' | 'D3' | 'D4'
 
 const FEATURES = ['Mass balance with recycles', 'SX McCabe-Thiele staging', 'PFD & P&ID drawings', 'Electrowinning & reagent dosing']
 
@@ -111,6 +112,7 @@ export function HydroCoreBar({ variant, onDismiss }: { variant: Variant; onDismi
 
   // C: dark strip with a rotating feature line and a solid lime button.
   if (variant === 'C') return <BarC onDismiss={onDismiss} />
+  if (variant === 'D1' || variant === 'D2' || variant === 'D3' || variant === 'D4') return <BarD variant={variant} onDismiss={onDismiss} />
 
   // D: taller two-tone banner with logo, tagline and two buttons.
   return (
@@ -154,6 +156,112 @@ function BarC({ onDismiss }: { onDismiss: () => void }) {
         <Link href="/hydrocore" className="whitespace-nowrap rounded-md bg-[#93D419] px-3 py-1 text-xs font-bold text-[#0b1220] hover:brightness-110">
           Join the waitlist →
         </Link>
+      </div>
+      <Close onClick={onDismiss} />
+    </div>
+  )
+}
+
+const SiteLogo = ({ size }: { size: number }) => (
+  <Image src="/logo1.png" alt="" width={size} height={size} className="shrink-0 object-contain" style={{ width: size, height: size }} />
+)
+const Badge = ({ className = '' }: { className?: string }) => (
+  <span className={`whitespace-nowrap rounded bg-[#93D419]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#93D419] ${className}`}>Early access</span>
+)
+const BtnGhost = ({ className = '' }: { className?: string }) => (
+  <Link href="/hydrocore" className={`whitespace-nowrap rounded-md border border-slate-600 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-400 ${className}`}>See what it does</Link>
+)
+const BtnMain = ({ className = '' }: { className?: string }) => (
+  <Link href="/hydrocore" className={`whitespace-nowrap rounded-md bg-[#93D419] px-3.5 py-1.5 text-xs font-bold text-[#0b1220] hover:brightness-110 ${className}`}>Join the waitlist →</Link>
+)
+const Dots = ({ mask }: { mask: string }) => (
+  <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.15]" style={{ backgroundImage: 'radial-gradient(#93D419 1px, transparent 1px)', backgroundSize: '14px 14px', maskImage: mask, WebkitMaskImage: mask }} />
+)
+const BG = 'relative overflow-hidden bg-gradient-to-r from-[#0b1220] via-[#0f2238] to-[#0b1220] text-slate-200'
+
+/** Variants of D, centred, with the site logo. */
+function BarD({ variant, onDismiss }: { variant: 'D1' | 'D2' | 'D3' | 'D4'; onDismiss: () => void }) {
+  // D1: one centred row - logo, name, badge, tagline, two buttons.
+  if (variant === 'D1') {
+    return (
+      <div className={BG}>
+        <Dots mask="linear-gradient(90deg, #000, transparent 30%, transparent 70%, #000)" />
+        <div className="relative mx-auto flex max-w-7xl items-center justify-center gap-3 px-10 py-2.5">
+          <SiteLogo size={26} />
+          <span className="text-[15px] font-extrabold text-white">HydroCore</span>
+          <Badge className="hidden sm:inline" />
+          <span className="hidden text-sm text-slate-400 lg:inline">Flowsheet simulator for hydrometallurgy · mass balance · SX staging · PFD &amp; P&amp;ID</span>
+          <BtnGhost className="hidden md:inline-block" />
+          <BtnMain />
+        </div>
+        <Close onClick={onDismiss} />
+      </div>
+    )
+  }
+
+  // D2: centred group - logo | two lines of text | buttons, split by thin dividers.
+  if (variant === 'D2') {
+    return (
+      <div className={BG}>
+        <Dots mask="radial-gradient(ellipse at center, #000 0%, transparent 60%)" />
+        <div className="relative mx-auto flex max-w-7xl items-center justify-center gap-4 px-10 py-3">
+          <SiteLogo size={36} />
+          <div className="h-9 w-px bg-slate-700" />
+          <div className="min-w-0 text-center">
+            <div className="flex items-center justify-center gap-2">
+              <span className="text-base font-extrabold text-white">HydroCore</span>
+              <Badge className="hidden sm:inline" />
+            </div>
+            <p className="hidden text-xs text-slate-400 sm:block">Flowsheet simulator for hydrometallurgy · mass balance · SX staging · PFD &amp; P&amp;ID</p>
+          </div>
+          <div className="hidden h-9 w-px bg-slate-700 md:block" />
+          <div className="flex shrink-0 items-center gap-2">
+            <BtnGhost className="hidden md:inline-block" />
+            <BtnMain />
+          </div>
+        </div>
+        <Close onClick={onDismiss} />
+      </div>
+    )
+  }
+
+  // D3: centred stack - small "from HydroMetInsight" line, big name, tagline, buttons.
+  if (variant === 'D3') {
+    return (
+      <div className={BG}>
+        <Dots mask="radial-gradient(ellipse at center, #000 0%, transparent 70%)" />
+        <div className="relative mx-auto flex max-w-3xl flex-col items-center px-10 py-3.5 text-center">
+          <div className="flex items-center gap-2.5">
+            <SiteLogo size={30} />
+            <span className="text-xl font-extrabold tracking-tight text-white">HydroCore</span>
+            <Badge />
+          </div>
+          <p className="mt-1 hidden text-sm text-slate-400 sm:block">The flowsheet simulator for hydrometallurgy, from HydroMetInsight: mass balance, SX staging, PFD &amp; P&amp;ID.</p>
+          <div className="mt-2.5 flex items-center gap-2">
+            <BtnGhost className="hidden sm:inline-block" />
+            <BtnMain />
+          </div>
+        </div>
+        <Close onClick={onDismiss} />
+      </div>
+    )
+  }
+
+  // D4: the site logo as a large glowing mark behind centred text.
+  return (
+    <div className={BG}>
+      <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.08]">
+        <SiteLogo size={180} />
+      </div>
+      <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-24 w-[36rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#93D419]/10 blur-3xl" />
+      <div className="relative mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-10 py-3">
+        <div className="flex items-center gap-2">
+          <SiteLogo size={24} />
+          <span className="text-base font-extrabold text-white">HydroCore</span>
+          <Badge />
+        </div>
+        <span className="hidden text-sm text-slate-300 lg:inline">Build a leach, SX and EW flowsheet and get the mass balance in seconds.</span>
+        <BtnMain />
       </div>
       <Close onClick={onDismiss} />
     </div>
