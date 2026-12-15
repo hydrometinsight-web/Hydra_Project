@@ -6,6 +6,7 @@ import Image from 'next/image'
 import ImagePlaceholder from './ImagePlaceholder'
 import type { ReactNode } from 'react'
 import EventsCarousel from './home/EventsCarousel'
+import AllNews from './home/AllNews'
 
 interface HomePageClientProps {
   latestNews: any[]
@@ -274,55 +275,8 @@ export default function HomePageClient({
       </section>
 
 
-      {/* All News Section */}
-      {filteredAllNews.length > 4 && (
-      <section className="mb-6">
-        <div className="flex items-center gap-4 mb-4">
-          <h2 className="text-2xl lg:text-3xl font-bold text-gray-900">All News</h2>
-          <div className="flex-1 border-b border-gray-300"></div>
-          <Link href="/news" className="text-gray-600 hover:text-lime-700 font-medium text-sm transition-colors">
-            View All →
-          </Link>
-        </div>
-        <div className={`grid grid-cols-1 ${gridColsFor(Math.min(Math.max(filteredAllNews.length - 4, 0), 6))} gap-4`}>
-          {filteredAllNews.slice(4, 10).map((news) => (
-            <Link key={news.id} href={`/haber/${news.slug}`} className="block h-full">
-              <div className="bg-white rounded-xl shadow-md overflow-hidden hover:shadow-xl transition-all duration-300 cursor-pointer border border-gray-200 h-full flex flex-col">
-                {news.imageUrl ? (
-                  <div className="relative w-full h-48 overflow-hidden">
-                    <Image
-                      src={news.imageUrl}
-                      alt={news.title}
-                      fill
-                      className="object-cover"
-                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 400px"
-                    />
-                  </div>
-                ) : (
-                  <div className="relative w-full h-48">
-                    <ImagePlaceholder />
-                  </div>
-                )}
-                <div className="p-4 flex flex-col flex-grow">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-2 line-clamp-2">
-                    {news.title}
-                  </h3>
-                  {news.excerpt && (
-                    <p className="text-gray-600 text-sm mb-4 line-clamp-2">
-                      {news.excerpt}
-                    </p>
-                  )}
-                  <button className="mt-auto self-start inline-flex items-center gap-2 bg-gray-800 hover:bg-gray-900 text-white font-semibold px-4 py-2 rounded-lg transition-all duration-200 shadow-md hover:shadow-lg text-sm">
-                    <Image src="/logo1.png" alt="Logo" width={16} height={16} className="w-4 h-4 object-contain" />
-                    Read More →
-                  </button>
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </section>
-      )}
+      {/* All News: dense two-column headline list with "load more" */}
+      {filteredAllNews.length > 4 && <AllNews news={filteredAllNews.slice(4)} />}
 
 
       {atlasPreview}

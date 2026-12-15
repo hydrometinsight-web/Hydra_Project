@@ -9,7 +9,7 @@ type N = { id: string; slug: string; title: string; excerpt?: string | null; ima
 export type AllNewsVariant = 'A' | 'B' | 'C' | 'D'
 
 /** Layout the live homepage uses. */
-export const LIVE_ALL_NEWS: AllNewsVariant = 'A'
+export const LIVE_ALL_NEWS: AllNewsVariant = 'B'
 
 const when = (n: N) => new Date(n.publishAt || n.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
