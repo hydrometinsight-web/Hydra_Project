@@ -35,7 +35,7 @@ export default async function ToolPage({ params }: { params: { slug: string } })
     ? await prisma.demoDrawing.findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, kind: true, projectId: true, updatedAt: true } })
     : []
   return (
-    <AppShell label={invite.label} projects={projects} active={tool.slug}>
+    <AppShell label={invite.label} projects={projects} active={tool.slug} compact>
       <main className="mx-auto flex w-full max-w-none flex-col 2xl:px-14 gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <div>
           <div className="font-mono text-xs font-semibold" style={{ color: tool.color }}>{tool.short.toUpperCase()}</div>

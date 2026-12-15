@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Image from 'next/image'
 import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
 import { currentDemoInvite } from '@/lib/demoAuth'
@@ -18,7 +19,7 @@ const ago = (d: Date) => {
 }
 
 /** Signed-in layout: projects and tools in a left column, the page on the right. */
-export default async function AppShell({ label, projects, active, children }: { label: string; projects: P[]; active?: string; children: React.ReactNode }) {
+export default async function AppShell({ label, projects, active, compact = false, children }: { label: string; projects: P[]; active?: string; compact?: boolean; children: React.ReactNode }) {
   const invite = await currentDemoInvite().catch(() => null)
   const st = sanitizeSettings(invite?.settings)
   const who = st.name || label
@@ -26,6 +27,22 @@ export default async function AppShell({ label, projects, active, children }: { 
   const onSettings = active === 'settings'
   return (
     <div data-hc-root className={`flex min-h-screen bg-[#0b1220] text-white ${st.theme === 'light' ? 'hc-light' : ''}`}>
+      {compact ? (
+        <aside aria-label="HydroCore" className="sticky top-0 hidden h-screen w-16 shrink-0 flex-col items-center gap-2 border-r border-[#1f2b45] bg-[#0b1220] py-4 lg:flex">
+          <Link href="/hydrocore/demo" title="HydroCore home" className="mb-3 rounded-lg p-1 hover:bg-white/5">
+            <Image src="/logo1.png" alt="HydroCore home" width={32} height={32} className="h-8 w-8 object-contain" />
+          </Link>
+          <Link href="/hydrocore/demo" title="All tools" aria-label="All tools" className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
+          </Link>
+          <Link href="/hydrocore/demo/library" title="Library" aria-label="Library" className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5z" /><path d="M4 19.5A2.5 2.5 0 006.5 22H20v-5" /></svg>
+          </Link>
+          <Link href="/hydrocore/demo/settings" title={`${who} · Settings`} aria-label="Settings" className="mt-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#1d3a12] text-xs font-bold text-[#93D419] hover:ring-2 hover:ring-[#93D419]/40">
+            {initials(st, label)}
+          </Link>
+        </aside>
+      ) : (
       <aside className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col border-r border-[#1f2b45] bg-[#0b1220] lg:flex">
         <div className="flex items-center gap-2 px-4 py-4">
           <Logo />
@@ -70,6 +87,7 @@ export default async function AppShell({ label, projects, active, children }: { 
           </Link>
         </div>
       </aside>
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 border-b border-[#1f2b45] bg-[#111c33] px-4 py-3 lg:hidden">
           <Logo />
