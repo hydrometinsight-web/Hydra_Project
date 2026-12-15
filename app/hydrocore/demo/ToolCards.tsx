@@ -152,7 +152,7 @@ function Mini({ slug }: { slug: string }) {
 
 export default function ToolCards() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 min-[2000px]:grid-cols-6">
       {TOOLS.map((t) => {
         const live = t.status === 'available'
         const inner = (

@@ -51,7 +51,7 @@ function McCabe({ title, iso, dots, op, path, xMin = 0, xMax, yMax, theme, label
   const corners = path.filter((_, i) => i % 2 === 1)
   const fmtT = (v: number) => (Math.abs(v) >= 10 ? String(Math.round(v)) : String(+v.toFixed(2)))
   return (
-    <svg role="img" aria-label={title} viewBox={`0 0 ${W} ${H}`} className="w-full" xmlns="http://www.w3.org/2000/svg" style={{ background: c.bg }}>
+    <svg role="img" aria-label={title} viewBox={`0 0 ${W} ${H}`} className="mx-auto block h-auto max-h-[62vh] w-full" xmlns="http://www.w3.org/2000/svg" style={{ background: c.bg }}>
       {ticksFrom(0, yMax).map((v) => <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke={c.grid} /><text x={L - 8} y={sy(v) + 4} textAnchor="end" fontSize="11" fill={c.tick} fontFamily="ui-monospace, Menlo, monospace">{fmtT(v)}</text></g>)}
       {ticksFrom(xMin, xMax).map((v) => <text key={`x${v}`} x={sx(v)} y={H - B + 18} textAnchor="middle" fontSize="11" fill={c.tick} fontFamily="ui-monospace, Menlo, monospace">{fmtT(v)}</text>)}
       <path d={`M${L} ${T}V${H - B}H${W - R}`} stroke={c.axis} fill="none" />
@@ -81,7 +81,7 @@ function Sweep({ data, oa, oaMin, theme }: { data: { oa: number; stages: number 
   const line = data.map((d, i) => `${i ? 'L' : 'M'}${sx(d.oa).toFixed(1)} ${sy(d.stages).toFixed(1)}`).join('')
   const fmtT = (v: number) => String(+v.toFixed(2))
   return (
-    <svg role="img" aria-label="Extraction stages against O/A" viewBox={`0 0 ${W} ${H}`} className="w-full" xmlns="http://www.w3.org/2000/svg" style={{ background: c.bg }}>
+    <svg role="img" aria-label="Extraction stages against O/A" viewBox={`0 0 ${W} ${H}`} className="mx-auto block h-auto max-h-[40vh] w-full" xmlns="http://www.w3.org/2000/svg" style={{ background: c.bg }}>
       {ticksFrom(0, yMax).map((v) => <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke={c.grid} /><text x={L - 8} y={sy(v) + 4} textAnchor="end" fontSize="11" fill={c.tick} fontFamily="ui-monospace, Menlo, monospace">{fmtT(v)}</text></g>)}
       {ticksFrom(0, xMax).map((v) => <text key={`x${v}`} x={sx(v)} y={H - B + 18} textAnchor="middle" fontSize="11" fill={c.tick} fontFamily="ui-monospace, Menlo, monospace">{fmtT(v)}</text>)}
       <path d={`M${L} ${T}V${H - B}H${W - R}`} stroke={c.axis} fill="none" />
@@ -183,13 +183,23 @@ export default function SxTool() {
           </section>
           <IsoTable title="Extraction isotherm" pts={k.iso} onChange={(v) => set('iso', v)} onReset={() => set('iso', EXAMPLE_ISO)} model={k.isoModel} onModel={(m) => set('isoModel', m)} hint="Example points. Paste your own shake-out test results at several O/A ratios." />
         </div>
-        <div className="flex flex-col gap-5">
-          <section className={card}>
+        <div className="flex flex-col gap-5 min-[1800px]:grid min-[1800px]:grid-cols-2 min-[1800px]:items-start">
+          <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">
+          <section className={`${card} order-1`}>
             <h2 className="mb-2 text-sm font-bold">Extraction · McCabe-Thiele</h2>
             {extChart('screen')}
             <p className="mt-1 text-[11px] text-slate-500">Steps drawn at {k.eff}% stage efficiency{k.eff < 100 ? ' (pseudo-equilibrium): each step stops short of the isotherm' : ''}. Stage 1 is the PLS / loaded-organic end.</p>
           </section>
-          <section className={card}>
+          {sweep.length > 1 && (
+            <section className={`${card} order-3`}>
+              <h2 className="mb-2 text-sm font-bold">Stages against O/A</h2>
+              {sweepChart('screen')}
+              <p className="mt-1 text-[11px] text-slate-500">Stages at {k.eff}% efficiency for the same PLS, raffinate and barren organic. The dot is your current O/A.</p>
+            </section>
+          )}
+          </div>
+          <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">
+          <section className={`${card} order-2`}>
             {ext.ok ? (
               <div className="grid gap-3 sm:grid-cols-4">
                 <Big label="Theoretical stages" value={ideal.ok ? fmt(ideal.stages, 2) : '—'} />
@@ -211,14 +221,8 @@ export default function SxTool() {
             {ext.warnings.map((w) => <p key={w} className="mt-2 text-xs text-amber-200/80">⚠ {w}</p>)}
             {ext.ok && k.oa / oaMin < 1.15 && <p className="mt-2 text-xs text-amber-200/80">⚠ O/A is within 15% of the minimum. The stage count is very sensitive to isotherm error here; most designs run 1.2–2 × O/A min.</p>}
           </section>
-          {sweep.length > 1 && (
-            <section className={card}>
-              <h2 className="mb-2 text-sm font-bold">Stages against O/A</h2>
-              {sweepChart('screen')}
-              <p className="mt-1 text-[11px] text-slate-500">Stages at {k.eff}% efficiency for the same PLS, raffinate and barren organic. The dot is your current O/A.</p>
-            </section>
-          )}
-          {ext.rows.length > 0 && <StageTable title="Extraction stage balance" rows={ext.rows} />}
+          {ext.rows.length > 0 && <div className="order-4"><StageTable title="Extraction stage balance" rows={ext.rows} /></div>}
+          </div>
         </div>
       </div>
 
@@ -245,12 +249,15 @@ export default function SxTool() {
             </section>
             <IsoTable title="Strip isotherm" pts={k.stripIso} onChange={(v) => set('stripIso', v)} onReset={() => set('stripIso', EXAMPLE_STRIP)} model={k.stripModel} onModel={(m) => set('stripModel', m)} hint="Example points (organic left in equilibrium with each electrolyte grade). Use your strip tests at the plant's acid level." />
           </div>
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-5 min-[1800px]:grid min-[1800px]:grid-cols-2 min-[1800px]:items-start">
+            <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">
             <section className={card}>
               <h2 className="mb-2 text-sm font-bold">Stripping · McCabe-Thiele</h2>
               {stripChart('screen')}
               <p className="mt-1 text-[11px] text-slate-500">Stage 1 is the loaded-organic / advance-electrolyte end. Operating line: organic = stripped + (aqueous − spent) / (strip O/A).</p>
             </section>
+            </div>
+            <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">
             <section className={card}>
               {strip.ok ? (
                 <div className="grid gap-3 sm:grid-cols-4">
@@ -275,6 +282,7 @@ export default function SxTool() {
               )}
             </section>
             {strip.rows.length > 0 && <StageTable title="Stripping stage balance" rows={strip.rows} />}
+            </div>
           </div>
         </div>
       )}

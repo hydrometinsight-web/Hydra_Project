@@ -138,7 +138,7 @@ export default async function HydroCoreDemoPage() {
     })
     return (
       <AppShell label={invite.label} projects={projects}>
-        <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 lg:px-10">
+        <main className="mx-auto flex w-full max-w-none flex-col 2xl:px-14 gap-8 px-4 py-10 sm:px-6 lg:px-10">
           <div>
             <div className="font-mono text-xs font-semibold text-[#93D419]">HYDROCORE · PRIVATE PREVIEW</div>
             <h1 className="mt-2 text-3xl font-bold tracking-tight">Pick a tool to start</h1>
