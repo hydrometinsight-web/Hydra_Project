@@ -12,11 +12,13 @@ interface Campaign {
   status: string
   recipients: number
   sentAt: string | null
+  scheduledAt: string | null
   createdAt: string
 }
 
 const STATUS_CLS: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-700',
+  scheduled: 'bg-blue-100 text-blue-800',
   sending: 'bg-amber-100 text-amber-800',
   sent: 'bg-green-100 text-green-800',
   failed: 'bg-red-100 text-red-800',
@@ -32,6 +34,8 @@ export default function CampaignPage() {
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const [showSend, setShowSend] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
+  const [when, setWhen] = useState('')
 
   const load = useCallback(async () => {
     const token = localStorage.getItem('adminToken')
@@ -65,6 +69,33 @@ export default function CampaignPage() {
     setBusy(false)
     if (res.ok) router.push(`/admin/newsletter/${data.id}/edit`)
     else setNotice({ ok: false, text: data.error || 'Duplicate failed' })
+  }
+
+  async function post(body: Record<string, unknown>) {
+    const token = localStorage.getItem('adminToken')
+    setBusy(true)
+    const res = await fetch('/api/admin/newsletter/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ campaignId: id, ...body }),
+    })
+    const data = await res.json().catch(() => ({}))
+    setBusy(false)
+    setNotice({ ok: res.ok, text: data.message || data.error || (res.ok ? 'Done' : 'Failed') })
+    if (res.ok) {
+      setScheduling(false)
+      load()
+    }
+  }
+
+  function openSchedule() {
+    // Default: next Monday 08:30 local time.
+    const d = new Date()
+    d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7))
+    d.setHours(8, 30, 0, 0)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    setWhen(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T08:30`)
+    setScheduling(true)
   }
 
   async function pdf() {
@@ -101,6 +132,9 @@ export default function CampaignPage() {
             </span>
             Created {new Date(campaign.createdAt).toLocaleString('en-GB')}
             {campaign.sentAt && ` · Sent ${new Date(campaign.sentAt).toLocaleString('en-GB')} to ${campaign.recipients}`}
+            {campaign.status === 'scheduled' && campaign.scheduledAt && (
+              <b className="text-blue-800"> · Sends automatically {new Date(campaign.scheduledAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} to {confirmed} subscribers</b>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -120,6 +154,21 @@ export default function CampaignPage() {
               Send to {confirmed}
             </button>
           )}
+          {draft && (
+            <button onClick={openSchedule} disabled={busy} className={`${btn} border border-blue-300 text-blue-700 hover:bg-blue-50`}>
+              Schedule…
+            </button>
+          )}
+          {campaign.status === 'scheduled' && (
+            <>
+              <button onClick={() => post({ cancelSchedule: true })} disabled={busy} className={`${btn} border border-gray-300 text-gray-700 hover:bg-gray-50`}>
+                Cancel schedule
+              </button>
+              <button onClick={() => setShowSend(true)} disabled={busy} className={`${btn} bg-[#93D419] text-gray-900 hover:bg-[#7fb315]`}>
+                Send now
+              </button>
+            </>
+          )}
           <button onClick={pdf} disabled={busy} className={`${btn} bg-blue-500 text-white hover:bg-blue-600`}>
             Export PDF
           </button>
@@ -130,6 +179,22 @@ export default function CampaignPage() {
           )}
         </div>
       </div>
+
+      {scheduling && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm">
+          <span className="text-blue-900">Send automatically to {confirmed} confirmed subscribers at</span>
+          <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="rounded border border-blue-300 px-2 py-1" />
+          <span className="text-xs text-blue-800">(your local time; checked every 5 minutes)</span>
+          <button
+            onClick={() => when && post({ scheduleAt: new Date(when).toISOString() })}
+            disabled={busy || !when}
+            className={`${btn} bg-blue-600 text-white hover:bg-blue-700`}
+          >
+            Schedule
+          </button>
+          <button onClick={() => setScheduling(false)} className="text-blue-800 underline">Cancel</button>
+        </div>
+      )}
 
       {notice && (
         <div className={`mb-4 px-4 py-2 rounded-md text-sm ${notice.ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>

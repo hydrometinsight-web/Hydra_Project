@@ -20,6 +20,7 @@ type Filter = 'all' | 'draft' | 'sent' | 'failed'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   draft: { label: 'Draft', cls: 'bg-gray-100 text-gray-700' },
+  scheduled: { label: 'Scheduled', cls: 'bg-blue-100 text-blue-800' },
   sending: { label: 'Sending', cls: 'bg-amber-100 text-amber-800' },
   sent: { label: 'Sent', cls: 'bg-green-100 text-green-800' },
   failed: { label: 'Failed', cls: 'bg-red-100 text-red-800' },
@@ -148,6 +149,8 @@ export default function CampaignsPanel({
                     <p className="text-xs text-gray-500 mt-2">
                       {c.status === 'sent'
                         ? `Sent ${fmt(c.sentAt)} to ${c.recipients} subscribers`
+                        : c.status === 'scheduled' && (c as { scheduledAt?: string | null }).scheduledAt
+                        ? `Sends automatically ${fmt((c as { scheduledAt?: string | null }).scheduledAt)}`
                         : `Created ${fmt(c.createdAt)}${c.updatedAt && c.updatedAt !== c.createdAt ? ` · edited ${fmt(c.updatedAt)}` : ''}`}
                     </p>
                   </Link>

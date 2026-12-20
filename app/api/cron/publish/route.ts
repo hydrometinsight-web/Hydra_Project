@@ -1,14 +1,19 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { promoteDueNews } from '@/lib/scheduling'
+import { sendDueCampaigns } from '@/lib/newsletterSend'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 30
+export const maxDuration = 300
 
-// Scheduled publishing, called by Vercel Cron every 5 minutes (vercel.json, Pro plan).
-// Makes scheduled articles go live on time even when nobody visits the site.
-// No secret needed: it only publishes articles whose publishAt has already passed,
-// exactly what any page visit already does, and it is throttled to once a minute.
-export async function GET() {
+// Called by Vercel Cron every 5 minutes (vercel.json).
+// 1. Scheduled articles go live on time. No secret needed: it only publishes articles whose
+//    publishAt has passed, exactly what any page visit already does.
+// 2. Scheduled newsletters are sent, but only on the authenticated cron call (CRON_SECRET),
+//    so a public visit can never trigger an email send.
+export async function GET(request: NextRequest) {
   const promoted = await promoteDueNews()
-  return NextResponse.json({ ok: true, promoted })
+  const secret = process.env.CRON_SECRET
+  const isCron = !!secret && request.headers.get('authorization') === `Bearer ${secret}`
+  const newsletters = isCron ? await sendDueCampaigns() : 0
+  return NextResponse.json({ ok: true, promoted, newsletters })
 }

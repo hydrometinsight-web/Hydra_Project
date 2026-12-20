@@ -3,6 +3,8 @@
 import { PrismaClient } from '@prisma/client'
 
 const statements = [
+  // Scheduled newsletter sending (Dec 2026)
+  'ALTER TABLE "NewsletterCampaign" ADD COLUMN IF NOT EXISTS "scheduledAt" TIMESTAMP(3)',
   'ALTER TABLE "News" ADD COLUMN IF NOT EXISTS "heroImageUrl" TEXT',
   // Reliable analytics (Nov 2026)
   'ALTER TABLE "PageView" ADD COLUMN IF NOT EXISTS "visitorHash" TEXT',

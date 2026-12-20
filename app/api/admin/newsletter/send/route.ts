@@ -1,83 +1,65 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { emailConfigured, newToken, renderCampaign, sendBatch } from '@/lib/email'
+import { emailConfigured, renderCampaign, sendBatch } from '@/lib/email'
 import { verifyAdminRequest } from '@/lib/adminAuth'
+import { sendCampaignNow } from '@/lib/newsletterSend'
 
 export const maxDuration = 300
 
-
-const verifyToken = verifyAdminRequest
-
+// POST { campaignId }                       send now to all confirmed subscribers
+// POST { campaignId, testEmail }            send one test copy
+// POST { campaignId, scheduleAt: ISO date } send automatically at that time (cron, every 5 minutes)
+// POST { campaignId, cancelSchedule: true } back to draft
 export async function POST(request: NextRequest) {
-  const user = await verifyToken(request)
+  const user = await verifyAdminRequest(request)
   if (!user || user.role !== 'admin') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  if (!emailConfigured()) {
-    return NextResponse.json({ error: 'Email sending is not configured (RESEND_API_KEY missing).' }, { status: 503 })
+  const body = (await request.json().catch(() => ({}))) as {
+    campaignId?: string
+    testEmail?: string
+    scheduleAt?: string
+    cancelSchedule?: boolean
+  }
+  const campaignId = body.campaignId
+  if (!campaignId) return NextResponse.json({ error: 'Campaign ID is required' }, { status: 400 })
+
+  if (body.cancelSchedule) {
+    const r = await prisma.newsletterCampaign.updateMany({
+      where: { id: campaignId, status: 'scheduled' },
+      data: { status: 'draft', scheduledAt: null },
+    })
+    if (r.count === 0) return NextResponse.json({ error: 'Campaign is not scheduled' }, { status: 400 })
+    return NextResponse.json({ message: 'Schedule cancelled; the campaign is a draft again.' })
   }
 
-  let campaignId: string | null = null
-  try {
-    const body = (await request.json()) as { campaignId?: string; testEmail?: string }
-    campaignId = body.campaignId ?? null
-    if (!campaignId) return NextResponse.json({ error: 'Campaign ID is required' }, { status: 400 })
+  if (body.scheduleAt) {
+    const at = new Date(body.scheduleAt)
+    if (isNaN(at.getTime())) return NextResponse.json({ error: 'Invalid date' }, { status: 400 })
+    if (at.getTime() < Date.now() + 60_000) return NextResponse.json({ error: 'Pick a time at least a minute from now' }, { status: 400 })
+    if (!emailConfigured()) return NextResponse.json({ error: 'Email sending is not configured (RESEND_API_KEY missing).' }, { status: 503 })
+    const r = await prisma.newsletterCampaign.updateMany({
+      where: { id: campaignId, status: { in: ['draft', 'failed', 'scheduled'] } },
+      data: { status: 'scheduled', scheduledAt: at },
+    })
+    if (r.count === 0) return NextResponse.json({ error: 'Campaign already sent or is being sent' }, { status: 400 })
+    return NextResponse.json({ message: `Scheduled for ${at.toISOString()}`, scheduledAt: at.toISOString() })
+  }
 
+  if (body.testEmail) {
+    if (!emailConfigured()) return NextResponse.json({ error: 'Email sending is not configured (RESEND_API_KEY missing).' }, { status: 503 })
     const campaign = await prisma.newsletterCampaign.findUnique({ where: { id: campaignId } })
     if (!campaign) return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })
-
     const issue = (await prisma.newsletterCampaign.count({ where: { status: 'sent' } })) + 1
-    const build = (to: string, token: string) => ({ to, ...renderCampaign(campaign, token, { issue }) })
-
-    // Test send: one email to the given address, campaign status unchanged.
-    if (body.testEmail) {
-      const r = await sendBatch([{ ...build(body.testEmail, 'test'), subject: `[TEST] ${campaign.subject}` }])
-      if (r.sent !== 1) return NextResponse.json({ error: r.errors[0] || 'Test send failed' }, { status: 502 })
-      return NextResponse.json({ message: `Test email sent to ${body.testEmail}` })
-    }
-
-    if (campaign.status === 'sent' || campaign.status === 'sending') {
-      return NextResponse.json({ error: 'Campaign already sent or is being sent' }, { status: 400 })
-    }
-
-    const subscribers = await prisma.newsletter.findMany({ where: { active: true, confirmed: true } })
-    if (subscribers.length === 0) return NextResponse.json({ error: 'No confirmed subscribers found' }, { status: 400 })
-
-    await prisma.newsletterCampaign.update({
-      where: { id: campaignId },
-      data: { status: 'sending', recipients: subscribers.length },
-    })
-
-    const messages = []
-    for (const s of subscribers) {
-      let token = s.token
-      if (!token) {
-        token = newToken()
-        await prisma.newsletter.update({ where: { id: s.id }, data: { token } })
-      }
-      messages.push(build(s.email, token))
-    }
-
-    const result = await sendBatch(messages)
-    if (result.errors.length) console.error('[newsletter] send errors:', result.errors)
-
-    await prisma.newsletterCampaign.update({
-      where: { id: campaignId },
-      data: result.sent > 0 ? { status: 'sent', sentAt: new Date(), recipients: result.sent } : { status: 'failed' },
-    })
-
-    if (result.sent === 0) return NextResponse.json({ error: result.errors[0] || 'Sending failed' }, { status: 502 })
-    return NextResponse.json({
-      message: `Newsletter sent to ${result.sent} subscribers${result.failed ? ` (${result.failed} failed)` : ''}`,
-      recipients: result.sent,
-      failed: result.failed,
-    })
-  } catch (error) {
-    console.error('Error sending newsletter:', error)
-    if (campaignId) {
-      try {
-        await prisma.newsletterCampaign.update({ where: { id: campaignId }, data: { status: 'failed' } })
-      } catch {}
-    }
-    return NextResponse.json({ error: 'Failed to send newsletter' }, { status: 500 })
+    const r = await sendBatch([{ to: body.testEmail, ...renderCampaign(campaign, 'test', { issue }), subject: `[TEST] ${campaign.subject}` }])
+    if (r.sent !== 1) return NextResponse.json({ error: r.errors[0] || 'Test send failed' }, { status: 502 })
+    return NextResponse.json({ message: `Test email sent to ${body.testEmail}` })
   }
+
+  const r = await sendCampaignNow(campaignId)
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+  return NextResponse.json({
+    message: `Newsletter sent to ${r.sent} subscribers${r.failed ? ` (${r.failed} failed)` : ''}`,
+    recipients: r.sent,
+    failed: r.failed,
+  })
 }
