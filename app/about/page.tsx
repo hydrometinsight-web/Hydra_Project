@@ -44,7 +44,7 @@ export default function AboutPage() {
 
           <h2>Who runs it</h2>
           <p>
-            HydroMetInsight is run by an independent editorial team that is responsible for what the site publishes. Questions,
+            HydroMetInsight is run by an independent editorial team with a background in hydrometallurgical process engineering, which is responsible for what the site publishes. Who we are and how we work is set out on the <a href="/editorial">editorial team page</a>. Questions,
             corrections and story tips reach the editors through the <a href="/sorular">contact page</a>.
           </p>
 

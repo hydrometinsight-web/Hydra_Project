@@ -3,7 +3,7 @@ import { SITE_URL } from '@/lib/site'
 import { MetadataRoute } from 'next'
 import { prisma } from '@/lib/prisma'
 import { getFacilities, CATEGORIES, facilityHref } from '@/lib/atlas'
-import { FACILITY_PAGES_INDEXED, isThinCategory, isThinEvent } from '@/lib/thinContent'
+import { FACILITY_PAGES_INDEXED, NON_EDITORIAL_CATEGORY_SLUGS, isThinCategory, isThinEvent } from '@/lib/thinContent'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL
@@ -101,12 +101,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.6,
     },
     {
-      url: `${baseUrl}/sponsor/become`,
-      lastModified: new Date('2026-11-30'),
-      changeFrequency: 'monthly',
-      priority: 0.5,
-    },
-    {
       url: `${baseUrl}/privacy`,
       lastModified: new Date(),
       changeFrequency: 'yearly',
@@ -122,7 +116,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // Dynamic pages - News
   const news = await prisma.news.findMany({
-    where: { published: true },
+    // Site announcements (platform-updates) are noindex, so they stay out of the sitemap too.
+    where: { published: true, NOT: { category: { slug: { in: NON_EDITORIAL_CATEGORY_SLUGS } } } },
     select: {
       slug: true,
       updatedAt: true,

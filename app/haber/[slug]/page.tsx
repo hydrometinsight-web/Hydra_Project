@@ -18,6 +18,7 @@ import PDFExportButton from '@/components/PDFExportButton'
 import NewsletterPopup from '@/components/NewsletterPopup'
 import NewsletterSignup from '@/components/NewsletterSignup'
 import { promoteDueNews } from '@/lib/scheduling'
+import { NOINDEX, isNonEditorialCategory } from '@/lib/thinContent'
 
 async function getNews(slug: string) {
   const news = await prisma.news.findUnique({
@@ -66,6 +67,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const imageUrl = news.imageUrl || `${baseUrl}/og-image.png`
 
   return {
+    ...(isNonEditorialCategory(news.category?.slug) ? { robots: NOINDEX } : {}),
     title: news.title,
     description: news.excerpt || 'Read the latest news in hydrometallurgy and critical metals.',
     keywords: news.category ? [news.category.name, 'hydrometallurgy', 'critical metals', 'mining'] : ['hydrometallurgy', 'critical metals', 'mining'],

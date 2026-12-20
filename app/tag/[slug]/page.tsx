@@ -7,6 +7,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import ImagePlaceholder from '@/components/ImagePlaceholder'
+import { NOINDEX, isThinTag } from '@/lib/thinContent'
 
 async function getTag(slug: string) {
   const tag = await prisma.tag.findUnique({
@@ -65,6 +66,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const url = `${baseUrl}/tag/${tag.slug}`
 
   return {
+    ...(isThinTag(tag.news.length + tag.techInsights.length) ? { robots: NOINDEX } : {}),
     title: `#${tag.name} - Tag`,
     description: tag.description || `Browse all content tagged with ${tag.name}`,
     keywords: [tag.name, 'hydrometallurgy', 'critical metals', 'mining technology'],
