@@ -44,8 +44,8 @@ export default function AboutPage() {
 
           <h2>Who runs it</h2>
           <p>
-            HydroMetInsight was founded by Emre Kaçaner, who edits the site and is responsible for what it publishes. Questions,
-            corrections and story tips reach him through the <a href="/sorular">contact page</a>.
+            HydroMetInsight is run by an independent editorial team that is responsible for what the site publishes. Questions,
+            corrections and story tips reach the editors through the <a href="/sorular">contact page</a>.
           </p>
 
           <h2>How articles are made</h2>
