@@ -16,6 +16,7 @@
     "@types/formidable": "^3.4.6",
     "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^2.3.0",
+    "@vercel/speed-insights": "^2.1.1",
     "bcryptjs": "^2.4.3",
     "d3-geo": "^3.1.2",
     "date-fns": "^3.0.6",
