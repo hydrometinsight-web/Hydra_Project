@@ -4,7 +4,7 @@ import { runBackup } from '@/lib/backup'
 import { promoteDueNews } from '@/lib/scheduling'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+export const maxDuration = 300
 
 // Daily housekeeping, called by Vercel Cron (vercel.json).
 // Requires CRON_SECRET; only a Bearer-authenticated call is accepted.

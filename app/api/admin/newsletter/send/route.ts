@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { emailConfigured, newToken, renderCampaign, sendBatch } from '@/lib/email'
 import { verifyAdminRequest } from '@/lib/adminAuth'
 
-export const maxDuration = 60
+export const maxDuration = 300
 
 
 const verifyToken = verifyAdminRequest

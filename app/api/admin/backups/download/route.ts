@@ -3,7 +3,7 @@ import { verifyAdminRequest } from '@/lib/adminAuth'
 import { listBackups, open } from '@/lib/backup'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+export const maxDuration = 300
 
 // Decrypts one backup and returns it as a JSON file. Admins only.
 export async function GET(request: NextRequest) {
