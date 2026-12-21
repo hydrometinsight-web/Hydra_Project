@@ -157,8 +157,8 @@ const byslug = (slug: string) => TOOLS.find((t) => t.slug === slug)!
 const FLOW_SIDE = ['pfd-pid']
 const CALCULATORS = ['sx-staging', 'electrowinning', 'neutralisation', 'slurry']
 
-function SectionLabel({ n, children }: { n: number; children: React.ReactNode }) {
-  return <h2 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300">{n} · {children}</h2>
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return <h2 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300">{children}</h2>
 }
 
 // A live tool: the whole card is the link
@@ -223,25 +223,25 @@ export default function ToolCards({ votes = {} }: { votes?: Votes }) {
   return (
     <div className="flex flex-col gap-9">
       <section aria-labelledby="hc-sec-flow">
-        <SectionLabel n={2}><span id="hc-sec-flow">Flowsheet &amp; design</span></SectionLabel>
+        <SectionLabel><span id="hc-sec-flow">Flowsheet &amp; design</span></SectionLabel>
         <div className="grid gap-4 lg:grid-cols-3">
           <MassBalanceCard />
           {FLOW_SIDE.map((s) => <ToolCard key={s} t={byslug(s)} />)}
         </div>
       </section>
       <section aria-labelledby="hc-sec-calc">
-        <SectionLabel n={3}><span id="hc-sec-calc">Unit calculators</span></SectionLabel>
+        <SectionLabel><span id="hc-sec-calc">Unit calculators</span></SectionLabel>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {CALCULATORS.map((s) => <ToolCard key={s} t={byslug(s)} />)}
         </div>
       </section>
       <div className="grid gap-9 xl:grid-cols-4 xl:gap-4">
         <section aria-labelledby="hc-sec-ref" className="xl:col-span-1">
-          <SectionLabel n={4}><span id="hc-sec-ref">Reference</span></SectionLabel>
+          <SectionLabel><span id="hc-sec-ref">Reference</span></SectionLabel>
           <LibraryCard />
         </section>
         <section aria-labelledby="hc-sec-soon" className="xl:col-span-3">
-          <SectionLabel n={5}><span id="hc-sec-soon">Coming soon · vote for the next tool</span></SectionLabel>
+          <SectionLabel><span id="hc-sec-soon">Coming soon · vote for the next tool</span></SectionLabel>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {planned.map((t) => <PlannedCard key={t.slug} t={t} vote={votes[t.slug]} />)}
           </div>

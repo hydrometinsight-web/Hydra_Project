@@ -135,12 +135,12 @@ const ago = (d: Date) => {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
-// Last three flowsheets and drawings, so a returning user lands on their work
+// Recent work for small screens (the sidebar lists it from lg up) and a first step for new users
 function RecentWork({ items }: { items: Recent[] }) {
   return (
-    <section aria-labelledby="hc-sec-recent">
+    <section aria-labelledby="hc-sec-recent" className={items.length ? 'lg:hidden' : undefined}>
       <h2 id="hc-sec-recent" className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300">
-        1 · Continue where you left off
+        {items.length ? 'Continue where you left off' : 'Start here'}
       </h2>
       {items.length === 0 ? (
         <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-dashed border-[#2a3a5c] bg-[#111c33]/60 p-5">

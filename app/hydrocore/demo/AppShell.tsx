@@ -84,7 +84,7 @@ export default async function AppShell({ label, projects, active, compact = fals
               </Link>
             )
           })}
-          <div className="mt-6 px-3 pb-2 text-[11px] font-bold tracking-widest text-slate-400">RECENT</div>
+          <div className="mt-6 px-3 pb-2 text-[11px] font-bold tracking-widest text-slate-400">CONTINUE</div>
           {recent.length === 0 ? (
             <p className="px-3 text-xs text-slate-400">Your flowsheets and drawings will show here.</p>
           ) : (
