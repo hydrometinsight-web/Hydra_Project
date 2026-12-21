@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import NewProjectButton from './NewProjectModal'
+import ExampleButton from './ExampleButton'
 
 type P = { id: string; name: string; updatedAt: string }
 
@@ -22,12 +23,13 @@ export default function Projects({ projects }: { projects: P[] }) {
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h2 className="text-lg font-bold text-white">Projects</h2>
-          <p className="mt-1 text-sm text-slate-400">Each project holds one flowsheet and its mass balance. Your projects also appear in the left column. They are private to your invite.</p>
+          <p className="mt-1 text-sm text-slate-300">Each project holds one flowsheet and its mass balance. Projects are private to your invite.</p>
         </div>
       </div>
 
       <div className="mt-5 flex flex-wrap gap-3">
         <NewProjectButton className="h-11 rounded-lg bg-[#93D419] px-5 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c]" />
+        <ExampleButton className="h-11 rounded-lg border border-[#2c4a1c] px-5 text-sm font-semibold text-white hover:border-[#93D419] disabled:opacity-60" />
       </div>
 
       {projects.length === 0 ? (

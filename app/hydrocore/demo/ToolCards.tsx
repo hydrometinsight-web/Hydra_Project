@@ -1,8 +1,6 @@
 import Link from 'next/link'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import { LIBRARY } from '@/lib/hydrocore/library'
-import NewProjectButton from './NewProjectModal'
-import ExampleButton from './ExampleButton'
 import VoteButton from './VoteButton'
 
 // Tool hub cards for the signed-in home page. The small charts are illustrations, not results.
@@ -179,11 +177,11 @@ function ToolCard({ t }: { t: (typeof TOOLS)[number] }) {
   )
 }
 
-// Mass balance is the core of HydroCore: a wide card with direct ways in
+// Mass balance is the core of HydroCore: a wide card that opens the projects page
 function MassBalanceCard() {
   const t = byslug('mass-balance')
   return (
-    <div className="flex flex-col overflow-hidden rounded-2xl border-2 border-[#93D419]/70 bg-[#111c33] lg:col-span-2 lg:flex-row">
+    <Link href={t.href} className="flex flex-col overflow-hidden rounded-2xl border-2 border-[#93D419]/70 bg-[#111c33] hover:border-[#93D419] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#93D419] lg:col-span-2 lg:flex-row">
       <div className="bg-[#0b1220] px-3 pt-2 lg:flex lg:w-[46%] lg:items-center lg:py-4">
         <Mini slug="mass-balance" />
       </div>
@@ -192,16 +190,10 @@ function MassBalanceCard() {
           <span className="text-lg font-bold text-white">Mass balance</span>
           <span className="rounded-full bg-[#93D419]/15 px-2 py-0.5 text-[11px] font-semibold text-[#93D419]">Core</span>
         </div>
-        <p className="text-sm leading-relaxed text-slate-300">{t.text} Every calculator is built to feed the same flowsheet.</p>
-        <div className="mt-auto flex flex-wrap items-center gap-3 pt-2">
-          <NewProjectButton className="inline-flex h-10 items-center rounded-lg bg-[#93D419] px-4 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c]">
-            + New flowsheet
-          </NewProjectButton>
-          <ExampleButton className="inline-flex h-10 items-center rounded-lg border border-[#2c4a1c] px-4 text-sm font-semibold text-white hover:border-[#93D419] disabled:opacity-60" />
-          <Link href={t.href} className="text-sm font-semibold text-slate-300 hover:text-white">All projects →</Link>
-        </div>
+        <p className="text-sm leading-relaxed text-slate-300">{t.text} Start a new flowsheet, open the Cu SX-EW example or continue an earlier project.</p>
+        <span className="mt-auto pt-2 text-sm font-semibold text-[#93D419]">Open projects →</span>
       </div>
-    </div>
+    </Link>
   )
 }
 
