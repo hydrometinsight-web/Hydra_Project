@@ -86,6 +86,16 @@ const statements = [
     CONSTRAINT "DemoDrawing_pkey" PRIMARY KEY ("id")
   )`,
   'CREATE INDEX IF NOT EXISTS "DemoDrawing_inviteId_updatedAt_idx" ON "DemoDrawing"("inviteId", "updatedAt")',
+  // HydroCore votes for planned tools (Dec 2026)
+  `CREATE TABLE IF NOT EXISTS "DemoToolVote" (
+    "id" TEXT NOT NULL,
+    "inviteId" TEXT NOT NULL,
+    "slug" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "DemoToolVote_pkey" PRIMARY KEY ("id")
+  )`,
+  'CREATE UNIQUE INDEX IF NOT EXISTS "DemoToolVote_inviteId_slug_key" ON "DemoToolVote"("inviteId", "slug")',
+  'CREATE INDEX IF NOT EXISTS "DemoToolVote_slug_idx" ON "DemoToolVote"("slug")',
   // Admin security: session revocation, two-factor sign-in, persistent login lockout (Dec 2026)
   'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "tokenVersion" INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpSecret" TEXT',

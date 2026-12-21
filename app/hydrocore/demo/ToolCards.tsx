@@ -1,10 +1,13 @@
 import Link from 'next/link'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import { LIBRARY } from '@/lib/hydrocore/library'
+import NewProjectButton from './NewProjectModal'
+import ExampleButton from './ExampleButton'
+import VoteButton from './VoteButton'
 
 // Tool hub cards for the signed-in home page. The small charts are illustrations, not results.
 const LINE = '#24324f'
-const LBL = '#64748b'
+const LBL = '#94a3b8'
 // Plot frame: x 34..262, y 112..14 in a 280x140 box
 const X0 = 34, X1 = 262, Y0 = 112, Y1 = 14
 const px = (x: number) => X0 + x * (X1 - X0)
@@ -16,8 +19,8 @@ function Axes({ x, y }: { x: string; y: string }) {
   return (
     <>
       <path d={`M${X0} ${Y0}H${X1}M${X0} ${Y0}V${Y1}`} stroke={LINE} strokeWidth="1.5" />
-      <text x={X1} y={Y0 + 14} fontSize="11" fill={LBL} textAnchor="end">{x}</text>
-      <text x={X0 - 6} y={Y1 + 4} fontSize="11" fill={LBL} textAnchor="end">{y}</text>
+      <text x={X1} y={Y0 + 14} fontSize="12" fill={LBL} textAnchor="end">{x}</text>
+      <text x={X0 - 6} y={Y1 + 4} fontSize="12" fill={LBL} textAnchor="end">{y}</text>
     </>
   )
 }
@@ -43,7 +46,7 @@ function Box({ x, y, w = 56, label, color }: { x: number; y: number; w?: number;
   return (
     <g>
       <rect x={x} y={y} width={w} height="34" rx="6" fill="#111c33" stroke={color} strokeWidth="1.5" />
-      <text x={x + w / 2} y={y + 21} fontSize="11" fontWeight="700" fill="#e2e8f0" textAnchor="middle">{label}</text>
+      <text x={x + w / 2} y={y + 21} fontSize="12" fontWeight="700" fill="#e2e8f0" textAnchor="middle">{label}</text>
     </g>
   )
 }
@@ -62,8 +65,8 @@ function Mini({ slug }: { slug: string }) {
         <Box x={186} y={40} label="EW" color="#93D419" />
         <path d="M242 57H270" stroke="#93D419" strokeWidth="2" markerEnd="url(#ar)" />
         <path d="M134 74V104H54V76" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="4 3" fill="none" />
-        <text x="94" y="120" fontSize="11" fill={LBL} textAnchor="middle">raffinate recycle</text>
-        <text x="256" y="48" fontSize="11" fill={LBL} textAnchor="middle">Cu</text>
+        <text x="94" y="120" fontSize="12" fill={LBL} textAnchor="middle">raffinate recycle</text>
+        <text x="256" y="48" fontSize="12" fill={LBL} textAnchor="middle">Cu</text>
       </>)
     case 'sx-staging': {
       const m = mccabe()
@@ -72,8 +75,8 @@ function Mini({ slug }: { slug: string }) {
         <path d={path(m.iso)} fill="none" stroke="#93D419" strokeWidth="2" />
         <path d={`M${px(0.04)} ${py(0)}L${px(0.97)} ${py(m.op(0.97))}`} stroke="#38bdf8" strokeWidth="1.5" />
         <path d={m.d} fill="none" stroke="#e2e8f0" strokeOpacity=".8" strokeWidth="1.3" />
-        <text x={px(0.28)} y={py(0.9)} fontSize="11" fill="#93D419">isotherm</text>
-        <text x={px(0.72)} y={py(0.5)} fontSize="11" fill="#38bdf8">O/A line</text>
+        <text x={px(0.28)} y={py(0.9)} fontSize="12" fill="#93D419">isotherm</text>
+        <text x={px(0.72)} y={py(0.5)} fontSize="12" fill="#38bdf8">O/A line</text>
       </>)
     }
     case 'electrowinning':
@@ -86,10 +89,10 @@ function Mini({ slug }: { slug: string }) {
           const anode = i % 2 === 0
           return <path key={i} d={`M${x} ${anode ? 30 : 22}V108`} stroke={anode ? '#f59e0b' : '#cbd5e1'} strokeWidth={anode ? 3 : 4} />
         })}
-        <text x="92" y="34" fontSize="11" fill="#f59e0b" textAnchor="end">anode (+)</text>
-        <text x="92" y="20" fontSize="11" fill="#cbd5e1" textAnchor="end">cathode (−)</text>
-        <text x="92" y="84" fontSize="11" fill={LBL} textAnchor="end">Cu²⁺ + 2e⁻</text>
-        <text x="92" y="98" fontSize="11" fill={LBL} textAnchor="end">→ Cu</text>
+        <text x="92" y="34" fontSize="12" fill="#f59e0b" textAnchor="end">anode (+)</text>
+        <text x="92" y="20" fontSize="12" fill="#cbd5e1" textAnchor="end">cathode (−)</text>
+        <text x="92" y="84" fontSize="12" fill={LBL} textAnchor="end">Cu²⁺ + 2e⁻</text>
+        <text x="92" y="98" fontSize="12" fill={LBL} textAnchor="end">→ Cu</text>
       </>)
     case 'neutralisation': {
       const ph = (x: number) => 0.1 + 0.8 / (1 + Math.exp(-(x - 0.55) * 18))
@@ -98,7 +101,7 @@ function Mini({ slug }: { slug: string }) {
         <path d={`M${X0} ${py(0.5)}H${X1}`} stroke="#f472b6" strokeOpacity=".35" strokeDasharray="3 3" />
         <path d={path(ph)} fill="none" stroke="#f472b6" strokeWidth="2" />
         <circle cx={px(0.55)} cy={py(0.5)} r="3.5" fill="#f472b6" />
-        <text x={px(0.58)} y={py(0.5) + 14} fontSize="11" fill="#f472b6">end point</text>
+        <text x={px(0.58)} y={py(0.5) + 14} fontSize="12" fill="#f472b6">end point</text>
       </>)
     }
     case 'pfd-pid':
@@ -128,10 +131,10 @@ function Mini({ slug }: { slug: string }) {
           <circle key={`${x}-${y}`} cx={x} cy={y} r="3.5" fill="#cbd5e1" />
         ))}
         <path d="M192 52H202M192 84H202M192 111H202" stroke={LBL} />
-        <text x="206" y="71" fontSize="11" fill={LBL}>liquid</text>
-        <text x="206" y="101" fontSize="11" fill={LBL}>solids</text>
-        <text x="88" y="68" fontSize="11" fill={LBL} textAnchor="end">SG 1.45</text>
-        <text x="88" y="80" fontSize="11" fill={LBL} textAnchor="end">40 % w/w</text>
+        <text x="206" y="71" fontSize="12" fill={LBL}>liquid</text>
+        <text x="206" y="101" fontSize="12" fill={LBL}>solids</text>
+        <text x="88" y="68" fontSize="12" fill={LBL} textAnchor="end">SG 1.45</text>
+        <text x="88" y="80" fontSize="12" fill={LBL} textAnchor="end">40 % w/w</text>
       </>)
     case 'leach-kinetics':
       return svg(<>
@@ -145,34 +148,113 @@ function Mini({ slug }: { slug: string }) {
         <Axes x="bed volumes" y="C/C₀" />
         <path d={path((x) => 0.02 + 0.9 / (1 + Math.exp(-(x - 0.62) * 16)))} fill="none" stroke="#a78bfa" strokeWidth="2" />
         <path d={`M${px(0.5)} ${Y0}V${Y1 + 6}`} stroke="#a78bfa" strokeOpacity=".4" strokeDasharray="3 3" />
-        <text x={px(0.48)} y={Y1 + 14} fontSize="11" fill="#a78bfa" textAnchor="end">breakthrough</text>
+        <text x={px(0.48)} y={Y1 + 14} fontSize="12" fill="#a78bfa" textAnchor="end">breakthrough</text>
       </>)
   }
 }
 
-export default function ToolCards() {
+type Votes = Record<string, { count: number; voted: boolean }>
+
+const byslug = (slug: string) => TOOLS.find((t) => t.slug === slug)!
+const FLOW_SIDE = ['pfd-pid']
+const CALCULATORS = ['sx-staging', 'electrowinning', 'neutralisation', 'slurry']
+
+function SectionLabel({ n, children }: { n: number; children: React.ReactNode }) {
+  return <h2 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300">{n} · {children}</h2>
+}
+
+// A live tool: the whole card is the link
+function ToolCard({ t }: { t: (typeof TOOLS)[number] }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 min-[2000px]:grid-cols-6">
-      {TOOLS.map((t) => {
-        const live = t.status === 'available'
-        const inner = (
-          <>
-            <div className="bg-[#0b1220] px-3 pt-2">
-              <Mini slug={t.slug} />
-            </div>
-            <div className="flex flex-1 flex-col gap-2 p-5">
-              <span className="text-base font-bold text-white">{t.title}</span>
-              <p className="text-[13px] leading-relaxed text-slate-400">{t.text}</p>
-              <span className={`mt-auto pt-2 text-[13px] font-semibold ${live ? 'text-[#93D419]' : 'text-slate-500'}`}>
-                {!live ? 'Planned' : t.slug === 'mass-balance' ? 'Open projects →' : 'Open tool →'}
-              </span>
-            </div>
-          </>
-        )
-        const cls = `flex flex-col overflow-hidden rounded-2xl border bg-[#111c33] ${live ? 'border-[#2c4a1c] hover:border-[#93D419]' : 'border-[#1f2b45]'}`
-        return live ? <Link key={t.slug} href={t.href} className={cls}>{inner}</Link> : <div key={t.slug} className={cls} aria-disabled="true">{inner}</div>
-      })}
-      <LibraryCard />
+    <Link href={t.href} className="group flex flex-col overflow-hidden rounded-2xl border border-[#2c4a1c] bg-[#111c33] hover:border-[#93D419] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#93D419]">
+      <div className="bg-[#0b1220] px-3 pt-2">
+        <Mini slug={t.slug} />
+      </div>
+      <div className="flex flex-1 flex-col gap-2 p-5">
+        <span className="text-base font-bold text-white">{t.title}</span>
+        <p className="text-[13px] leading-relaxed text-slate-300">{t.text}</p>
+        <span className="mt-auto pt-2 text-[13px] font-semibold text-[#93D419]">Open →</span>
+      </div>
+    </Link>
+  )
+}
+
+// Mass balance is the core of HydroCore: a wide card with direct ways in
+function MassBalanceCard() {
+  const t = byslug('mass-balance')
+  return (
+    <div className="flex flex-col overflow-hidden rounded-2xl border-2 border-[#93D419]/70 bg-[#111c33] lg:col-span-2 lg:flex-row">
+      <div className="bg-[#0b1220] px-3 pt-2 lg:flex lg:w-[46%] lg:items-center lg:py-4">
+        <Mini slug="mass-balance" />
+      </div>
+      <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
+        <div className="flex items-center gap-2">
+          <span className="text-lg font-bold text-white">Mass balance</span>
+          <span className="rounded-full bg-[#93D419]/15 px-2 py-0.5 text-[11px] font-semibold text-[#93D419]">Core</span>
+        </div>
+        <p className="text-sm leading-relaxed text-slate-300">{t.text} Every calculator is built to feed the same flowsheet.</p>
+        <div className="mt-auto flex flex-wrap items-center gap-3 pt-2">
+          <NewProjectButton className="inline-flex h-10 items-center rounded-lg bg-[#93D419] px-4 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c]">
+            + New flowsheet
+          </NewProjectButton>
+          <ExampleButton className="inline-flex h-10 items-center rounded-lg border border-[#2c4a1c] px-4 text-sm font-semibold text-white hover:border-[#93D419] disabled:opacity-60" />
+          <Link href={t.href} className="text-sm font-semibold text-slate-300 hover:text-white">All projects →</Link>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PlannedCard({ t, vote }: { t: (typeof TOOLS)[number]; vote?: { count: number; voted: boolean } }) {
+  return (
+    <div className="flex flex-col overflow-hidden rounded-2xl border border-dashed border-[#2a3a5c] bg-[#111c33]/60">
+      <div className="bg-[#0b1220] px-3 pt-2 opacity-70">
+        <Mini slug={t.slug} />
+      </div>
+      <div className="flex flex-1 flex-col gap-2 p-5">
+        <div className="flex items-center gap-2">
+          <span className="text-base font-bold text-white">{t.title}</span>
+          <span className="rounded-full border border-[#2a3a5c] px-2 py-0.5 text-[11px] font-semibold text-slate-300">Planned</span>
+        </div>
+        <p className="text-[13px] leading-relaxed text-slate-300">{t.text}</p>
+        <div className="mt-auto pt-2">
+          <VoteButton slug={t.slug} initialCount={vote?.count || 0} initialVoted={!!vote?.voted} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Signed-in home: tools grouped by what they are for, mass balance first. */
+export default function ToolCards({ votes = {} }: { votes?: Votes }) {
+  const planned = TOOLS.filter((t) => t.status === 'planned')
+  return (
+    <div className="flex flex-col gap-9">
+      <section aria-labelledby="hc-sec-flow">
+        <SectionLabel n={2}><span id="hc-sec-flow">Flowsheet &amp; design</span></SectionLabel>
+        <div className="grid gap-4 lg:grid-cols-3">
+          <MassBalanceCard />
+          {FLOW_SIDE.map((s) => <ToolCard key={s} t={byslug(s)} />)}
+        </div>
+      </section>
+      <section aria-labelledby="hc-sec-calc">
+        <SectionLabel n={3}><span id="hc-sec-calc">Unit calculators</span></SectionLabel>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {CALCULATORS.map((s) => <ToolCard key={s} t={byslug(s)} />)}
+        </div>
+      </section>
+      <div className="grid gap-9 xl:grid-cols-4 xl:gap-4">
+        <section aria-labelledby="hc-sec-ref" className="xl:col-span-1">
+          <SectionLabel n={4}><span id="hc-sec-ref">Reference</span></SectionLabel>
+          <LibraryCard />
+        </section>
+        <section aria-labelledby="hc-sec-soon" className="xl:col-span-3">
+          <SectionLabel n={5}><span id="hc-sec-soon">Coming soon · vote for the next tool</span></SectionLabel>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {planned.map((t) => <PlannedCard key={t.slug} t={t} vote={votes[t.slug]} />)}
+          </div>
+        </section>
+      </div>
     </div>
   )
 }
@@ -183,7 +265,7 @@ function LibraryCard() {
   const items = live.reduce((a, l) => a + (Number(l.count) || 0), 0)
   const tiles = [['Cu', 29], ['Ni', 28], ['Co', 27], ['Li', 3], ['Nd', 60], ['U', 92]] as const
   return (
-    <Link href="/hydrocore/demo/library" className="flex flex-col overflow-hidden rounded-2xl border border-[#2c4a1c] bg-[#111c33] hover:border-[#93D419]">
+    <Link href="/hydrocore/demo/library" className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#2c4a1c] bg-[#111c33] hover:border-[#93D419]">
       <div className="bg-[#0b1220] px-3 pt-2">
         <svg aria-hidden="true" viewBox="0 0 280 140" className="h-[120px] w-full">
           {tiles.map(([sym, z], i) => {
@@ -192,7 +274,7 @@ function LibraryCard() {
             return (
               <g key={sym}>
                 <rect x={x} y={y} width="64" height="50" rx="6" fill="#111c33" stroke={i === 4 ? '#38bdf8' : '#93D419'} strokeOpacity=".8" />
-                <text x={x + 6} y={y + 13} fontSize="11" fill="#94a3b8">{z}</text>
+                <text x={x + 6} y={y + 13} fontSize="12" fill="#94a3b8">{z}</text>
                 <text x={x + 32} y={y + 36} fontSize="18" fontWeight="700" textAnchor="middle" fill="#fff">{sym}</text>
               </g>
             )
@@ -201,10 +283,10 @@ function LibraryCard() {
       </div>
       <div className="flex flex-1 flex-col gap-2 p-5">
         <span className="text-base font-bold text-white">Library</span>
-        <p className="text-[13px] leading-relaxed text-slate-400">
+        <p className="text-[13px] leading-relaxed text-slate-300">
           {items} reference items: {live.map((l) => l.title.toLowerCase()).join(', ')}.
         </p>
-        <span className="mt-auto pt-2 text-[13px] font-semibold text-[#93D419]">Open library →</span>
+        <span className="mt-auto pt-2 text-[13px] font-semibold text-[#93D419]">Open →</span>
       </div>
     </Link>
   )

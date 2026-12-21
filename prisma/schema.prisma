@@ -230,6 +230,17 @@ model DemoDrawing {
   @@index([inviteId, updatedAt])
 }
 
+// HydroCore votes for planned tools, one per invite and tool (Dec 2026)
+model DemoToolVote {
+  id        String   @id @default(cuid())
+  inviteId  String
+  slug      String
+  createdAt DateTime @default(now())
+
+  @@unique([inviteId, slug])
+  @@index([slug])
+}
+
 // Rows mirrored from the Google approval sheet (Dec 2026)
 model ApprovalItem {
   code        String   @id // H-YYYYMMDD-NN

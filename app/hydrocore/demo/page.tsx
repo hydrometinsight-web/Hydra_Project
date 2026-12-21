@@ -6,6 +6,7 @@ import DemoLogin from './DemoLogin'
 import DemoSignOut from './DemoSignOut'
 import { Logo, Badge } from './ui'
 import ToolCards from './ToolCards'
+import ExampleButton from './ExampleButton'
 import AppShell from './AppShell'
 import { prisma } from '@/lib/prisma'
 
@@ -121,6 +122,60 @@ function Flowsheet() {
   )
 }
 
+type Recent = { id: string; name: string; kind: string; href: string; at: Date }
+
+const ago = (d: Date) => {
+  const m = Math.round((Date.now() - d.getTime()) / 60000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return `${h} h ago`
+  const days = Math.round(h / 24)
+  if (days < 7) return `${days} d ago`
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+// Last three flowsheets and drawings, so a returning user lands on their work
+function RecentWork({ items }: { items: Recent[] }) {
+  return (
+    <section aria-labelledby="hc-sec-recent">
+      <h2 id="hc-sec-recent" className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300">
+        1 · Continue where you left off
+      </h2>
+      {items.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-dashed border-[#2a3a5c] bg-[#111c33]/60 p-5">
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-white">No projects yet</div>
+            <p className="mt-1 text-[13px] text-slate-300">Open the worked copper example to see a closed balance, then change it or start your own.</p>
+          </div>
+          <ExampleButton className="inline-flex h-10 items-center rounded-lg bg-[#93D419] px-4 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c] disabled:opacity-60" />
+        </div>
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((r) => (
+            <li key={r.id}>
+              <Link href={r.href} className="flex items-center gap-3 rounded-2xl border border-[#1f2b45] bg-[#111c33] px-4 py-3.5 hover:border-[#93D419]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0b1220] text-[#93D419]" aria-hidden="true">
+                  {r.kind === 'Flowsheet' ? (
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h5v4H4zM15 14h5v4h-5zM9 8h4v8h2" /></svg>
+                  ) : (
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5" /><path d="M7 15V9h3v6M14 12h4" /></svg>
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-white">{r.name}</span>
+                  <span className="block text-xs text-slate-300">{r.kind} · {ago(r.at)}</span>
+                </span>
+                <span className="text-[13px] font-semibold text-[#93D419]" aria-hidden="true">→</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 const POINTS = [
   { title: 'SX staging', text: 'McCabe-Thiele and stage counts in minutes' },
   { title: 'Mass balance', text: 'Stream tables you can export to Excel' },
@@ -131,25 +186,46 @@ export default async function HydroCoreDemoPage() {
   const invite = await demoInviteFromToken(cookies().get(DEMO_COOKIE)?.value)
 
   if (invite) {
-    const projects = await prisma.demoProject.findMany({
-      where: { inviteId: invite.id },
-      orderBy: { updatedAt: 'desc' },
-      select: { id: true, name: true, updatedAt: true },
-    })
+    const [projects, drawings, voteRows, myVotes] = await Promise.all([
+      prisma.demoProject.findMany({
+        where: { inviteId: invite.id },
+        orderBy: { updatedAt: 'desc' },
+        select: { id: true, name: true, updatedAt: true },
+      }),
+      prisma.demoDrawing.findMany({
+        where: { inviteId: invite.id },
+        orderBy: { updatedAt: 'desc' },
+        take: 3,
+        select: { id: true, name: true, kind: true, updatedAt: true },
+      }),
+      prisma.demoToolVote.groupBy({ by: ['slug'], _count: { _all: true } }).catch(() => []),
+      prisma.demoToolVote.findMany({ where: { inviteId: invite.id }, select: { slug: true } }).catch(() => []),
+    ])
+    const mine = new Set<string>((myVotes as { slug: string }[]).map((v) => v.slug))
+    const votes: Record<string, { count: number; voted: boolean }> = {}
+    for (const r of voteRows as unknown as { slug: string; _count: { _all: number } }[]) votes[r.slug] = { count: r._count._all, voted: mine.has(r.slug) }
+    for (const s of Array.from(mine)) votes[s] ||= { count: 1, voted: true }
+    const recent: Recent[] = [
+      ...(projects as { id: string; name: string; updatedAt: Date }[]).slice(0, 3).map((p) => ({ id: p.id, name: p.name, kind: 'Flowsheet', href: `/hydrocore/demo/p/${p.id}`, at: p.updatedAt })),
+      ...(drawings as { id: string; name: string; kind: string; updatedAt: Date }[]).map((d) => ({ id: d.id, name: d.name, kind: d.kind === 'pid' ? 'P&ID' : 'PFD', href: `/hydrocore/demo/d/${d.id}`, at: d.updatedAt })),
+    ]
+      .sort((a, b) => b.at.getTime() - a.at.getTime())
+      .slice(0, 3)
     return (
       <AppShell label={invite.label} projects={projects}>
-        <main className="mx-auto flex min-h-screen w-full max-w-none flex-col 2xl:px-14 gap-8 px-4 py-10 sm:px-6 lg:px-10">
+        <main className="mx-auto flex min-h-screen w-full max-w-none flex-col 2xl:px-14 gap-9 px-4 py-10 sm:px-6 lg:px-10">
           <div>
             <div className="font-mono text-xs font-semibold text-[#93D419]">HYDROCORE · PRIVATE PREVIEW</div>
             <h1 className="mt-2 text-3xl font-bold tracking-tight">Pick a tool to start</h1>
-            <p className="mt-2 max-w-2xl text-[15px] text-slate-400">
+            <p className="mt-2 max-w-2xl text-[15px] text-slate-300">
               Mass balance is the core of HydroCore. The calculators below work on their own today and will plug into the same flowsheet.
             </p>
           </div>
-          <ToolCards />
+          <RecentWork items={recent} />
+          <ToolCards votes={votes} />
           <section className="mt-auto rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5 sm:p-6">
             <h2 className="text-base font-bold">Help shape HydroCore</h2>
-            <p className="mt-1 text-sm text-slate-400">Tell us which circuit you want to model. The most requested tool is built next.</p>
+            <p className="mt-1 text-sm text-slate-300">Vote for a planned tool above, or tell us which circuit you want to model.</p>
             <a
               href="mailto:info@hydrometinsight.com?subject=HydroCore%20feedback"
               className="mt-4 inline-flex h-10 items-center rounded-lg border border-[#1f2b45] px-4 text-sm font-semibold hover:bg-white/5"
