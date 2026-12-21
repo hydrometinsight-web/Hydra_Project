@@ -2,11 +2,24 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
+import { prisma } from '@/lib/prisma'
+import { TOOLS } from '@/lib/hydrocore/tools'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeSettings, initials } from '@/lib/hydrocore/settings'
 import './hc-light.css'
 
 type P = { id: string; name: string; updatedAt: Date }
+
+const ago = (d: Date) => {
+  const m = Math.round((Date.now() - d.getTime()) / 60000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return `${h} h ago`
+  const days = Math.round(h / 24)
+  if (days < 7) return `${days} d ago`
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
 
 /** Signed-in layout: projects and tools in a left column, the page on the right. */
 export default async function AppShell({ label, projects, active, compact = false, children }: { label: string; projects: P[]; active?: string; compact?: boolean; children: React.ReactNode }) {
@@ -15,6 +28,18 @@ export default async function AppShell({ label, projects, active, compact = fals
   const who = st.name || label
   const sub = st.name ? [st.role, st.company].filter(Boolean).join(' · ') || label : 'Set up your profile'
   const onSettings = active === 'settings'
+  // Last five flowsheets and drawings for the sidebar
+  const drawings = !compact && invite
+    ? ((await prisma.demoDrawing
+        .findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, take: 5, select: { id: true, name: true, kind: true, updatedAt: true } })
+        .catch(() => [])) as { id: string; name: string; kind: string; updatedAt: Date }[])
+    : []
+  const recent = [
+    ...projects.slice(0, 5).map((p) => ({ id: p.id, name: p.name, kind: 'Flowsheet', href: `/hydrocore/demo/p/${p.id}`, at: new Date(p.updatedAt) })),
+    ...drawings.map((d) => ({ id: d.id, name: d.name, kind: d.kind === 'pid' ? 'P&ID' : 'PFD', href: `/hydrocore/demo/d/${d.id}`, at: new Date(d.updatedAt) })),
+  ]
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .slice(0, 5)
   return (
     <div data-hc-root className={`flex min-h-screen bg-[#0b1220] text-white ${st.theme === 'light' ? 'hc-light' : ''}`}>
       {compact ? (
@@ -59,6 +84,35 @@ export default async function AppShell({ label, projects, active, compact = fals
               </Link>
             )
           })}
+          <div className="mt-6 px-3 pb-2 text-[11px] font-bold tracking-widest text-slate-400">RECENT</div>
+          {recent.length === 0 ? (
+            <p className="px-3 text-xs text-slate-400">Your flowsheets and drawings will show here.</p>
+          ) : (
+            recent.map((r) => (
+              <Link key={r.id} href={r.href} className="group flex items-center gap-2.5 rounded-lg px-3 py-1.5 hover:bg-white/5">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${r.kind === 'Flowsheet' ? 'bg-[#93D419]' : 'bg-[#38bdf8]'}`} aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] text-slate-200 group-hover:text-white">{r.name}</span>
+                  <span className="block text-[11px] text-slate-400">{r.kind} · {ago(r.at)}</span>
+                </span>
+              </Link>
+            ))
+          )}
+          <div className="mt-6 px-3 pb-2 text-[11px] font-bold tracking-widest text-slate-400">CALCULATORS</div>
+          {TOOLS.filter((t) => t.status === 'available' && !['mass-balance', 'pfd-pid'].includes(t.slug)).map((t) => (
+            <Link
+              key={t.slug}
+              href={t.href}
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] ${active === t.slug ? 'bg-[#1a2744] text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}
+            >
+              <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: t.color }} aria-hidden="true" />
+              {t.title}
+            </Link>
+          ))}
+          <a href="mailto:info@hydrometinsight.com?subject=HydroCore%20feedback" className="mb-3 mt-auto flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-slate-300 hover:bg-white/5 hover:text-white">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /></svg>
+            Send feedback
+          </a>
         </nav>
         <div className="border-t border-[#1f2b45] p-2">
           <Link
