@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic'
 
 export async function generateMetadata(): Promise<Metadata> {
   const invite = await demoInviteFromToken(cookies().get(DEMO_COOKIE)?.value)
-  return { title: invite ? 'HydroCore' : 'Sign in · HydroCore', robots: { index: false, follow: false } }
+  return { title: { absolute: invite ? 'HydroCore' : 'Sign in · HydroCore' }, robots: { index: false, follow: false } }
 }
 
 function Flowsheet() {
