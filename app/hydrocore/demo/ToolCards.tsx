@@ -134,6 +134,40 @@ function Mini({ slug }: { slug: string }) {
         <text x="88" y="68" fontSize="12" fill={LBL} textAnchor="end">SG 1.45</text>
         <text x="88" y="80" fontSize="12" fill={LBL} textAnchor="end">40 % w/w</text>
       </>)
+    case 'acid':
+      return svg(<>
+        {([['chlorite', 1], ['calcite', 0.92], ['malachite', 0.66], ['biotite', 0.44], ['goethite', 0.16]] as const).map(([n, v], i) => (
+          <g key={n}>
+            <text x="88" y={26 + i * 24} fontSize="12" fill={LBL} textAnchor="end">{n}</text>
+            <rect x="96" y={16 + i * 24} width={v * 150} height="13" rx="2" fill={n === 'malachite' ? '#93D419' : '#fbbf24'} fillOpacity=".85" />
+          </g>
+        ))}
+      </>)
+    case 'ccd':
+      return svg(<>
+        {[0, 1, 2].map((i) => {
+          const x = 30 + i * 80
+          return (
+            <g key={i}>
+              <path d={`M${x} 44H${x + 60}V58L${x + 30} 78L${x} 58Z`} fill="#2dd4bf" fillOpacity={0.3 - i * 0.11} stroke="#2dd4bf" strokeWidth="1.5" />
+              {i < 2 && <path d={`M${x + 30} 78V96H${x + 70}V52H${x + 78}`} fill="none" stroke={LBL} strokeWidth="1.5" />}
+              {i > 0 && <path d={`M${x + 12} 44V30H${x - 40}V42`} fill="none" stroke="#38bdf8" strokeWidth="1.5" />}
+            </g>
+          )
+        })}
+        <path d="M262 26V42M42 44V26H24" fill="none" stroke="#38bdf8" strokeWidth="1.5" transform="translate(-20 0)" />
+        <path d="M220 78V104" stroke={LBL} strokeWidth="1.5" />
+        <text x="242" y="20" fontSize="12" fill="#38bdf8" textAnchor="middle">wash</text>
+        <text x="12" y="20" fontSize="12" fill="#38bdf8">PLS</text>
+        <text x="220" y="120" fontSize="12" fill={LBL} textAnchor="middle">washed solids</text>
+      </>)
+    case 'project-economics':
+      return svg(<>
+        <path d={`M${X0} 70H${X1}M${X0} ${Y0 + 8}V${Y1}`} stroke={LINE} strokeWidth="1.5" />
+        {[-34, -44, 12, 24, 32, 36, 38, 38].map((v, i) => <rect key={i} x={44 + i * 27} y={v < 0 ? 70 : 70 - v} width="16" height={Math.abs(v)} rx="2" fill={v < 0 ? '#94a3b8' : '#93D419'} fillOpacity=".8" />)}
+        <text x={X1} y="86" fontSize="12" fill={LBL} textAnchor="end">years</text>
+        <text x={X0 - 6} y={Y1 + 4} fontSize="12" fill={LBL} textAnchor="end">$</text>
+      </>)
     case 'leach-kinetics':
       return svg(<>
         <Axes x="time" y="X" />
@@ -155,7 +189,7 @@ type Votes = Record<string, { count: number; voted: boolean }>
 
 const byslug = (slug: string) => TOOLS.find((t) => t.slug === slug)!
 const FLOW_SIDE = ['pfd-pid']
-const CALCULATORS = ['sx-staging', 'electrowinning', 'neutralisation', 'slurry']
+const CALCULATORS = ['slurry', 'acid', 'ccd', 'neutralisation', 'sx-staging', 'electrowinning'] // in circuit order
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return <h2 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300">{children}</h2>
@@ -231,7 +265,7 @@ export default function ToolCards({ votes = {} }: { votes?: Votes }) {
       </section>
       <section aria-labelledby="hc-sec-calc">
         <SectionLabel><span id="hc-sec-calc">Unit calculators</span></SectionLabel>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {CALCULATORS.map((s) => <ToolCard key={s} t={byslug(s)} />)}
         </div>
       </section>

@@ -6,6 +6,8 @@ import { TOOLS } from '@/lib/hydrocore/tools'
 import AppShell from '../../AppShell'
 import { EwTool, NeutTool, SlurryTool } from './Tools'
 import SxTool from './SxTool'
+import AcidTool from './AcidTool'
+import CcdTool from './CcdTool'
 import Projects from '../../Projects'
 import Drawings from '../../Drawings'
 
@@ -19,6 +21,8 @@ const VIEWS: Record<string, (p: ViewProps) => JSX.Element> = {
   electrowinning: () => <EwTool />,
   neutralisation: () => <NeutTool />,
   slurry: () => <SlurryTool />,
+  acid: () => <AcidTool />,
+  ccd: () => <CcdTool />,
   'pfd-pid': ({ projects, drawings }) => <Drawings projects={projects} drawings={drawings} />,
 }
 
