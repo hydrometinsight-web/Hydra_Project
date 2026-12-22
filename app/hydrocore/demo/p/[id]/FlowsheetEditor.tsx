@@ -196,7 +196,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           <span className="hidden font-extrabold text-white sm:inline">HydroCore</span>
         </Link>
         <span className="text-[#1f2b45]">/</span>
-        <Link href="/hydrocore/demo#projects" className="text-sm text-slate-400 hover:text-white">Projects</Link>
+        <Link href="/hydrocore/demo/work" className="text-sm text-slate-400 hover:text-white">My work</Link>
         <span className="text-[#1f2b45]">/</span>
         <input
           aria-label="Project name"

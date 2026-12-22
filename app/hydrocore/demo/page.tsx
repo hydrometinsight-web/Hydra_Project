@@ -215,7 +215,7 @@ export default async function HydroCoreDemoPage() {
       <AppShell label={invite.label} projects={projects}>
         <main className="mx-auto flex min-h-screen w-full max-w-none flex-col 2xl:px-14 gap-9 px-4 py-10 sm:px-6 lg:px-10">
           <div>
-            <div className="font-mono text-xs font-semibold text-[#93D419]">HYDROCORE · PRIVATE PREVIEW</div>
+            <div className="font-mono text-xs font-semibold text-[#93D419]">HYDROCORE · PRIVATE PREVIEW v0.1</div>
             <h1 className="mt-2 text-3xl font-bold tracking-tight">Pick a tool to start</h1>
             <p className="mt-2 max-w-2xl text-[15px] text-slate-300">
               Mass balance is the core of HydroCore. The calculators below work on their own today and will plug into the same flowsheet.

@@ -1,12 +1,10 @@
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import Image from 'next/image'
-import { Logo, Badge } from './ui'
+import { Logo } from './ui'
 import DemoSignOut from './DemoSignOut'
 import SidebarFrame from './SidebarFrame'
 import { prisma } from '@/lib/prisma'
-import { TOOLS } from '@/lib/hydrocore/tools'
-import { LIBRARY } from '@/lib/hydrocore/library'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeSettings, initials } from '@/lib/hydrocore/settings'
 import './hc-light.css'
@@ -40,20 +38,20 @@ export default async function AppShell({ label, projects, active, compact = fals
         .findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, take: 5, select: { id: true, name: true, kind: true, updatedAt: true } })
         .catch(() => [])) as { id: string; name: string; kind: string; updatedAt: Date }[])
     : []
+  const drawingCount = invite ? await prisma.demoDrawing.count({ where: { inviteId: invite.id } }).catch(() => 0) : 0
   const recent = [
     ...projects.slice(0, 5).map((p) => ({ id: p.id, name: p.name, kind: 'Flowsheet', href: `/hydrocore/demo/p/${p.id}`, at: new Date(p.updatedAt) })),
     ...drawings.map((d) => ({ id: d.id, name: d.name, kind: d.kind === 'pid' ? 'P&ID' : 'PFD', href: `/hydrocore/demo/d/${d.id}`, at: new Date(d.updatedAt) })),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, 5)
-  // Library sub-pages pass their own section key; they all belong to Library
-  const current = !active ? 'home' : active.startsWith('library') || LIBRARY.some((l) => l.key === active) ? 'library' : active
+  const workCount = projects.length + drawingCount
+  // The menu holds only places and the user's own files; tools and the library live on Home
   const nav: { key: string; href: string; label: string; count?: number; icon: React.ReactNode }[] = [
     { key: 'home', href: '/hydrocore/demo', label: 'Home', icon: <path d="M3 11l9-7 9 7M5 10v10h14V10" /> },
-    { key: 'mass-balance', href: '/hydrocore/demo/tools/mass-balance', label: 'Projects', count: projects.length, icon: <path d="M4 6h5v4H4zM15 14h5v4h-5zM9 8h4v8h2" /> },
-    { key: 'pfd-pid', href: '/hydrocore/demo/tools/pfd-pid', label: 'Drawings', icon: <><rect x="3" y="4" width="18" height="16" rx="1.5" /><path d="M7 15V9h3v6M14 12h4" /></> },
-    { key: 'library', href: '/hydrocore/demo/library', label: 'Library', icon: <><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5z" /><path d="M4 19.5A2.5 2.5 0 006.5 22H20v-5" /></> },
+    { key: 'work', href: '/hydrocore/demo/work', label: 'My work', count: workCount, icon: <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /> },
   ]
+  const current = active || 'home'
   return (
     <div data-hc-root className={`flex min-h-screen bg-[#0b1220] text-white ${st.theme === 'light' ? 'hc-light' : ''}`}>
       <SidebarFrame
@@ -77,8 +75,7 @@ export default async function AppShell({ label, projects, active, compact = fals
         <div className="flex items-center gap-2 px-4 py-4">
           <Logo />
         </div>
-        <div className="px-4"><Badge /></div>
-        <nav aria-label="HydroCore" className="mt-6 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2">
+        <nav aria-label="HydroCore" className="mt-4 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2">
           {nav.map((n) => {
             const on = current === n.key
             return (
@@ -94,13 +91,11 @@ export default async function AppShell({ label, projects, active, compact = fals
               </Link>
             )
           })}
-          <div className="mt-6 px-3 pb-2 text-[11px] font-bold tracking-widest text-slate-400">CONTINUE</div>
           {recent.length === 0 ? (
-            <p className="px-3 text-xs text-slate-400">Your flowsheets and drawings will show here.</p>
+            <p className="pl-11 pr-3 pt-1 text-xs leading-relaxed text-slate-400">Your flowsheets and drawings will show here.</p>
           ) : (
             recent.map((r) => (
-              <Link key={r.id} href={r.href} className="group flex items-center gap-2.5 rounded-lg px-3 py-1.5 hover:bg-white/5">
-                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${r.kind === 'Flowsheet' ? 'bg-[#93D419]' : 'bg-[#38bdf8]'}`} aria-hidden="true" />
+              <Link key={r.id} href={r.href} className="group rounded-lg py-1.5 pl-11 pr-3 hover:bg-white/5">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] text-slate-200 group-hover:text-white">{r.name}</span>
                   <span className="block text-[11px] text-slate-400">{r.kind} · {ago(r.at)}</span>
@@ -108,21 +103,6 @@ export default async function AppShell({ label, projects, active, compact = fals
               </Link>
             ))
           )}
-          <div className="mt-6 px-3 pb-2 text-[11px] font-bold tracking-widest text-slate-400">CALCULATORS</div>
-          {TOOLS.filter((t) => t.status === 'available' && !['mass-balance', 'pfd-pid'].includes(t.slug)).map((t) => (
-            <Link
-              key={t.slug}
-              href={t.href}
-              className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] ${active === t.slug ? 'bg-[#1a2744] text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}
-            >
-              <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: t.color }} aria-hidden="true" />
-              {t.title}
-            </Link>
-          ))}
-          <a href="mailto:info@hydrometinsight.com?subject=HydroCore%20feedback" className="mb-3 mt-auto flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-slate-300 hover:bg-white/5 hover:text-white">
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /></svg>
-            Send feedback
-          </a>
         </nav>
         <div className="border-t border-[#1f2b45] p-2">
           <Link
