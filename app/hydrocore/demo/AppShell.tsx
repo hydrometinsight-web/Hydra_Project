@@ -4,6 +4,7 @@ import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
 import { prisma } from '@/lib/prisma'
 import { TOOLS } from '@/lib/hydrocore/tools'
+import { LIBRARY } from '@/lib/hydrocore/library'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeSettings, initials } from '@/lib/hydrocore/settings'
 import './hc-light.css'
@@ -40,6 +41,14 @@ export default async function AppShell({ label, projects, active, compact = fals
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, 5)
+  // Library sub-pages pass their own section key; they all belong to Library
+  const current = !active ? 'home' : active.startsWith('library') || LIBRARY.some((l) => l.key === active) ? 'library' : active
+  const nav: { key: string; href: string; label: string; count?: number; icon: React.ReactNode }[] = [
+    { key: 'home', href: '/hydrocore/demo', label: 'Home', icon: <path d="M3 11l9-7 9 7M5 10v10h14V10" /> },
+    { key: 'mass-balance', href: '/hydrocore/demo/tools/mass-balance', label: 'Projects', count: projects.length, icon: <path d="M4 6h5v4H4zM15 14h5v4h-5zM9 8h4v8h2" /> },
+    { key: 'pfd-pid', href: '/hydrocore/demo/tools/pfd-pid', label: 'Drawings', icon: <><rect x="3" y="4" width="18" height="16" rx="1.5" /><path d="M7 15V9h3v6M14 12h4" /></> },
+    { key: 'library', href: '/hydrocore/demo/library', label: 'Library', icon: <><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5z" /><path d="M4 19.5A2.5 2.5 0 006.5 22H20v-5" /></> },
+  ]
   return (
     <div data-hc-root className={`flex min-h-screen bg-[#0b1220] text-white ${st.theme === 'light' ? 'hc-light' : ''}`}>
       {compact ? (
@@ -47,12 +56,13 @@ export default async function AppShell({ label, projects, active, compact = fals
           <Link href="/hydrocore/demo" title="HydroCore home" className="mb-3 rounded-lg p-1 hover:bg-white/5">
             <Image src="/logo1.png" alt="HydroCore home" width={32} height={32} className="h-8 w-8 object-contain" />
           </Link>
-          <Link href="/hydrocore/demo" title="All tools" aria-label="All tools" className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
-          </Link>
-          <Link href="/hydrocore/demo/library" title="Library" aria-label="Library" className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5z" /><path d="M4 19.5A2.5 2.5 0 006.5 22H20v-5" /></svg>
-          </Link>
+          <nav aria-label="HydroCore" className="flex flex-col gap-2">
+            {nav.map((n) => (
+              <Link key={n.key} href={n.href} title={n.label} aria-label={n.label} aria-current={current === n.key ? 'page' : undefined} className={`flex h-10 w-10 items-center justify-center rounded-lg ${current === n.key ? 'bg-[#1a2744] text-[#93D419]' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{n.icon}</svg>
+              </Link>
+            ))}
+          </nav>
           <Link href="/hydrocore/demo/settings" title={`${who} · Settings`} aria-label="Settings" className="mt-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#1d3a12] text-xs font-bold text-[#93D419] hover:ring-2 hover:ring-[#93D419]/40">
             {initials(st, label)}
           </Link>
@@ -64,13 +74,8 @@ export default async function AppShell({ label, projects, active, compact = fals
         </div>
         <div className="px-4"><Badge /></div>
         <nav aria-label="HydroCore" className="mt-6 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2">
-          {[
-            { key: 'home', href: '/hydrocore/demo', label: 'Home', icon: <path d="M3 11l9-7 9 7M5 10v10h14V10" /> },
-            { key: 'mass-balance', href: '/hydrocore/demo/tools/mass-balance', label: 'Projects', count: projects.length, icon: <path d="M4 6h5v4H4zM15 14h5v4h-5zM9 8h4v8h2" /> },
-            { key: 'pfd-pid', href: '/hydrocore/demo/tools/pfd-pid', label: 'Drawings', icon: <><rect x="3" y="4" width="18" height="16" rx="1.5" /><path d="M7 15V9h3v6M14 12h4" /></> },
-            { key: 'library', href: '/hydrocore/demo/library', label: 'Library', icon: <><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5z" /><path d="M4 19.5A2.5 2.5 0 006.5 22H20v-5" /></> },
-          ].map((n) => {
-            const on = (active || 'home') === n.key
+          {nav.map((n) => {
+            const on = current === n.key
             return (
               <Link
                 key={n.key}

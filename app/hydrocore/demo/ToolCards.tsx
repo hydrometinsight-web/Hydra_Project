@@ -236,13 +236,13 @@ export default function ToolCards({ votes = {} }: { votes?: Votes }) {
         </div>
       </section>
       <div className="grid gap-9 xl:grid-cols-4 xl:gap-4">
-        <section aria-labelledby="hc-sec-ref" className="xl:col-span-1">
+        <section aria-labelledby="hc-sec-ref" className="flex flex-col xl:col-span-1">
           <SectionLabel><span id="hc-sec-ref">Reference</span></SectionLabel>
           <LibraryCard />
         </section>
-        <section aria-labelledby="hc-sec-soon" className="xl:col-span-3">
+        <section aria-labelledby="hc-sec-soon" className="flex flex-col xl:col-span-3">
           <SectionLabel><span id="hc-sec-soon">Coming soon · vote for the next tool</span></SectionLabel>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {planned.map((t) => <PlannedCard key={t.slug} t={t} vote={votes[t.slug]} />)}
           </div>
         </section>
@@ -257,7 +257,7 @@ function LibraryCard() {
   const items = live.reduce((a, l) => a + (Number(l.count) || 0), 0)
   const tiles = [['Cu', 29], ['Ni', 28], ['Co', 27], ['Li', 3], ['Nd', 60], ['U', 92]] as const
   return (
-    <Link href="/hydrocore/demo/library" className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#2c4a1c] bg-[#111c33] hover:border-[#93D419]">
+    <Link href="/hydrocore/demo/library" className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#2c4a1c] bg-[#111c33] hover:border-[#93D419]">
       <div className="bg-[#0b1220] px-3 pt-2">
         <svg aria-hidden="true" viewBox="0 0 280 140" className="h-[120px] w-full">
           {tiles.map(([sym, z], i) => {
