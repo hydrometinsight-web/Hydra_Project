@@ -125,7 +125,8 @@ export default async function AppShell({ label, projects, active, compact = fals
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 border-b border-[#1f2b45] bg-[#111c33] px-4 py-3 lg:hidden">
           <Logo />
-          <Link href="/hydrocore/demo/settings" className="ml-auto text-sm text-slate-300 hover:text-white">Settings</Link>
+          <Link href="/hydrocore/demo/work" className="ml-auto text-sm text-slate-300 hover:text-white">My work</Link>
+          <Link href="/hydrocore/demo/settings" className="text-sm text-slate-300 hover:text-white">Settings</Link>
           <DemoSignOut />
         </header>
         {children}
