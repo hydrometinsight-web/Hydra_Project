@@ -5,7 +5,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { platform, useInstall, type Platform } from '../install'
 
-const NAMES: Record<Platform, string> = { windows: 'Windows', mac: 'Mac', linux: 'Linux', ios: 'iPhone and iPad', android: 'Android', other: 'this device' }
+const NAMES: Record<Platform, string> = { windows: 'Windows', mac: 'Mac', linux: 'Linux', other: 'this device' }
 
 const DESKTOP: { os: Platform; title: string; how: string; icon: string }[] = [
   { os: 'windows', title: 'Windows', how: 'Open this page in Chrome or Edge on your Windows computer and select Install.', icon: 'Look for the HydroCore icon on your desktop. Not there? Open Start, find HydroCore and drag it onto the desktop. In Edge you can also tick “Create Desktop shortcut” when it asks.' },
@@ -57,7 +57,7 @@ export default function DownloadView() {
           </div>
         </section>
 
-        <div className="grid gap-5 md:grid-cols-[1.5fr_1fr]">
+        <div className="mx-auto max-w-2xl">
           <section className="rounded-3xl border border-[#1f2b45] bg-[#111c33] p-6 sm:p-8">
             <h2 className="text-2xl font-bold tracking-tight">Desktop</h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-300">Its own window and icon. It updates by itself and needs an internet connection.</p>
@@ -83,16 +83,6 @@ export default function DownloadView() {
                 )
               })}
             </ul>
-          </section>
-
-          <section className="flex flex-col rounded-3xl border border-[#1f2b45] bg-[#111c33] p-6 sm:p-8">
-            <h2 className="text-2xl font-bold tracking-tight">Mobile</h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-300">The calculators and the library work well on a phone. Flowsheets are easier on a computer.</p>
-            <div className="mt-6 flex flex-1 flex-col items-center justify-center gap-4 text-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/hydrocore-qr.svg" alt="QR code that opens this page" width={148} height={148} className="rounded-xl" />
-              <p className="text-sm text-slate-300">Scan with your phone, then add HydroCore to the home screen.</p>
-            </div>
           </section>
         </div>
       </main>

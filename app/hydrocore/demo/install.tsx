@@ -25,11 +25,9 @@ export function InstallListener() {
   return null
 }
 
-export type Platform = 'windows' | 'mac' | 'linux' | 'ios' | 'android' | 'other'
+export type Platform = 'windows' | 'mac' | 'linux' | 'other'
 export function platform(): Platform {
   const ua = navigator.userAgent
-  if (/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios'
-  if (/Android/.test(ua)) return 'android'
   if (/Windows/.test(ua)) return 'windows'
   if (/Macintosh/.test(ua)) return 'mac'
   if (/Linux|CrOS/.test(ua)) return 'linux'
@@ -38,9 +36,6 @@ export function platform(): Platform {
 
 function steps(): string {
   const ua = navigator.userAgent
-  const os = platform()
-  if (os === 'ios') return 'Tap the Share button, then “Add to Home Screen”.'
-  if (os === 'android') return 'Open the browser menu, then choose “Install app” or “Add to Home screen”.'
   if (/Edg\//.test(ua)) return 'Open the Edge menu (…), then Apps, then “Install this site as an app”. If HydroCore is already installed, open it from your apps.'
   if (/Chrome\//.test(ua)) return 'Click the install icon at the right of the address bar, or open the Chrome menu (⋮), then “Cast, save and share”, then “Install page as app”. If HydroCore is already installed, open it from your apps.'
   if (/Firefox\//.test(ua)) return 'Firefox may not be able to install web apps on this computer. Open this page in Chrome or Edge and install it from there.'
@@ -54,7 +49,7 @@ export function useInstall() {
   const [done, setDone] = useState(false)
   const [help, setHelp] = useState('')
   useEffect(() => {
-    setInApp(window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true)
+    setInApp(window.matchMedia('(display-mode: standalone)').matches)
     const on = (e: Event) => { if ((e as CustomEvent).detail === 'installed') { setDone(true); setHelp('') } }
     window.addEventListener(CHANGED, on)
     return () => window.removeEventListener(CHANGED, on)

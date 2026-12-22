@@ -1,15 +1,22 @@
 import type { Metadata, Viewport } from 'next'
+import { headers } from 'next/headers'
 import { InstallListener } from './install'
+import { DesktopOnly, TabletGate } from './DesktopOnly'
 
-// HydroCore installs as its own app, separate from the news site (see public/hydrocore.webmanifest).
-export const metadata: Metadata = {
-  title: { absolute: 'HydroCore', template: '%s' },
-  applicationName: 'HydroCore',
-  manifest: '/hydrocore.webmanifest',
-  appleWebApp: { capable: true, title: 'HydroCore', statusBarStyle: 'black' },
+// HydroCore is a desktop tool: phones and tablets get a short notice instead of the app.
+const isMobile = () => /Android|iPhone|iPad|iPod|Mobile/i.test(headers().get('user-agent') || '')
+
+// It installs as its own app, separate from the news site (see public/hydrocore.webmanifest).
+export function generateMetadata(): Metadata {
+  return {
+    title: { absolute: 'HydroCore', template: '%s' },
+    applicationName: 'HydroCore',
+    manifest: isMobile() ? null : '/hydrocore.webmanifest',
+  }
 }
 export const viewport: Viewport = { themeColor: '#0b1220' }
 
 export default function HydroCoreLayout({ children }: { children: React.ReactNode }) {
-  return <><InstallListener />{children}</>
+  if (isMobile()) return <DesktopOnly />
+  return <><InstallListener /><TabletGate>{children}</TabletGate></>
 }
