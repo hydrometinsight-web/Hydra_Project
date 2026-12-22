@@ -1,0 +1,23 @@
+{
+  "id": "/hydrocore/demo",
+  "name": "HydroCore",
+  "short_name": "HydroCore",
+  "description": "Hydrometallurgy flowsheets, mass balance and unit calculators by HydroMetInsight.",
+  "start_url": "/hydrocore/demo",
+  "scope": "/hydrocore/demo",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "lang": "en",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "My work", "url": "/hydrocore/demo/work", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Mass balance", "url": "/hydrocore/demo/tools/mass-balance", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "PFD & P&ID", "url": "/hydrocore/demo/tools/pfd-pid", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

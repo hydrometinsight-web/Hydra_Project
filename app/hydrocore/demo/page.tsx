@@ -12,9 +12,9 @@ import { prisma } from '@/lib/prisma'
 
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = {
-  title: 'Sign in · HydroCore',
-  robots: { index: false, follow: false },
+export async function generateMetadata(): Promise<Metadata> {
+  const invite = await demoInviteFromToken(cookies().get(DEMO_COOKIE)?.value)
+  return { title: invite ? 'HydroCore' : 'Sign in · HydroCore', robots: { index: false, follow: false } }
 }
 
 function Flowsheet() {

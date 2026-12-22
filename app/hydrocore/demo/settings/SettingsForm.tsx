@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { COMMODITIES } from '@/lib/hydrocore/projectInfo'
+import { InstallApp } from '../install'
 import { makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
 
 const field =
@@ -163,6 +164,10 @@ export default function SettingsForm({ initial, label, projectCount }: { initial
             <input id="st-hrs" type="number" min={1} max={8784} value={s.defaultHours} onChange={(e) => set('defaultHours', Number(e.target.value))} className={field} />
           </div>
         </div>
+      </Card>
+
+      <Card title="HydroCore app" desc="Opens HydroCore in its own window with its own icon. An internet connection is still needed.">
+        <InstallApp />
       </Card>
 
       <Card title="Access">
