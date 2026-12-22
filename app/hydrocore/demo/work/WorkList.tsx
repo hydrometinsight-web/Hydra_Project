@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 type Item = { id: string; name: string; type: 'Flowsheet' | 'PFD' | 'P&ID'; at: string }
 
@@ -11,6 +11,9 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numer
 export default function WorkList({ items }: { items: Item[] }) {
   const router = useRouter()
   const [err, setErr] = useState('')
+  // The server runs in UTC, so times are written only once the browser's time zone is known
+  const [ready, setReady] = useState(false)
+  useEffect(() => setReady(true), [])
   async function remove(i: Item) {
     if (!window.confirm(`Delete "${i.name}"? This cannot be undone.`)) return
     setErr('')
@@ -27,7 +30,7 @@ export default function WorkList({ items }: { items: Item[] }) {
             <Link href={`/hydrocore/demo/${i.type === 'Flowsheet' ? 'p' : 'd'}/${i.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4">
               <span className={`w-20 shrink-0 text-xs font-semibold ${i.type === 'Flowsheet' ? 'text-[#93D419]' : 'text-sky-300'}`}>{i.type}</span>
               <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{i.name}</span>
-              <span className="text-xs text-slate-400" suppressHydrationWarning>{fmt(i.at)}</span>
+              <span className="text-xs text-slate-400">{ready ? fmt(i.at) : ''}</span>
             </Link>
             <button type="button" onClick={() => remove(i)} aria-label={`Delete ${i.name}`} className="rounded-md px-2 py-1 text-xs text-slate-400 hover:text-red-300">Delete</button>
           </li>
