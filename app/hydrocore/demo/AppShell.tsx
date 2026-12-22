@@ -1,7 +1,9 @@
+import { cookies } from 'next/headers'
 import Link from 'next/link'
 import Image from 'next/image'
 import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
+import SidebarFrame from './SidebarFrame'
 import { prisma } from '@/lib/prisma'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import { LIBRARY } from '@/lib/hydrocore/library'
@@ -29,8 +31,11 @@ export default async function AppShell({ label, projects, active, compact = fals
   const who = st.name || label
   const sub = st.name ? [st.role, st.company].filter(Boolean).join(' · ') || label : 'Set up your profile'
   const onSettings = active === 'settings'
+  // The user's own choice wins; until then tool pages start narrow and the rest wide
+  const pref = cookies().get('hc_sidebar')?.value
+  const sidebarOpen = pref ? pref === 'open' : !compact
   // Last five flowsheets and drawings for the sidebar
-  const drawings = !compact && invite
+  const drawings = invite
     ? ((await prisma.demoDrawing
         .findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, take: 5, select: { id: true, name: true, kind: true, updatedAt: true } })
         .catch(() => [])) as { id: string; name: string; kind: string; updatedAt: Date }[])
@@ -51,8 +56,9 @@ export default async function AppShell({ label, projects, active, compact = fals
   ]
   return (
     <div data-hc-root className={`flex min-h-screen bg-[#0b1220] text-white ${st.theme === 'light' ? 'hc-light' : ''}`}>
-      {compact ? (
-        <aside aria-label="HydroCore" className="sticky top-0 hidden h-screen w-16 shrink-0 flex-col items-center gap-2 border-r border-[#1f2b45] bg-[#0b1220] py-4 lg:flex">
+      <SidebarFrame
+        initialOpen={sidebarOpen}
+        narrow={<>
           <Link href="/hydrocore/demo" title="HydroCore home" className="mb-3 rounded-lg p-1 hover:bg-white/5">
             <Image src="/logo1.png" alt="HydroCore home" width={32} height={32} className="h-8 w-8 object-contain" />
           </Link>
@@ -66,9 +72,8 @@ export default async function AppShell({ label, projects, active, compact = fals
           <Link href="/hydrocore/demo/settings" title={`${who} · Settings`} aria-label="Settings" className="mt-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#1d3a12] text-xs font-bold text-[#93D419] hover:ring-2 hover:ring-[#93D419]/40">
             {initials(st, label)}
           </Link>
-        </aside>
-      ) : (
-      <aside className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col border-r border-[#1f2b45] bg-[#0b1220] lg:flex">
+        </>}
+        wide={<>
         <div className="flex items-center gap-2 px-4 py-4">
           <Logo />
         </div>
@@ -135,8 +140,8 @@ export default async function AppShell({ label, projects, active, compact = fals
             </svg>
           </Link>
         </div>
-      </aside>
-      )}
+        </>}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 border-b border-[#1f2b45] bg-[#111c33] px-4 py-3 lg:hidden">
           <Logo />
