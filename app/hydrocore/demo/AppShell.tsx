@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import Image from 'next/image'
-import { Logo } from './ui'
+import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
 import SidebarFrame from './SidebarFrame'
 import { prisma } from '@/lib/prisma'
@@ -104,6 +104,7 @@ export default async function AppShell({ label, projects, active, compact = fals
             ))
           )}
         </nav>
+        <div className="px-4 pb-3"><Badge /></div>
         <div className="border-t border-[#1f2b45] p-2">
           <Link
             href="/hydrocore/demo/settings"
