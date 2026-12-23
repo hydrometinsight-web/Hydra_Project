@@ -3,7 +3,7 @@ import { TOOLS } from '@/lib/hydrocore/tools'
 import { LIBRARY } from '@/lib/hydrocore/library'
 import VoteButton from './VoteButton'
 
-// Tool hub cards for the signed-in home page. The small charts are illustrations, not results.
+// Tool hub cards for the signed-in home page. The pictures are illustrations, not results.
 const LINE = '#24324f'
 const LBL = '#94a3b8'
 // Plot frame: x 34..262, y 112..14 in a 280x140 box
@@ -21,23 +21,6 @@ function Axes({ x, y }: { x: string; y: string }) {
       <text x={X0 - 6} y={Y1 + 4} fontSize="12" fill={LBL} textAnchor="end">{y}</text>
     </>
   )
-}
-
-// McCabe-Thiele steps between an isotherm and the operating line
-function mccabe() {
-  const iso = (x: number) => 0.95 * (1 - Math.exp(-x / 0.2))
-  const inv = (y: number) => -0.2 * Math.log(1 - y / 0.95)
-  const op = (x: number) => 0.98 * (x - 0.04)
-  let x = 0.9
-  let y = op(x)
-  let d = `M${px(x).toFixed(1)} ${py(y).toFixed(1)}`
-  for (let i = 0; i < 6 && x > 0.05; i++) {
-    x = inv(y)
-    d += `H${px(x).toFixed(1)}`
-    y = Math.max(0, op(x))
-    d += `V${py(y).toFixed(1)}`
-  }
-  return { iso, op, d }
 }
 
 function Box({ x, y, w = 56, label, color }: { x: number; y: number; w?: number; label: string; color: string }) {
@@ -66,42 +49,6 @@ function Mini({ slug }: { slug: string }) {
         <text x="94" y="120" fontSize="12" fill={LBL} textAnchor="middle">raffinate recycle</text>
         <text x="256" y="48" fontSize="12" fill={LBL} textAnchor="middle">Cu</text>
       </>)
-    case 'sx-staging': {
-      const m = mccabe()
-      return svg(<>
-        <Axes x="aqueous [M]" y="org" />
-        <path d={path(m.iso)} fill="none" stroke="#93D419" strokeWidth="2" />
-        <path d={`M${px(0.04)} ${py(0)}L${px(0.97)} ${py(m.op(0.97))}`} stroke="#38bdf8" strokeWidth="1.5" />
-        <path d={m.d} fill="none" stroke="#e2e8f0" strokeOpacity=".8" strokeWidth="1.3" />
-        <text x={px(0.28)} y={py(0.9)} fontSize="12" fill="#93D419">isotherm</text>
-        <text x={px(0.72)} y={py(0.5)} fontSize="12" fill="#38bdf8">O/A line</text>
-      </>)
-    }
-    case 'electrowinning':
-      return svg(<>
-        <path d="M100 30H260" stroke="#f59e0b" strokeWidth="3" />
-        <path d="M100 22H260" stroke="#cbd5e1" strokeWidth="3" />
-        <path d="M106 46H254V118H106z" fill="#38bdf8" fillOpacity=".08" stroke="#94a3b8" strokeWidth="1.5" />
-        {[0, 1, 2, 3, 4, 5, 6].map((i) => {
-          const x = 122 + i * 19.5
-          const anode = i % 2 === 0
-          return <path key={i} d={`M${x} ${anode ? 30 : 22}V108`} stroke={anode ? '#f59e0b' : '#cbd5e1'} strokeWidth={anode ? 3 : 4} />
-        })}
-        <text x="92" y="34" fontSize="12" fill="#f59e0b" textAnchor="end">anode (+)</text>
-        <text x="92" y="20" fontSize="12" fill="#cbd5e1" textAnchor="end">cathode (−)</text>
-        <text x="92" y="84" fontSize="12" fill={LBL} textAnchor="end">Cu²⁺ + 2e⁻</text>
-        <text x="92" y="98" fontSize="12" fill={LBL} textAnchor="end">→ Cu</text>
-      </>)
-    case 'neutralisation': {
-      const ph = (x: number) => 0.1 + 0.8 / (1 + Math.exp(-(x - 0.55) * 18))
-      return svg(<>
-        <Axes x="reagent added" y="pH" />
-        <path d={`M${X0} ${py(0.5)}H${X1}`} stroke="#f472b6" strokeOpacity=".35" strokeDasharray="3 3" />
-        <path d={path(ph)} fill="none" stroke="#f472b6" strokeWidth="2" />
-        <circle cx={px(0.55)} cy={py(0.5)} r="3.5" fill="#f472b6" />
-        <text x={px(0.58)} y={py(0.5) + 14} fontSize="12" fill="#f472b6">end point</text>
-      </>)
-    }
     case 'pfd-pid':
       return svg(<>
         <rect x="14" y="10" width="252" height="120" fill="#f8fafc" fillOpacity=".06" stroke={LINE} strokeWidth="1" />
@@ -119,47 +66,6 @@ function Mini({ slug }: { slug: string }) {
         <path d="M196 43V58M159 37V36H185" fill="none" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
         <path d="M102 58L110 50L118 58L110 66Z" fill="none" stroke="#94a3b8" strokeWidth="1" /><text x="110" y="61" fontSize="7" fill="#94a3b8" textAnchor="middle">3</text>
         <path d="M196 112H264V128H196Z" fill="none" stroke={LINE} strokeWidth="1" />
-      </>)
-    case 'slurry':
-      return svg(<>
-        <path d="M95 18V112H185V18" fill="none" stroke="#94a3b8" strokeWidth="1.5" />
-        <path d="M96 52H184V111H96z" fill="#38bdf8" fillOpacity=".12" />
-        <path d="M96 84H184V111H96z" fill="#94a3b8" fillOpacity=".25" />
-        {[[108, 98], [124, 104], [140, 94], [158, 102], [172, 96], [116, 90], [150, 106], [166, 88], [132, 72], [112, 66], [176, 64]].map(([x, y]) => (
-          <circle key={`${x}-${y}`} cx={x} cy={y} r="3.5" fill="#cbd5e1" />
-        ))}
-        <path d="M192 52H202M192 84H202M192 111H202" stroke={LBL} />
-        <text x="206" y="71" fontSize="12" fill={LBL}>liquid</text>
-        <text x="206" y="101" fontSize="12" fill={LBL}>solids</text>
-        <text x="88" y="68" fontSize="12" fill={LBL} textAnchor="end">SG 1.45</text>
-        <text x="88" y="80" fontSize="12" fill={LBL} textAnchor="end">40 % w/w</text>
-      </>)
-    case 'acid':
-      return svg(<>
-        {([['chlorite', 1], ['calcite', 0.92], ['malachite', 0.66], ['biotite', 0.44], ['goethite', 0.16]] as const).map(([n, v], i) => (
-          <g key={n}>
-            <text x="88" y={26 + i * 24} fontSize="12" fill={LBL} textAnchor="end">{n}</text>
-            <rect x="96" y={16 + i * 24} width={v * 150} height="13" rx="2" fill={n === 'malachite' ? '#93D419' : '#fbbf24'} fillOpacity=".85" />
-          </g>
-        ))}
-      </>)
-    case 'ccd':
-      return svg(<>
-        {[0, 1, 2].map((i) => {
-          const x = 30 + i * 80
-          return (
-            <g key={i}>
-              <path d={`M${x} 44H${x + 60}V58L${x + 30} 78L${x} 58Z`} fill="#2dd4bf" fillOpacity={0.3 - i * 0.11} stroke="#2dd4bf" strokeWidth="1.5" />
-              {i < 2 && <path d={`M${x + 30} 78V96H${x + 70}V52H${x + 78}`} fill="none" stroke={LBL} strokeWidth="1.5" />}
-              {i > 0 && <path d={`M${x + 12} 44V30H${x - 40}V42`} fill="none" stroke="#38bdf8" strokeWidth="1.5" />}
-            </g>
-          )
-        })}
-        <path d="M262 26V42M42 44V26H24" fill="none" stroke="#38bdf8" strokeWidth="1.5" transform="translate(-20 0)" />
-        <path d="M220 78V104" stroke={LBL} strokeWidth="1.5" />
-        <text x="242" y="20" fontSize="12" fill="#38bdf8" textAnchor="middle">wash</text>
-        <text x="12" y="20" fontSize="12" fill="#38bdf8">PLS</text>
-        <text x="220" y="120" fontSize="12" fill={LBL} textAnchor="middle">washed solids</text>
       </>)
     case 'project-economics':
       return svg(<>
@@ -195,12 +101,20 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   return <h2 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300">{children}</h2>
 }
 
+// 3D renders of our own equipment models, transparent background, 960 px wide
+const RENDERS = new Set(CALCULATORS)
+
 // A live tool: the whole card is the link
 function ToolCard({ t }: { t: (typeof TOOLS)[number] }) {
   return (
     <Link href={t.href} className="group flex flex-col overflow-hidden rounded-2xl border border-[#2c4a1c] bg-[#111c33] hover:border-[#93D419] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#93D419]">
       <div className="bg-[#0b1220] px-3 pt-2">
-        <Mini slug={t.slug} />
+        {RENDERS.has(t.slug) ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`/hydrocore/tools/${t.slug}.webp`} alt="" className="mb-3 mt-2 h-[210px] w-full object-contain transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none" />
+        ) : (
+          <Mini slug={t.slug} />
+        )}
       </div>
       <div className="flex flex-1 flex-col gap-2 p-5">
         <span className="text-base font-bold text-white">{t.title}</span>
