@@ -1,16 +1,18 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { commodityLabel } from '@/lib/hydrocore/projectInfo'
 import type { Details } from '@/lib/hydrocore/calcInfo'
 import { useCalc } from '../../calc/store'
 import DetailsFields from '../../calc/DetailsFields'
+import Modal from '../../calc/Modal'
 
 export default function CalcHeader({ tool }: { tool: { slug: string; title: string; color: string } }) {
   const calc = useCalc()!
   const [edit, setEdit] = useState(false)
+  const close = useCallback(() => setEdit(false), [])
   const { info } = calc
   const line = [info.project, info.site, commodityLabel(info.commodity), info.preparedBy && `Prepared by ${info.preparedBy}`].filter(Boolean).join(' · ')
   return (
@@ -28,7 +30,7 @@ export default function CalcHeader({ tool }: { tool: { slug: string; title: stri
         {calc.status === 'error' && <button type="button" onClick={calc.retry} className="h-10 rounded-lg px-2 text-sm font-semibold text-[#93D419] hover:bg-white/5">Try again</button>}
         <button type="button" onClick={() => setEdit(true)} className="h-10 rounded-lg border border-[#1f2b45] px-4 text-sm font-semibold text-slate-200 hover:bg-white/5">Edit details</button>
       </div>
-      {edit && <EditDialog onClose={() => setEdit(false)} />}
+      {edit && <EditDialog onClose={close} />}
     </div>
   )
 }
@@ -39,11 +41,6 @@ function EditDialog({ onClose }: { onClose: () => void }) {
   const [d, setD] = useState<Details>({ ...calc.info, name: calc.name })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
@@ -57,18 +54,15 @@ function EditDialog({ onClose }: { onClose: () => void }) {
     onClose()
   }
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60">
-      <div className="flex min-h-full items-center justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        <form role="dialog" aria-modal="true" aria-labelledby="ed-title" onSubmit={save} className="w-full max-w-md rounded-2xl border border-[#1f2b45] bg-[#111c33] p-6">
-          <h2 id="ed-title" className="mb-4 text-lg font-bold text-white">Edit details</h2>
-          <DetailsFields value={d} onChange={setD} />
-          {err && <p role="alert" className="mt-4 text-sm text-red-300">{err}</p>}
-          <div className="mt-5 flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="h-10 rounded-lg px-4 text-sm font-semibold text-slate-300 hover:bg-white/5">Cancel</button>
-            <button type="submit" disabled={busy} className="h-10 rounded-lg bg-[#93D419] px-5 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c] disabled:opacity-60">{busy ? 'Saving…' : 'Save'}</button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <Modal title="Edit details" onClose={onClose}>
+      <form onSubmit={save}>
+        <DetailsFields value={d} onChange={setD} />
+        {err && <p role="alert" className="mt-4 text-sm text-red-300">{err}</p>}
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="h-10 rounded-lg px-4 text-sm font-semibold text-slate-300 hover:bg-white/5">Cancel</button>
+          <button type="submit" disabled={busy} className="h-10 rounded-lg bg-[#93D419] px-5 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c] disabled:opacity-60">{busy ? 'Saving…' : 'Save'}</button>
+        </div>
+      </form>
+    </Modal>
   )
 }

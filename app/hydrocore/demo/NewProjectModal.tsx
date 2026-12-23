@@ -31,7 +31,7 @@ export default function NewProjectButton({ className, children }: { className?: 
   )
 }
 
-function NewProjectDialog({ onClose }: { onClose: () => void }) {
+export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter()
   const [name, setName] = useState('')
   const [info, setInfo] = useState<ProjectInfo>(emptyInfo())

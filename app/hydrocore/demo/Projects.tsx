@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import NewProjectButton from './NewProjectModal'
+import { createPortal } from 'react-dom'
+import { NewProjectDialog } from './NewProjectModal'
 import DetailsFields from './calc/DetailsFields'
 import { StartScreen, primary } from './calc/StartScreen'
 import { COMMODITIES, emptyInfo } from '@/lib/hydrocore/projectInfo'
@@ -17,6 +18,7 @@ export default function Projects({ projects, details, hours }: { projects: P[]; 
   const [template, setTemplate] = useState<'blank' | 'example'>('blank')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [big, setBig] = useState(false) // the full project form, for capacity and components
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -33,12 +35,15 @@ export default function Projects({ projects, details, hours }: { projects: P[]; 
   }
 
   return (
+    <>
+    {big && createPortal(<NewProjectDialog onClose={() => setBig(false)} />, document.querySelector('[data-hc-root]') || document.body)}
     <StartScreen
       title="New flowsheet"
+      newLabel="+ New flowsheet"
       listTitle="Saved flowsheets"
       empty="No flowsheets yet. Start with the copper example to see how a balance closes, then change the numbers."
       items={projects.map((p) => ({ id: p.id, name: p.name, href: `/hydrocore/demo/p/${p.id}`, api: `/api/hydrocore/projects/${p.id}`, at: p.updatedAt }))}
-      form={
+      form={(close) => (
         <>
           <form onSubmit={submit} className="grid gap-5">
             <DetailsFields value={d} onChange={setD} placeholder="e.g. Cu SX circuit, option 2" />
@@ -55,9 +60,10 @@ export default function Projects({ projects, details, hours }: { projects: P[]; 
             {err && <p role="alert" className="text-sm text-red-300">{err}</p>}
             <button type="submit" disabled={busy} className={primary}>{busy ? 'Opening…' : 'Create flowsheet'}</button>
           </form>
-          <NewProjectButton className="mt-2 h-10 w-full rounded-lg text-sm font-semibold text-slate-300 hover:bg-white/5 hover:text-white">Set capacity, stage and components too</NewProjectButton>
+          <button type="button" onClick={() => { close(); setBig(true) }} className="mt-2 h-10 w-full rounded-lg text-sm font-semibold text-slate-300 hover:bg-white/5 hover:text-white">Set capacity, stage and components too</button>
         </>
-      }
+      )}
     />
+    </>
   )
 }

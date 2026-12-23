@@ -44,8 +44,9 @@ export default function CalcStart({ tool, title, details, items }: { tool: strin
   return (
     <StartScreen
       title="New calculation"
+      newLabel="+ New calculation"
       listTitle="Saved calculations"
-      empty="Nothing saved for this tool yet. Your inputs are saved to your account as you type, so you can close a calculation and continue later."
+      empty="Nothing saved for this tool yet. Inputs are saved to your account as you type, so you can close a calculation and continue later."
       items={items}
       form={
         <form onSubmit={submit} className="grid gap-5">

@@ -43,6 +43,7 @@ export default function Drawings({ drawings, projects, details }: { drawings: D[
   return (
     <StartScreen
       title="New drawing"
+      newLabel="+ New drawing"
       listTitle="Saved drawings"
       empty="No drawings yet. Create a PFD from one of your flowsheets, or start with a blank sheet."
       items={drawings.map((x) => {

@@ -2,23 +2,32 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import Modal from './Modal'
 
 export type SavedItem = { id: string; name: string; sub?: string; href: string; api: string; at: string; tag?: { text: string; blue?: boolean } }
 
-/** Opening screen shared by every tool: a short form on the left, saved work on the right. */
-export function StartScreen({ title, form, listTitle, empty, items }: { title: string; form: React.ReactNode; listTitle: string; empty: React.ReactNode; items: SavedItem[] }) {
+type Form = React.ReactNode | ((close: () => void) => React.ReactNode)
+
+/**
+ * Opening screen shared by every tool: saved work, and a short form in a pop-up.
+ * The pop-up opens by itself while a tool has nothing saved; after that the list comes first.
+ */
+export function StartScreen({ title, newLabel, form, listTitle, empty, items }: { title: string; newLabel: string; form: Form; listTitle: string; empty: React.ReactNode; items: SavedItem[] }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => { if (!items.length) setOpen(true) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const close = useCallback(() => setOpen(false), [])
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
-      <section className="rounded-2xl border border-[#2c4a1c] bg-[#111c33] p-5 sm:p-6">
-        <h2 className="mb-4 text-lg font-bold text-white">{title}</h2>
-        {form}
-      </section>
+    <>
       <section className="rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5 sm:p-6">
-        <h2 className="text-lg font-bold text-white">{listTitle}</h2>
-        {items.length ? <SavedList items={items} /> : <div className="mt-3 text-sm leading-relaxed text-slate-400">{empty}</div>}
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="mr-auto text-lg font-bold text-white">{listTitle}</h2>
+          <button type="button" onClick={() => setOpen(true)} className="h-11 rounded-lg bg-[#93D419] px-5 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c]">{newLabel}</button>
+        </div>
+        {items.length ? <SavedList items={items} /> : <div className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-400">{empty}</div>}
       </section>
-    </div>
+      {open && <Modal title={title} onClose={close}>{typeof form === 'function' ? form(close) : form}</Modal>}
+    </>
   )
 }
 
