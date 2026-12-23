@@ -34,7 +34,7 @@ export async function GET() {
   lines.push(`- [News](${SITE_URL}/news): industry news on hydrometallurgy, critical metals and battery recycling`)
   lines.push(`- [TechInsight](${SITE_URL}/techinsight): in-depth technical articles and analysis`)
   lines.push(`- [Events](${SITE_URL}/events): upcoming conferences and trade shows`)
-  lines.push(`- [Calculators](${SITE_URL}/calculations): molecular weight, unit conversion and battery recycling acid calculators`)
+  lines.push(`- [Calculators](${SITE_URL}/calculations): chemical equation balancer, molecular weight, unit conversion and battery recycling acid calculators`)
   lines.push(`- [About](${SITE_URL}/about)`, '')
 
   if (categories.length) {

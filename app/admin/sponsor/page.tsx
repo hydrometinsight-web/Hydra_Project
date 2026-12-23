@@ -32,6 +32,7 @@ interface CalculatorSponsor {
 const CALCULATORS = [
   { slug: 'molecular-weight', name: 'Molecular Weight Calculator' },
   { slug: 'unit-converter', name: 'Unit Converter' },
+  { slug: 'equation-balancer', name: 'Chemical Equation Balancer' },
 ]
 
 export default function SponsorPage() {
