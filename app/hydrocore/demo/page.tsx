@@ -8,6 +8,7 @@ import { Logo, Badge } from './ui'
 import ToolCards from './ToolCards'
 import ExampleButton from './ExampleButton'
 import AppShell from './AppShell'
+import { TOOLS } from '@/lib/hydrocore/tools'
 import { prisma } from '@/lib/prisma'
 
 export const dynamic = 'force-dynamic'
@@ -186,7 +187,7 @@ export default async function HydroCoreDemoPage() {
   const invite = await demoInviteFromToken(cookies().get(DEMO_COOKIE)?.value)
 
   if (invite) {
-    const [projects, drawings, voteRows, myVotes] = await Promise.all([
+    const [projects, drawings, calcs, voteRows, myVotes] = await Promise.all([
       prisma.demoProject.findMany({
         where: { inviteId: invite.id },
         orderBy: { updatedAt: 'desc' },
@@ -198,6 +199,7 @@ export default async function HydroCoreDemoPage() {
         take: 3,
         select: { id: true, name: true, kind: true, updatedAt: true },
       }),
+      prisma.demoCalc.findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, take: 3, select: { id: true, name: true, tool: true, updatedAt: true } }).catch(() => []),
       prisma.demoToolVote.groupBy({ by: ['slug'], _count: { _all: true } }).catch(() => []),
       prisma.demoToolVote.findMany({ where: { inviteId: invite.id }, select: { slug: true } }).catch(() => []),
     ])
@@ -208,6 +210,7 @@ export default async function HydroCoreDemoPage() {
     const recent: Recent[] = [
       ...(projects as { id: string; name: string; updatedAt: Date }[]).slice(0, 3).map((p) => ({ id: p.id, name: p.name, kind: 'Flowsheet', href: `/hydrocore/demo/p/${p.id}`, at: p.updatedAt })),
       ...(drawings as { id: string; name: string; kind: string; updatedAt: Date }[]).map((d) => ({ id: d.id, name: d.name, kind: d.kind === 'pid' ? 'P&ID' : 'PFD', href: `/hydrocore/demo/d/${d.id}`, at: d.updatedAt })),
+      ...(calcs as { id: string; name: string; tool: string; updatedAt: Date }[]).map((c) => ({ id: c.id, name: c.name, kind: TOOLS.find((t) => t.slug === c.tool)?.title ?? 'Calculation', href: `/hydrocore/demo/c/${c.id}`, at: c.updatedAt })),
     ]
       .sort((a, b) => b.at.getTime() - a.at.getTime())
       .slice(0, 3)

@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import AppShell from '../AppShell'
 import WorkList from './WorkList'
+import { TOOLS } from '@/lib/hydrocore/tools'
 import NewProjectButton from '../NewProjectModal'
 import ExampleButton from '../ExampleButton'
 
@@ -13,17 +14,19 @@ export const metadata: Metadata = { title: 'My work · HydroCore', robots: { ind
 
 type Row = { id: string; name: string; updatedAt: Date }
 
-// Every flowsheet and drawing of this invite in one list, newest first
+// Every flowsheet, drawing and calculation of this invite in one list, newest first
 export default async function WorkPage() {
   const invite = await currentDemoInvite()
   if (!invite) redirect('/hydrocore/demo')
-  const [projects, drawings] = (await Promise.all([
+  const [projects, drawings, calcs] = (await Promise.all([
     prisma.demoProject.findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, updatedAt: true } }),
     prisma.demoDrawing.findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, kind: true, updatedAt: true } }),
-  ])) as [Row[], (Row & { kind: string })[]]
+    prisma.demoCalc.findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, tool: true, updatedAt: true } }),
+  ])) as [Row[], (Row & { kind: string })[], (Row & { tool: string })[]]
   const items = [
-    ...projects.map((p) => ({ id: p.id, name: p.name, type: 'Flowsheet' as const, at: p.updatedAt.toISOString() })),
-    ...drawings.map((d) => ({ id: d.id, name: d.name, type: d.kind === 'pid' ? ('P&ID' as const) : ('PFD' as const), at: d.updatedAt.toISOString() })),
+    ...projects.map((p) => ({ id: p.id, name: p.name, type: 'Flowsheet', href: `/hydrocore/demo/p/${p.id}`, api: `/api/hydrocore/projects/${p.id}`, at: p.updatedAt.toISOString() })),
+    ...drawings.map((d) => ({ id: d.id, name: d.name, type: d.kind === 'pid' ? 'P&ID' : 'PFD', href: `/hydrocore/demo/d/${d.id}`, api: `/api/hydrocore/drawings/${d.id}`, at: d.updatedAt.toISOString() })),
+    ...calcs.map((c) => ({ id: c.id, name: c.name, type: TOOLS.find((t) => t.slug === c.tool)?.title ?? 'Calculation', href: `/hydrocore/demo/c/${c.id}`, api: `/api/hydrocore/calcs/${c.id}`, at: c.updatedAt.toISOString() })),
   ].sort((a, b) => b.at.localeCompare(a.at))
   return (
     <AppShell label={invite.label} projects={projects} active="work">
@@ -31,7 +34,7 @@ export default async function WorkPage() {
         <div className="flex flex-wrap items-end gap-4">
           <div className="mr-auto">
             <h1 className="text-3xl font-bold tracking-tight">My work</h1>
-            <p className="mt-2 text-[15px] text-slate-300">Your flowsheets and drawings, private to your invite.</p>
+            <p className="mt-2 text-[15px] text-slate-300">Your flowsheets, drawings and calculations, private to your invite.</p>
           </div>
           <Link href="/hydrocore/demo/tools/pfd-pid" className="inline-flex h-11 items-center rounded-lg border border-[#2c4a1c] px-5 text-sm font-semibold text-white hover:border-[#93D419]">+ New drawing</Link>
           <NewProjectButton className="h-11 rounded-lg bg-[#93D419] px-5 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c]" />

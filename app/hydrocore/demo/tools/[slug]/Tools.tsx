@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { useSaved } from '../../calc/store'
 import { METALS, REAGENTS, electrowinning, currentFor, neutralisation, slurry, type IsoPoint } from '@/lib/hydrocore/calcs'
 
 export const card = 'rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5'
@@ -55,13 +56,13 @@ export const Note = ({ children }: { children: React.ReactNode }) => <p classNam
 
 /* ---------- Electrowinning ---------- */
 export function EwTool() {
-  const [metal, setMetal] = useState('Cu')
-  const [currentA, setI] = useState(30000)
-  const [cells, setCells] = useState(100)
-  const [ce, setCe] = useState(92)
-  const [voltage, setV] = useState(2.0)
-  const [hours, setH] = useState(24)
-  const [target, setTarget] = useState(50)
+  const [metal, setMetal] = useSaved('metal', 'Cu')
+  const [currentA, setI] = useSaved('currentA', 30000)
+  const [cells, setCells] = useSaved('cells', 100)
+  const [ce, setCe] = useSaved('ce', 92)
+  const [voltage, setV] = useSaved('voltage', 2.0)
+  const [hours, setH] = useSaved('hours', 24)
+  const [target, setTarget] = useSaved('target', 50)
   const r = electrowinning({ metal, currentA, cells, ce, voltage, hoursPerDay: hours })
   const need = currentFor({ metal, tPerDay: target, cells, ce, hoursPerDay: hours })
   return (
@@ -103,11 +104,11 @@ export function EwTool() {
 
 /* ---------- Neutralisation ---------- */
 export function NeutTool() {
-  const [flow, setFlow] = useState(100)
-  const [acid, setAcid] = useState(10)
-  const [reagent, setReagent] = useState('CaCO3')
-  const [purity, setPurity] = useState(95)
-  const [util, setUtil] = useState(90)
+  const [flow, setFlow] = useSaved('flow', 100)
+  const [acid, setAcid] = useSaved('acid', 10)
+  const [reagent, setReagent] = useSaved('reagent', 'CaCO3')
+  const [purity, setPurity] = useSaved('purity', 95)
+  const [util, setUtil] = useSaved('util', 90)
   const r = neutralisation({ flowM3h: flow, acidGL: acid, reagent, purity, utilisation: util })
   return (
     <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
@@ -140,10 +141,10 @@ export function NeutTool() {
 
 /* ---------- Slurry ---------- */
 export function SlurryTool() {
-  const [cw, setCw] = useState(40)
-  const [sgs, setSgs] = useState(2.7)
-  const [sgl, setSgl] = useState(1.0)
-  const [dry, setDry] = useState(100)
+  const [cw, setCw] = useSaved('cw', 40)
+  const [sgs, setSgs] = useSaved('sgs', 2.7)
+  const [sgl, setSgl] = useSaved('sgl', 1.0)
+  const [dry, setDry] = useSaved('dry', 100)
   const r = slurry({ solidsPct: cw, sgSolids: sgs, sgLiquid: sgl, drySolidsTh: dry })
   return (
     <div className="grid gap-5 lg:grid-cols-[340px_1fr]">

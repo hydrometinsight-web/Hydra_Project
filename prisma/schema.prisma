@@ -230,6 +230,20 @@ model DemoDrawing {
   @@index([inviteId, updatedAt])
 }
 
+// HydroCore saved calculations (Dec 2026): one row per calculation, inputs in data
+model DemoCalc {
+  id        String   @id @default(cuid())
+  inviteId  String
+  tool      String
+  name      String
+  info      Json
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([inviteId, updatedAt])
+}
+
 // HydroCore votes for planned tools, one per invite and tool (Dec 2026)
 model DemoToolVote {
   id        String   @id @default(cuid())

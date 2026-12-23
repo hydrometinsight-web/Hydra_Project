@@ -7,6 +7,7 @@ import SidebarFrame from './SidebarFrame'
 import { prisma } from '@/lib/prisma'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeSettings, initials } from '@/lib/hydrocore/settings'
+import { TOOLS } from '@/lib/hydrocore/tools'
 import './hc-light.css'
 
 type P = { id: string; name: string; updatedAt: Date }
@@ -32,20 +33,27 @@ export default async function AppShell({ label, projects, active, compact = fals
   // The user's own choice wins; until then tool pages start narrow and the rest wide
   const pref = cookies().get('hc_sidebar')?.value
   const sidebarOpen = pref ? pref === 'open' : !compact
-  // Last five flowsheets and drawings for the sidebar
+  // Last five flowsheets, drawings and calculations for the sidebar
   const drawings = invite
     ? ((await prisma.demoDrawing
         .findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, take: 5, select: { id: true, name: true, kind: true, updatedAt: true } })
         .catch(() => [])) as { id: string; name: string; kind: string; updatedAt: Date }[])
     : []
   const drawingCount = invite ? await prisma.demoDrawing.count({ where: { inviteId: invite.id } }).catch(() => 0) : 0
+  const calcs = invite
+    ? ((await prisma.demoCalc
+        .findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, take: 5, select: { id: true, name: true, tool: true, updatedAt: true } })
+        .catch(() => [])) as { id: string; name: string; tool: string; updatedAt: Date }[])
+    : []
+  const calcCount = invite ? await prisma.demoCalc.count({ where: { inviteId: invite.id } }).catch(() => 0) : 0
   const recent = [
     ...projects.slice(0, 5).map((p) => ({ id: p.id, name: p.name, kind: 'Flowsheet', href: `/hydrocore/demo/p/${p.id}`, at: new Date(p.updatedAt) })),
     ...drawings.map((d) => ({ id: d.id, name: d.name, kind: d.kind === 'pid' ? 'P&ID' : 'PFD', href: `/hydrocore/demo/d/${d.id}`, at: new Date(d.updatedAt) })),
+    ...calcs.map((c) => ({ id: c.id, name: c.name, kind: TOOLS.find((t) => t.slug === c.tool)?.title ?? 'Calculation', href: `/hydrocore/demo/c/${c.id}`, at: new Date(c.updatedAt) })),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, 5)
-  const workCount = projects.length + drawingCount
+  const workCount = projects.length + drawingCount + calcCount
   // The menu holds only places and the user's own files; tools and the library live on Home
   const nav: { key: string; href: string; label: string; count?: number; icon: React.ReactNode }[] = [
     { key: 'home', href: '/hydrocore/demo', label: 'Home', icon: <path d="M3 11l9-7 9 7M5 10v10h14V10" /> },
@@ -92,7 +100,7 @@ export default async function AppShell({ label, projects, active, compact = fals
             )
           })}
           {recent.length === 0 ? (
-            <p className="pl-11 pr-3 pt-1 text-xs leading-relaxed text-slate-400">Your flowsheets and drawings will show here.</p>
+            <p className="pl-11 pr-3 pt-1 text-xs leading-relaxed text-slate-400">Your saved work will show here.</p>
           ) : (
             recent.map((r) => (
               <Link key={r.id} href={r.href} className="group rounded-lg py-1.5 pl-11 pr-3 hover:bg-white/5">

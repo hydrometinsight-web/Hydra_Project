@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { useCalc, useSaved } from '../../calc/store'
 import { isoOrg, type IsoPoint } from '@/lib/hydrocore/calcs'
 import { extractionStages, stripStages, minOA, oaSweep, effectiveIso, fitModel, r2, DEFAULT_MODEL, type StageRow, type IsoModel, type IsoKind } from '@/lib/hydrocore/sx'
 import { Num, Big, Pick, card, fmt, IsoIn, EXAMPLE_ISO } from './Tools'
@@ -22,7 +23,6 @@ const DEFAULT: Case = {
   strip: true, stripIso: EXAMPLE_STRIP, spent: 35, advance: 50, soa: 2.2, seff: 90,
   isoModel: DEFAULT_MODEL, stripModel: { ...DEFAULT_MODEL, qmax: 6, K: 0.02, Kf: 0.002, n: 0.5, D: 0.04 },
 }
-const KEY = 'hc-sx-case-v1'
 const MODEL_OPTS: [IsoKind, string][] = [['points', 'Test points'], ['langmuir', 'Langmuir'], ['freundlich', 'Freundlich'], ['linear', 'Linear D']]
 const MODEL_EQ: Record<IsoKind, string> = { points: '', langmuir: 'org = qmax·K·aq / (1 + K·aq)', freundlich: 'org = Kf · aq^(1/n)', linear: 'org = D · aq' }
 const modelText = (m: IsoModel, pts: IsoPoint[]) => m.kind === 'points' ? 'Test points, linear interpolation' : m.kind === 'langmuir' ? `Langmuir: qmax = ${+m.qmax.toPrecision(4)} g/L, K = ${+m.K.toPrecision(4)} L/g (R² ${r2(pts, m).toFixed(3)})` : m.kind === 'freundlich' ? `Freundlich: Kf = ${+m.Kf.toPrecision(4)}, n = ${+m.n.toPrecision(4)} (R² ${r2(pts, m).toFixed(3)})` : `Linear: D = ${+m.D.toPrecision(4)} (R² ${r2(pts, m).toFixed(3)})`
@@ -98,14 +98,11 @@ function Sweep({ data, oa, oaMin, theme }: { data: { oa: number; stages: number 
 /* ---------------- tool ---------------- */
 
 export default function SxTool() {
-  const [k, setK] = useState<Case>(DEFAULT)
-  const [loadedSaved, setLoadedSaved] = useState(false)
+  // Project, case and author come from the details of the saved calculation
+  const calc = useCalc()
+  const [inputs, setK] = useSaved<Case>('case', DEFAULT)
+  const k = useMemo<Case>(() => (calc ? { ...inputs, project: calc.info.project, caseName: calc.name, author: calc.info.preparedBy } : inputs), [inputs, calc])
   const set = <K extends keyof Case>(key: K, v: Case[K]) => setK((c) => ({ ...c, [key]: v }))
-  useEffect(() => {
-    try { const raw = localStorage.getItem(KEY); if (raw) setK({ ...DEFAULT, ...JSON.parse(raw) }) } catch { /* ignore */ }
-    setLoadedSaved(true)
-  }, [])
-  useEffect(() => { if (loadedSaved) try { localStorage.setItem(KEY, JSON.stringify(k)) } catch { /* ignore */ } }, [k, loadedSaved])
 
   const eff = k.eff / 100
   const isoUse = useMemo(() => effectiveIso(k.iso, k.isoModel, k.feed), [k.iso, k.isoModel, k.feed])
@@ -152,10 +149,11 @@ export default function SxTool() {
   return (
     <div className="flex flex-col gap-5">
       {/* report bar */}
-      <section className={`${card} flex flex-wrap items-end gap-3`}>
-        <label className="flex min-w-[10rem] flex-1 flex-col gap-1.5 text-xs font-semibold text-slate-300">Project<input value={k.project} onChange={(e) => set('project', e.target.value)} placeholder="e.g. Heap leach SX-EW" className="h-10 rounded-lg border border-[#1f2b45] bg-[#0b1220] px-3 text-sm font-normal text-white focus:border-[#93D419] focus:outline-none" /></label>
-        <label className="flex min-w-[8rem] flex-1 flex-col gap-1.5 text-xs font-semibold text-slate-300">Case<input value={k.caseName} onChange={(e) => set('caseName', e.target.value)} className="h-10 rounded-lg border border-[#1f2b45] bg-[#0b1220] px-3 text-sm font-normal text-white focus:border-[#93D419] focus:outline-none" /></label>
-        <label className="flex min-w-[8rem] flex-1 flex-col gap-1.5 text-xs font-semibold text-slate-300">Prepared by<input value={k.author} onChange={(e) => set('author', e.target.value)} className="h-10 rounded-lg border border-[#1f2b45] bg-[#0b1220] px-3 text-sm font-normal text-white focus:border-[#93D419] focus:outline-none" /></label>
+      <section className={`${card} flex flex-wrap items-center gap-3`}>
+        <div className="mr-auto min-w-0">
+          <h2 className="text-sm font-bold">Report</h2>
+          <p className="mt-1 text-xs text-slate-400">Project, name and author are taken from the details above.</p>
+        </div>
         <div className="flex gap-2">
           <button type="button" onClick={openReport} className="h-10 rounded-lg bg-[#93D419] px-4 text-sm font-bold text-[#0b1220] hover:brightness-110">Report (print / PDF)</button>
           <button type="button" onClick={() => download(`${fileBase(k)}.html`, report(), 'text/html')} className="h-10 rounded-lg border border-[#1f2b45] px-3 text-sm font-semibold text-slate-200 hover:bg-white/5">HTML</button>
@@ -290,7 +288,7 @@ export default function SxTool() {
       <section className={card}>
         <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">Notes for the report<textarea value={k.notes} onChange={(e) => set('notes', e.target.value)} rows={3} placeholder="Test conditions, assumptions, next steps…" className="rounded-lg border border-[#1f2b45] bg-[#0b1220] px-3 py-2 text-sm font-normal text-white focus:border-[#93D419] focus:outline-none" /></label>
         <p className="mt-3 text-xs leading-relaxed text-slate-500">
-          Method: graphical McCabe-Thiele for counter-current mixer-settlers, with linear interpolation between isotherm points. Stage efficiency is applied as a Murphree efficiency on the phase being stripped of metal (aqueous in extraction, organic in stripping). Results are screening estimates for sizing and test planning; confirm with continuous pilot runs. Inputs are kept in this browser only.
+          Method: graphical McCabe-Thiele for counter-current mixer-settlers, with linear interpolation between isotherm points. Stage efficiency is applied as a Murphree efficiency on the phase being stripped of metal (aqueous in extraction, organic in stripping). Results are screening estimates for sizing and test planning; confirm with continuous pilot runs. Inputs are saved to your account.
         </p>
       </section>
 

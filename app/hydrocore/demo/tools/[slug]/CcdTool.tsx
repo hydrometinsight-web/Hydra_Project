@@ -1,22 +1,22 @@
 'use client'
 
-import { useState } from 'react'
+import { useSaved } from '../../calc/store'
 import { ccd, stagesFor, washFor, MAX_STAGES } from '@/lib/hydrocore/ccd'
 import { Num, Big, Note, card, fmt } from './Tools'
 
 export default function CcdTool() {
-  const [solids, setSolids] = useState(100)
-  const [feedCw, setFeedCw] = useState(35)
-  const [ufCw, setUfCw] = useState(50)
-  const [sg, setSg] = useState(1.05)
-  const [metal, setMetal] = useState(5)
-  const [washC, setWashC] = useState(0)
-  const [n, setN] = useState(5)
-  const [wr, setWr] = useState(2)
-  const [mix, setMix] = useState(95)
-  const [target, setTarget] = useState(99)
-  const [avail, setAvail] = useState(92)
-  const [price, setPrice] = useState(9000)
+  const [solids, setSolids] = useSaved('solids', 100)
+  const [feedCw, setFeedCw] = useSaved('feedCw', 35)
+  const [ufCw, setUfCw] = useSaved('ufCw', 50)
+  const [sg, setSg] = useSaved('sg', 1.05)
+  const [metal, setMetal] = useSaved('metal', 5)
+  const [washC, setWashC] = useSaved('washC', 0)
+  const [n, setN] = useSaved('n', 5)
+  const [wr, setWr] = useSaved('wr', 2)
+  const [mix, setMix] = useSaved('mix', 95)
+  const [target, setTarget] = useSaved('target', 99)
+  const [avail, setAvail] = useSaved('avail', 92)
+  const [price, setPrice] = useSaved('price', 9000)
 
   const stages = Math.min(MAX_STAGES, Math.max(1, Math.round(n)))
   const input = { solidsTh: solids, feedSolids: feedCw, ufSolids: ufCw, liquorSg: sg, feedGL: metal, washGL: washC, washRatio: wr, mixing: mix }

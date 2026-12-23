@@ -1,62 +1,63 @@
 'use client'
 
-import Link from 'next/link'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import NewProjectButton from './NewProjectModal'
-import ExampleButton from './ExampleButton'
+import DetailsFields from './calc/DetailsFields'
+import { StartScreen, primary } from './calc/StartScreen'
+import { COMMODITIES, emptyInfo } from '@/lib/hydrocore/projectInfo'
+import type { CalcInfo, Details } from '@/lib/hydrocore/calcInfo'
 
 type P = { id: string; name: string; updatedAt: string }
 
-const fmt = (iso: string) =>
-  new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-
-export default function Projects({ projects }: { projects: P[] }) {
+/** Opening screen of the mass balance: one flowsheet per project. */
+export default function Projects({ projects, details, hours }: { projects: P[]; details: CalcInfo; hours: number }) {
   const router = useRouter()
-  async function remove(p: P) {
-    if (!window.confirm(`Delete "${p.name}"? This cannot be undone.`)) return
-    await fetch(`/api/hydrocore/projects/${p.id}`, { method: 'DELETE' })
-    router.refresh()
+  const [d, setD] = useState<Details>({ ...details, name: `Mass balance ${projects.length + 1}` })
+  const [template, setTemplate] = useState<'blank' | 'example'>('blank')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setErr('')
+    const info = { ...emptyInfo(), client: d.project, site: d.site, commodity: d.commodity, preparedBy: d.preparedBy, description: d.note, hoursPerYear: hours }
+    const components = COMMODITIES.find((c) => c.id === d.commodity)?.components ?? ['Cu', 'H2SO4']
+    const r = await fetch('/api/hydrocore/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: d.name, template, info, components }) }).catch(() => null)
+    const j = r ? await r.json().catch(() => ({})) : {}
+    if (!r || !r.ok || !j.id) { setErr(j.error || 'Could not create the flowsheet. Please try again.'); setBusy(false); return }
+    router.push(`/hydrocore/demo/p/${j.id}`)
+    router.refresh() // drop the cached list, or going back would not show the new entry
   }
 
   return (
-    <section id="projects" className="scroll-mt-6 rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5 sm:p-6">
-      <div className="flex flex-wrap items-end gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-white">Projects</h2>
-          <p className="mt-1 text-sm text-slate-300">Each project holds one flowsheet and its mass balance. Projects are private to your invite.</p>
-        </div>
-      </div>
-
-      <div className="mt-5 flex flex-wrap gap-3">
-        <NewProjectButton className="h-11 rounded-lg bg-[#93D419] px-5 text-sm font-bold text-[#0b1220] hover:bg-[#a3e02c]" />
-        <ExampleButton className="h-11 rounded-lg border border-[#2c4a1c] px-5 text-sm font-semibold text-white hover:border-[#93D419] disabled:opacity-60" />
-      </div>
-
-      {projects.length === 0 ? (
-        <p className="mt-5 text-sm text-slate-400">No projects yet. Start with the example to see how a balance closes, then change the numbers.</p>
-      ) : (
-        <ul className="mt-5 divide-y divide-[#1f2b45]">
-          {projects.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 py-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#1a2744]">
-                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#93D419" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 6h5v4H4zM15 14h5v4h-5zM9 8h4v8h2" />
-                </svg>
-              </span>
-              <div className="min-w-0 flex-1">
-                <Link href={`/hydrocore/demo/p/${p.id}`} className="block truncate text-sm font-semibold text-white hover:text-[#93D419]">
-                  {p.name}
-                </Link>
-                <span className="text-xs text-slate-500">Mass balance · edited {fmt(p.updatedAt)}</span>
+    <StartScreen
+      title="New flowsheet"
+      listTitle="Saved flowsheets"
+      empty="No flowsheets yet. Start with the copper example to see how a balance closes, then change the numbers."
+      items={projects.map((p) => ({ id: p.id, name: p.name, href: `/hydrocore/demo/p/${p.id}`, api: `/api/hydrocore/projects/${p.id}`, at: p.updatedAt }))}
+      form={
+        <>
+          <form onSubmit={submit} className="grid gap-5">
+            <DetailsFields value={d} onChange={setD} placeholder="e.g. Cu SX circuit, option 2" />
+            <fieldset>
+              <legend className="mb-2 text-xs font-semibold text-slate-300">Start from</legend>
+              <div className="grid gap-2">
+                {([['blank', 'Blank flowsheet'], ['example', 'Copper heap leach, SX and EW example']] as const).map(([v, t]) => (
+                  <label key={v} className="flex items-center gap-2 text-sm text-slate-200">
+                    <input type="radio" name="template" checked={template === v} onChange={() => setTemplate(v)} className="accent-[#93D419]" /> {t}
+                  </label>
+                ))}
               </div>
-              <Link href={`/hydrocore/demo/p/${p.id}`} className="text-sm font-semibold text-[#93D419]">Open →</Link>
-              <button type="button" onClick={() => remove(p)} className="rounded-md px-2 py-1 text-xs text-slate-500 hover:bg-white/5 hover:text-red-300" aria-label={`Delete ${p.name}`}>
-                Delete
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+            </fieldset>
+            {err && <p role="alert" className="text-sm text-red-300">{err}</p>}
+            <button type="submit" disabled={busy} className={primary}>{busy ? 'Opening…' : 'Create flowsheet'}</button>
+          </form>
+          <NewProjectButton className="mt-2 h-10 w-full rounded-lg text-sm font-semibold text-slate-300 hover:bg-white/5 hover:text-white">Set capacity, stage and components too</NewProjectButton>
+        </>
+      }
+    />
   )
 }

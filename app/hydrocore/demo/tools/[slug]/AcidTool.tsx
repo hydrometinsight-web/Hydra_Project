@@ -1,33 +1,23 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
+import { useSaved } from '../../calc/store'
 import { ACID_MINERALS, acidDemand, mineral, type AcidRow } from '@/lib/hydrocore/acid'
 import { Num, Big, Note, IsoIn, card, fmt } from './Tools'
 
 const row = (key: string, wt: number): AcidRow => ({ key, wt, react: mineral(key).react })
 const EXAMPLE: AcidRow[] = [row('malachite', 0.8), row('chrysocolla', 0.6), row('calcite', 1), row('chlorite', 5), row('biotite', 4), row('goethite', 2)]
-const KEY = 'hc-acid-rows-v1'
 
 export default function AcidTool() {
-  const [rows, setRows] = useState<AcidRow[]>(EXAMPLE)
-  const [ready, setReady] = useState(false)
-  const [ore, setOre] = useState(500)
-  const [avail, setAvail] = useState(92)
-  const [liquor, setLiquor] = useState(1.5)
-  const [free, setFree] = useState(5)
-  const [credit, setCredit] = useState(0)
-  const [strength, setStrength] = useState(98)
-  const [price, setPrice] = useState(120)
-
-  // The mineral table takes time to type, so this browser remembers it
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(KEY) || 'null')
-      if (Array.isArray(saved)) setRows(saved.filter((r) => r && ACID_MINERALS.some((m) => m.key === r.key) && isFinite(r.wt) && isFinite(r.react)))
-    } catch { /* ignore */ }
-    setReady(true)
-  }, [])
-  useEffect(() => { if (ready) try { localStorage.setItem(KEY, JSON.stringify(rows)) } catch { /* ignore */ } }, [rows, ready])
+  const [saved, setRows] = useSaved<AcidRow[]>('rows', EXAMPLE)
+  const rows = useMemo(() => saved.filter((r) => r && ACID_MINERALS.some((m) => m.key === r.key) && isFinite(r.wt) && isFinite(r.react)), [saved])
+  const [ore, setOre] = useSaved('ore', 500)
+  const [avail, setAvail] = useSaved('avail', 92)
+  const [liquor, setLiquor] = useSaved('liquor', 1.5)
+  const [free, setFree] = useSaved('free', 5)
+  const [credit, setCredit] = useSaved('credit', 0)
+  const [strength, setStrength] = useSaved('strength', 98)
+  const [price, setPrice] = useSaved('price', 120)
 
   const r = acidDemand({ rows, liquorPerT: liquor, freeAcid: free, credit, strength, oreTh: ore, availability: avail, price })
   const upd = (i: number, p: Partial<AcidRow>) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, ...p } : x)))

@@ -20,7 +20,7 @@ export async function GET() {
   return NextResponse.json({ drawings })
 }
 
-// body: { kind: 'pfd' | 'pid', name?, from?: 'blank' | 'project' | 'pfd', projectId?, pfdId? }
+// body: { kind: 'pfd' | 'pid', name?, from?: 'blank' | 'project' | 'pfd', projectId?, pfdId?, client?, drawn? }
 export async function POST(req: NextRequest) {
   const invite = await currentDemoInvite()
   if (!invite) return NextResponse.json({ error: 'Sign in with your invite code.' }, { status: 401 })
@@ -51,7 +51,8 @@ export async function POST(req: NextRequest) {
   }
   if (!name) name = kind === 'pfd' ? 'Untitled PFD' : 'Untitled P&ID'
   const today = new Date().toISOString().slice(0, 10)
-  data = { ...data, title: { ...data.title, date: data.title.date || today } }
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 60) : '')
+  data = { ...data, title: { ...data.title, date: data.title.date || today, client: text(body.client) || data.title.client, drawn: text(body.drawn) || data.title.drawn } }
 
   const d = await prisma.demoDrawing.create({
     data: { inviteId: invite.id, name: name.slice(0, 80), kind, projectId, data: data as unknown as Prisma.InputJsonValue },
