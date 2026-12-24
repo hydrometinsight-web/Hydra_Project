@@ -32,16 +32,10 @@ export default async function ToolPage({ params }: { params: { slug: string } })
   return (
     <AppShell label={invite.label} projects={projects} active={tool.slug} compact>
       <main className="mx-auto flex w-full max-w-none flex-col 2xl:px-14 gap-6 px-4 py-8 sm:px-6 lg:px-10">
-        <div className="flex items-center gap-8">
-          <div className="min-w-0 flex-1">
+        <div>
           <div className="font-mono text-xs font-semibold" style={{ color: tool.color }}>{tool.short.toUpperCase()}</div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">{tool.title}</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-400">{tool.text}</p>
-          </div>
-          {tool.slug === 'mass-balance' && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src="/hydrocore/tools/plant.webp" alt="" width={1800} height={947} className="hidden h-auto w-[460px] shrink-0 lg:block" />
-          )}
         </div>
         {tool.slug === 'mass-balance' ? (
           <Projects projects={projects.map((p) => ({ ...p, updatedAt: p.updatedAt.toISOString() }))} details={details} hours={sanitizeSettings(invite.settings).defaultHours} />
