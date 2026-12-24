@@ -35,24 +35,6 @@ function Box({ x, y, w = 56, label, color }: { x: number; y: number; w?: number;
 function Mini({ slug }: { slug: string }) {
   const svg = (c: React.ReactNode) => <svg aria-hidden="true" viewBox="0 0 280 140" className="h-[120px] w-full">{c}</svg>
   switch (slug) {
-    case 'pfd-pid':
-      return svg(<>
-        <rect x="14" y="10" width="252" height="120" fill="#f8fafc" fillOpacity=".06" stroke={LINE} strokeWidth="1" />
-        <path d="M40 40V96H82V40" fill="none" stroke="#e2e8f0" strokeWidth="1.6" />
-        <path d="M55 30H67V38H55zM61 38V80M53 78L61 82L69 78" fill="none" stroke="#e2e8f0" strokeWidth="1.2" />
-        <path d="M82 86H108" stroke="#e2e8f0" strokeWidth="1.8" />
-        <circle cx="120" cy="86" r="11" fill="none" stroke="#e2e8f0" strokeWidth="1.6" />
-        <path d="M120 75H138V58H150" fill="none" stroke="#e2e8f0" strokeWidth="1.8" />
-        <path d="M150 52L168 64V52L150 64Z" fill="none" stroke="#93D419" strokeWidth="1.5" />
-        <path d="M159 58V44" stroke="#93D419" strokeWidth="1.2" /><path d="M151 44A8 7 0 0 1 167 44Z" fill="none" stroke="#93D419" strokeWidth="1.3" />
-        <path d="M168 58H232V92" fill="none" stroke="#e2e8f0" strokeWidth="1.8" />
-        <path d="M222 92H244L238 110H228Z" fill="none" stroke="#e2e8f0" strokeWidth="1.5" />
-        <circle cx="196" cy="32" r="11" fill="none" stroke="#38bdf8" strokeWidth="1.4" /><path d="M185 32H207" stroke="#38bdf8" strokeWidth="1" />
-        <text x="196" y="30" fontSize="6.5" fontWeight="700" fill="#38bdf8" textAnchor="middle">FIC</text>
-        <path d="M196 43V58M159 37V36H185" fill="none" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
-        <path d="M102 58L110 50L118 58L110 66Z" fill="none" stroke="#94a3b8" strokeWidth="1" /><text x="110" y="61" fontSize="7" fill="#94a3b8" textAnchor="middle">3</text>
-        <path d="M196 112H264V128H196Z" fill="none" stroke={LINE} strokeWidth="1" />
-      </>)
     case 'project-economics':
       return svg(<>
         <path d={`M${X0} 70H${X1}M${X0} ${Y0 + 8}V${Y1}`} stroke={LINE} strokeWidth="1.5" />
@@ -88,21 +70,15 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 // 3D renders of our own equipment models, transparent background, 960 px wide
-const RENDERS = new Set(CALCULATORS)
-
-// A live tool: the whole card is the link
-function ToolCard({ t }: { t: (typeof TOOLS)[number] }) {
+// A live tool: the whole card is the link. `fill` lets the picture, not the text, take up spare height.
+function ToolCard({ t, fill = false }: { t: (typeof TOOLS)[number]; fill?: boolean }) {
   return (
     <Link href={t.href} className="group flex flex-col overflow-hidden rounded-2xl border border-[#2c4a1c] bg-[#111c33] hover:border-[#93D419] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#93D419]">
-      <div className="bg-[#0b1220] px-3 pt-2">
-        {RENDERS.has(t.slug) ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={`/hydrocore/tools/${t.slug}.webp`} alt="" className="mb-3 mt-2 h-[210px] w-full object-contain transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none" />
-        ) : (
-          <Mini slug={t.slug} />
-        )}
+      <div className={`relative bg-[#0b1220] px-3 py-3 ${fill ? 'min-h-[234px] flex-1' : ''}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/hydrocore/tools/${t.slug}.webp`} alt="" className={`object-contain transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none ${fill ? 'absolute inset-3 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)]' : 'h-[210px] w-full'}`} />
       </div>
-      <div className="flex flex-1 flex-col gap-2 p-5">
+      <div className={`flex flex-col gap-2 p-5 ${fill ? '' : 'flex-1'}`}>
         <span className="text-base font-bold text-white">{t.title}</span>
         <p className="text-[13px] leading-relaxed text-slate-300">{t.text}</p>
         <span className="mt-auto pt-2 text-[13px] font-semibold text-[#93D419]">Open →</span>
@@ -161,7 +137,7 @@ export default function ToolCards({ votes = {} }: { votes?: Votes }) {
         <SectionLabel><span id="hc-sec-flow">Flowsheet &amp; design</span></SectionLabel>
         <div className="grid gap-4 lg:grid-cols-3">
           <MassBalanceCard />
-          {FLOW_SIDE.map((s) => <ToolCard key={s} t={byslug(s)} />)}
+          {FLOW_SIDE.map((s) => <ToolCard key={s} t={byslug(s)} fill />)}
         </div>
       </section>
       <section aria-labelledby="hc-sec-calc">

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 1188" width="1680" height="1188" font-family="Arial" fill="none" stroke="#16202e" stroke-width="7">
+<rect width="1680" height="1188" fill="#fbfcfd" stroke="none"/><rect x="36" y="36" width="1608" height="1116" stroke-width="6"/>
+<path d="M150 330V800Q300 880 450 800V330M150 330Q300 270 450 330M300 210V640M225 610L300 660L375 610" /><rect x="262" y="130" width="76" height="90"/>
+<path d="M150 470H450" stroke="#0f7fc0" stroke-dasharray="22 14" stroke-width="5"/>
+<path d="M450 740H590"/><circle cx="650" cy="740" r="60"/><path d="M604 780L570 830H730L696 780M650 680H760V520H850"/>
+<path d="M850 475L950 565V475L850 565Z" stroke="#6fa511" fill="#dff0b8" stroke-width="8"/><path d="M900 520V430M850 430A50 44 0 0 1 950 430Z" stroke="#6fa511" stroke-width="8" fill="#dff0b8"/>
+<path d="M950 520H1180V600"/><path d="M1040 600H1500V680L1330 860H1210L1040 680ZM1040 640H1500"/><path d="M1270 560V740M1190 740H1350"/>
+<path d="M1500 625H1600M1270 860V960H1120" /><path d="M1575 605L1605 625L1575 645M1140 940L1110 960L1140 980" stroke-width="6"/>
+<circle cx="1060" cy="270" r="66" stroke="#0f7fc0" fill="#e5f3fc"/><path d="M994 270H1126" stroke="#0f7fc0"/><circle cx="560" cy="430" r="56" stroke="#0f7fc0" fill="#e5f3fc"/><path d="M450 430H504M1060 336V520M994 270H900V386" stroke="#0f7fc0" stroke-width="5" stroke-dasharray="18 12"/>
+<g fill="#0f5f92" stroke="none" font-weight="700" text-anchor="middle"><text x="1060" y="256" font-size="44">FIC</text><text x="1060" y="312" font-size="38">101</text><text x="560" y="425" font-size="40">LT</text><text x="560" y="465" font-size="34">101</text></g>
+<g fill="#16202e" stroke="none" font-weight="700" font-size="44" text-anchor="middle"><text x="300" y="930">TK-101</text><text x="650" y="890">P-101</text><text x="1400" y="930">TH-201</text></g>
+<path d="M1000 1000H1644M1000 1000V1152M1000 1052H1644M1340 1052V1152" stroke-width="5"/><g fill="#16202e" stroke="none" font-size="34" font-weight="700"><text x="1020" y="1040">LEACH FEED TO THICKENER</text><text x="1020" y="1115">P&amp;ID</text><text x="1360" y="1115">A3 · REV A</text></g>
+</svg>
