@@ -35,20 +35,6 @@ function Box({ x, y, w = 56, label, color }: { x: number; y: number; w?: number;
 function Mini({ slug }: { slug: string }) {
   const svg = (c: React.ReactNode) => <svg aria-hidden="true" viewBox="0 0 280 140" className="h-[120px] w-full">{c}</svg>
   switch (slug) {
-    case 'mass-balance':
-      return svg(<>
-        <defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="#93D419" /></marker></defs>
-        <path d="M8 57H24" stroke="#93D419" strokeWidth="2" markerEnd="url(#ar)" />
-        <Box x={26} y={40} label="Leach" color="#94a3b8" />
-        <path d="M82 57H104" stroke="#93D419" strokeWidth="2" markerEnd="url(#ar)" />
-        <Box x={106} y={40} label="SX" color="#38bdf8" />
-        <path d="M162 57H184" stroke="#93D419" strokeWidth="2" markerEnd="url(#ar)" />
-        <Box x={186} y={40} label="EW" color="#93D419" />
-        <path d="M242 57H270" stroke="#93D419" strokeWidth="2" markerEnd="url(#ar)" />
-        <path d="M134 74V104H54V76" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="4 3" fill="none" />
-        <text x="94" y="120" fontSize="12" fill={LBL} textAnchor="middle">raffinate recycle</text>
-        <text x="256" y="48" fontSize="12" fill={LBL} textAnchor="middle">Cu</text>
-      </>)
     case 'pfd-pid':
       return svg(<>
         <rect x="14" y="10" width="252" height="120" fill="#f8fafc" fillOpacity=".06" stroke={LINE} strokeWidth="1" />
@@ -129,9 +115,10 @@ function ToolCard({ t }: { t: (typeof TOOLS)[number] }) {
 function MassBalanceCard() {
   const t = byslug('mass-balance')
   return (
-    <Link href={t.href} className="flex flex-col overflow-hidden rounded-2xl border-2 border-[#93D419]/70 bg-[#111c33] hover:border-[#93D419] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#93D419] lg:col-span-2 lg:flex-row">
-      <div className="bg-[#0b1220] px-3 pt-2 lg:flex lg:w-[46%] lg:items-center lg:py-4">
-        <Mini slug="mass-balance" />
+    <Link href={t.href} className="group flex flex-col overflow-hidden rounded-2xl border-2 border-[#93D419]/70 bg-[#111c33] hover:border-[#93D419] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#93D419] lg:col-span-2 lg:flex-row">
+      <div className="flex items-center bg-[#0b1220] p-3 lg:w-[62%]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/hydrocore/tools/plant.webp" alt="" width={1800} height={947} className="h-auto w-full object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none" />
       </div>
       <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
         <div className="flex items-center gap-2">
