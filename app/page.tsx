@@ -9,6 +9,7 @@ import NewsletterPopup from '@/components/NewsletterPopup'
 import ElementNav from '@/components/home/ElementNav'
 import AtlasPreview from '@/components/home/AtlasPreview'
 import HydroCoreTeaser from '@/components/home/HydroCoreTeaser'
+import SeasonGreeting from '@/components/home/SeasonGreeting'
 import { promoteDueNews } from '@/lib/scheduling'
 
 export const dynamic = 'force-dynamic'
@@ -202,6 +203,7 @@ export default async function Home() {
     <>
       <StructuredData data={organizationStructuredData} />
       <StructuredData data={websiteStructuredData} />
+      <SeasonGreeting />
       <Suspense fallback={<div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12 py-6 max-w-7xl mx-auto"><div className="text-center py-12">Loading...</div></div>}>
         <HomePageClient
           latestNews={latestNews}
