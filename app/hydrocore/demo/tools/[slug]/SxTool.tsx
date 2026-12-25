@@ -390,7 +390,7 @@ function StripBank({ i, n, x, payName, imps, impsLeft, from, totalStages, onChan
             <h2 className="text-sm font-bold">{name} · operating conditions</h2>
             {onRemove && <button type="button" onClick={onRemove} aria-label={`Remove ${name}`} className="ml-auto text-xs text-slate-400 hover:text-red-300">Remove</button>}
           </div>
-          {i > 0 && <Pick label="Metal stripped here" value={String(x.pay ? -1 : c.metal)} onChange={(v) => pickMetal(Number(v))} options={[['-1', `${payName} (what is left)`], ...imps.map((q, j): [string, string] => [String(j), q || `Impurity ${j + 1}`])]} />}
+          {i > 0 && <Pick label="Metal stripped here" value={String(x.pay ? -1 : c.metal)} onChange={(v) => pickMetal(Number(v))} options={[['-1', `${payName} (what is left)`], ...imps.map((q, j): [string, string] => [String(j), q || `Impurity ${j + 1}`]), ...(c.metal >= imps.length ? [[String(c.metal), 'Impurity (scrub / wash not solved)'] as [string, string]] : [])]} />}
           <div className="grid grid-cols-2 gap-3">
             <Num label={i ? 'Fresh strip liquor' : 'Spent electrolyte'} unit="g/L" value={c.spent} onChange={(v) => set('spent', v)} />
             <Num label={i ? 'Loaded strip liquor' : 'Advance electrolyte'} unit="g/L" value={c.advance} onChange={(v) => set('advance', v)} />
