@@ -4,11 +4,18 @@ import Image from 'next/image'
 import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
 import SidebarFrame from './SidebarFrame'
+import HomeNav from './HomeNav'
 import { prisma } from '@/lib/prisma'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeSettings, initials } from '@/lib/hydrocore/settings'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import './hc-light.css'
+
+// Tools in the order of the Home cards
+const MENU_TOOLS = ['mass-balance', 'pfd-pid', 'slurry', 'acid', 'ccd', 'neutralisation', 'sx-staging', 'electrowinning'].flatMap((s) => {
+  const t = TOOLS.find((x) => x.slug === s)
+  return t ? [{ slug: t.slug, title: t.title, href: t.href }] : []
+})
 
 type P = { id: string; name: string; updatedAt: Date }
 
@@ -54,12 +61,13 @@ export default async function AppShell({ label, projects, active, compact = fals
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, 5)
   const workCount = projects.length + drawingCount + calcCount
-  // The menu holds only places and the user's own files; tools and the library live on Home
+  // The menu holds Home with its tools, and the user's own files; the library lives on Home
   const nav: { key: string; href: string; label: string; count?: number; icon: React.ReactNode }[] = [
     { key: 'home', href: '/hydrocore/demo', label: 'Home', icon: <path d="M3 11l9-7 9 7M5 10v10h14V10" /> },
     { key: 'work', href: '/hydrocore/demo/work', label: 'My work', count: workCount, icon: <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /> },
   ]
   const current = active || 'home'
+  const toolsOpen = cookies().get('hc_tools')?.value !== 'closed'
   return (
     <div data-hc-root className={`flex min-h-screen bg-[#0b1220] text-white ${st.theme === 'light' ? 'hc-light' : ''}`}>
       <SidebarFrame
@@ -85,6 +93,7 @@ export default async function AppShell({ label, projects, active, compact = fals
         </div>
         <nav aria-label="HydroCore" className="mt-4 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2">
           {nav.map((n) => {
+            if (n.key === 'home') return <HomeNav key={n.key} tools={MENU_TOOLS} current={current} initialOpen={toolsOpen} />
             const on = current === n.key
             return (
               <Link
