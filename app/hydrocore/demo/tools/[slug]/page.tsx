@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import AppShell from '../../AppShell'
+import { ToolVersion } from '../../ui'
 import CalcStart from '../../calc/CalcStart'
 import { CALC_TOOLS, sanitizeCalcInfo } from '@/lib/hydrocore/calcInfo'
 import { lastDetails } from '@/lib/hydrocore/lastDetails'
@@ -34,7 +35,7 @@ export default async function ToolPage({ params }: { params: { slug: string } })
       <main className="mx-auto flex w-full max-w-none flex-col 2xl:px-14 gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <div>
           <div className="font-mono text-xs font-semibold" style={{ color: tool.color }}>{tool.short.toUpperCase()}</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">{tool.title}</h1>
+          <div className="mt-1 flex items-center gap-3"><h1 className="text-2xl font-bold tracking-tight">{tool.title}</h1><ToolVersion slug={tool.slug} /></div>
           <p className="mt-1 max-w-2xl text-sm text-slate-400">{tool.text}</p>
         </div>
         {tool.slug === 'mass-balance' ? (

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../../hc-light.css'
+import { ToolVersion } from '../../ui'
 import { sanitizeFlowsheet, solveBalance, type Flowsheet } from '@/lib/hydrocore/flowsheet'
 import { MAX_SHEETS, SHEET_W, FRAME, dId, emptyDrawing, nextNumber, sanitizeDoc, type DItem, type Drawing, type DrawingDoc, type DrawingKind } from '@/lib/hydrocore/drawingModel'
 import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
@@ -141,6 +142,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
           </span>
           <span className="hidden font-extrabold text-white sm:inline">HydroCore</span>
         </Link>
+        <ToolVersion slug="pfd-pid" />
         <span className="text-[#1f2b45]">/</span>
         <Link href="/hydrocore/demo/tools/pfd-pid" className="text-sm text-slate-400 hover:text-white">PFD &amp; P&amp;ID</Link>
         <span className="text-[#1f2b45]">/</span>

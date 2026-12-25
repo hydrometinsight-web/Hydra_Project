@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { commodityLabel } from '@/lib/hydrocore/projectInfo'
 import type { Details } from '@/lib/hydrocore/calcInfo'
 import { useCalc } from '../../calc/store'
+import { ToolVersion } from '../../ui'
 import DetailsFields from '../../calc/DetailsFields'
 import Modal from '../../calc/Modal'
 
@@ -18,7 +19,7 @@ export default function CalcHeader({ tool }: { tool: { slug: string; title: stri
   return (
     <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
       <div className="min-w-0 flex-1">
-        <Link href={`/hydrocore/demo/tools/${tool.slug}`} className="text-sm font-semibold hover:underline" style={{ color: tool.color }}>← {tool.title}</Link>
+        <div className="flex items-center gap-2"><Link href={`/hydrocore/demo/tools/${tool.slug}`} className="text-sm font-semibold hover:underline" style={{ color: tool.color }}>← {tool.title}</Link><ToolVersion slug={tool.slug} /></div>
         <h1 className="mt-1 break-words text-2xl font-bold tracking-tight">{calc.name}</h1>
         {line && <p className="mt-1 text-sm text-slate-300">{line}</p>}
         {info.note && <p className="mt-1 max-w-3xl whitespace-pre-line text-sm text-slate-400">{info.note}</p>}

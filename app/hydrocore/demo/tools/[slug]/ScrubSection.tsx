@@ -55,7 +55,7 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, loaded,
   const arriving = i ? chain.banks[i - 1]?.metalOrg ?? NaN : loaded
   const stages = b?.s.stages ?? s.stages, size = b?.size
   // After whole stages, not at the target: the same basis as the figures that go on to stripping
-  const left = b?.rows[keyI] && size ? (scrub ? b.rows[keyI].after * 1000 : b.s.ppm * 1e-6 * b.rows[keyI].ent * 1000) : NaN
+  const left = b?.rows[keyI] && size && size.yIn > 0 ? (scrub ? b.rows[keyI].after * 1000 : b.s.ppm * 1e-6 * b.rows[keyI].ent * 1000) : NaN
   const kgd = size ? ((size.yIn - left) * chain.orgFlow * 24) / 1000 : NaN
   const taken = size && size.yIn > 0 ? (1 - left / size.yIn) * 100 : NaN
   const total = b ? b.rows.reduce((a, c) => a + c.toStripKgd, 0) : NaN
@@ -117,6 +117,12 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, loaded,
         </div>
         <div className="flex min-w-0 flex-col gap-5 min-[1800px]:grid min-[1800px]:grid-cols-2 min-[1800px]:items-start">
           <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">
+            {(!size || !isFinite(size.xOut)) && (
+              <section className={card}>
+                <h2 className="text-sm font-bold">{name} · McCabe-Thiele</h2>
+                <p className="py-6 text-sm text-slate-400">The diagram shows here once {scrub ? `${keyName} on the organic and its test points are` : `${keyName} in the PLS is`} entered.</p>
+              </section>
+            )}
             {size && isFinite(size.xOut) && (
               <section className={card}>
                 <h2 className="mb-2 text-sm font-bold">{name} · McCabe-Thiele for {keyName}</h2>

@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import '../../hc-light.css'
+import { ToolVersion } from '../../ui'
 import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
 import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, commodityLabel, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -195,6 +196,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           </span>
           <span className="hidden font-extrabold text-white sm:inline">HydroCore</span>
         </Link>
+        <ToolVersion slug="mass-balance" />
         <span className="text-[#1f2b45]">/</span>
         <Link href="/hydrocore/demo/work" className="text-sm text-slate-400 hover:text-white">My work</Link>
         <span className="text-[#1f2b45]">/</span>

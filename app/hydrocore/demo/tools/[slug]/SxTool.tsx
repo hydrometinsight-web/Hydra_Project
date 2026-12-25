@@ -5,6 +5,7 @@ import { useCalc, useSaved } from '../../calc/store'
 import { isoOrg, isoAq, type IsoPoint } from '@/lib/hydrocore/calcs'
 import { extractionStages, stripStages, minOA, oaSweep, effectiveIso, impModel, r2, DEFAULT_MODEL, scrubChain, fillScrub, reagentText, hasStrength, DEFAULT_SCRUB, DEFAULT_STRIP2, type ScrubCase, type ScrubChain, type StripCase, type StageRow, type IsoModel } from '@/lib/hydrocore/sx'
 import { Num, Big, Pick, card, fmt, fmtS, EXAMPLE_ISO } from './Tools'
+import { toolVersion } from '@/lib/hydrocore/tools'
 import IsoTable from './IsoTable'
 import ScrubSection, { bankName, addButton, MAX_BANKS } from './ScrubSection'
 import SxCircuit, { type CircuitBank } from './SxCircuit'
@@ -504,7 +505,7 @@ function download(name: string, text: string, type: string) {
 }
 
 function buildCsv(k: Case, ext: ReturnType<typeof extractionStages>, strips: StripRun[], scrub: ScrubChain | null) {
-  const L: (string | number)[][] = [['HydroCore SX staging', k.project, k.caseName], [], ['Extraction stage', 'Aq in g/L', 'Aq out g/L', 'Org in g/L', 'Org out g/L']]
+  const L: (string | number)[][] = [[`HydroCore SX staging v${toolVersion('sx-staging')}`, k.project, k.caseName], [], ['Extraction stage', 'Aq in g/L', 'Aq out g/L', 'Org in g/L', 'Org out g/L']]
   ext.rows.forEach((r) => L.push([r.n, r.aqIn, r.aqOut, r.orgIn, r.orgOut]))
   scrub?.banks.forEach((b, i) => {
     L.push([], [bankName(b.s, i, scrub.banks.length), 'Liquor', 'Stages', 'O/A', 'Liquor m3/h', 'Pay metal on organic out g/L'], ['', reagentText(b.s), b.s.stages, b.s.oa, b.liquorFlow, b.metalOrg])
@@ -644,6 +645,6 @@ ${k.strip ? strips.map(stripSection).join('\n') : ''}
 <li>These are screening estimates for sizing and test planning. Confirm stage counts, kinetics and phase disengagement with continuous pilot runs.</li>
 </ul>
 ${k.notes ? `<h3>Notes</h3><p class="note">${esc(k.notes).replace(/\n/g, '<br>')}</p>` : ''}
-<footer><span>Generated with HydroCore · hydrometinsight.com/hydrocore</span><span>${date}</span></footer>
+<footer><span>Generated with HydroCore SX staging v${toolVersion('sx-staging')} · hydrometinsight.com/hydrocore</span><span>${date}</span></footer>
 </div></body></html>`
 }

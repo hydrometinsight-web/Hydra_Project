@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import { LIBRARY } from '@/lib/hydrocore/library'
 import VoteButton from './VoteButton'
+import { ToolVersion } from './ui'
 
 // Tool hub cards for the signed-in home page. The pictures are illustrations, not results.
 const LINE = '#24324f'
@@ -79,7 +80,10 @@ function ToolCard({ t, fill = false }: { t: (typeof TOOLS)[number]; fill?: boole
         <img src={`/hydrocore/tools/${t.slug}.webp`} alt="" className={`object-contain transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none ${fill ? 'absolute inset-3 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)]' : 'h-[210px] w-full'}`} />
       </div>
       <div className={`flex flex-col gap-2 p-5 ${fill ? '' : 'flex-1'}`}>
-        <span className="text-base font-bold text-white">{t.title}</span>
+        <div className="flex items-center gap-2">
+          <span className="text-base font-bold text-white">{t.title}</span>
+          <ToolVersion slug={t.slug} />
+        </div>
         <p className="text-[13px] leading-relaxed text-slate-300">{t.text}</p>
         <span className="mt-auto pt-2 text-[13px] font-semibold text-[#93D419]">Open →</span>
       </div>
@@ -100,6 +104,7 @@ function MassBalanceCard() {
         <div className="flex items-center gap-2">
           <span className="text-lg font-bold text-white">Mass balance</span>
           <span className="rounded-full bg-[#93D419]/15 px-2 py-0.5 text-[11px] font-semibold text-[#93D419]">Core</span>
+          <ToolVersion slug={t.slug} />
         </div>
         <p className="text-sm leading-relaxed text-slate-300">{t.text} Start a new flowsheet, open the Cu SX-EW example or continue an earlier project.</p>
         <span className="mt-auto pt-2 text-sm font-semibold text-[#93D419]">Open projects →</span>
