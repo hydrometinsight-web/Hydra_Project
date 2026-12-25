@@ -226,7 +226,10 @@ export type ScrubMode = 'off' | 'wash' | 'scrub'
 /** pls: g/L in the PLS (carried over as entrained droplets); org: g/L co-extracted on the loaded organic; D: org/aq at scrub conditions. */
 export type Impurity = { name: string; pls: number; org: number; D: number }
 export type ScrubCase = {
-  mode: ScrubMode; stages: number; oa: number; eff: number
+  mode: ScrubMode
+  /** Type to return to when the section is switched on again. */
+  last?: 'wash' | 'scrub'
+  stages: number; oa: number; eff: number
   /** Aqueous entrained in the organic, mL per m³ of organic (ppm v/v). */
   ppm: number
   /** Pay metal in the fresh scrub liquor, g/L, and its D at scrub conditions. */

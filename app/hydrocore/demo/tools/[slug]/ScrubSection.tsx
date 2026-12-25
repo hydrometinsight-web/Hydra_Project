@@ -4,9 +4,9 @@ import { useMemo } from 'react'
 import { scrubCircuit, type Impurity, type ScrubCase, type ScrubMode, type ScrubResult } from '@/lib/hydrocore/sx'
 import { Num, Big, Pick, card, fmt, IsoIn } from './Tools'
 
-const MODES: [ScrubMode, string][] = [['off', 'None'], ['wash', 'Wash'], ['scrub', 'Scrub']]
-const ABOUT: Record<ScrubMode, string> = {
-  off: 'The loaded organic goes straight to stripping. Add a wash to rinse out entrained PLS, or a scrub to also remove co-extracted metals.',
+type On = Exclude<ScrubMode, 'off'>
+const MODES: [On, string][] = [['scrub', 'Scrub'], ['wash', 'Wash']]
+const ABOUT: Record<On, string> = {
   wash: 'Dilutes the PLS droplets carried over in the organic. Co-extracted metals stay on the organic.',
   scrub: 'Moves co-extracted metals back to the scrub liquor and dilutes the PLS droplets. Some pay metal leaves with the liquor.',
 }
@@ -23,20 +23,26 @@ export default function ScrubSection({ s, onChange, r, circuit, metal, extOk }: 
   const before = r.rows.reduce((a, c) => a + r.orgFlow * c.before * 24, 0)
   return (
     <>
-      <section className={`${card} flex flex-wrap items-center gap-x-4 gap-y-3`}>
-        <h2 className="text-sm font-bold">Scrub / wash</h2>
-        <div role="radiogroup" aria-label="Scrub or wash after extraction" className="flex gap-1">
-          {MODES.map(([v, l]) => (
-            <button key={v} type="button" role="radio" aria-checked={s.mode === v} onClick={() => set('mode', v)}
-              className={`h-9 rounded-md px-4 text-xs font-semibold ${s.mode === v ? 'bg-[#93D419] text-[#0b1220]' : 'border border-[#1f2b45] text-slate-300 hover:text-white'}`}>{l}</button>
-          ))}
-        </div>
-        <p className="min-w-[240px] flex-1 text-xs text-slate-400">{ABOUT[s.mode]}</p>
+      <section className={`${card} flex items-center gap-3`}>
+        <label className="flex shrink-0 items-center gap-2 text-sm font-bold">
+          <input type="checkbox" checked={s.mode !== 'off'} onChange={(e) => set('mode', e.target.checked ? s.last ?? 'scrub' : 'off')} className="h-4 w-4 accent-[#93D419]" />
+          Include scrub / wash
+        </label>
+        <span className="text-xs text-slate-500">Cleans the loaded organic before stripping: removes co-extracted metals and entrained PLS, and returns the spent liquor to the PLS or a bleed.</span>
       </section>
       {s.mode !== 'off' && (
         <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
           <section className={`${card} flex flex-col gap-4 self-start`}>
             <h2 className="text-sm font-bold">{scrub ? 'Scrub' : 'Wash'} · operating conditions</h2>
+            <div>
+              <div role="radiogroup" aria-label="Scrub or wash" className="grid grid-cols-2 gap-1">
+                {MODES.map(([v, l]) => (
+                  <button key={v} type="button" role="radio" aria-checked={s.mode === v} onClick={() => onChange({ ...s, mode: v, last: v })}
+                    className={`h-9 rounded-md text-xs font-semibold ${s.mode === v ? 'bg-[#93D419] text-[#0b1220]' : 'border border-[#1f2b45] text-slate-300 hover:text-white'}`}>{l}</button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-400">{ABOUT[s.mode]}</p>
+            </div>
             <div className="grid grid-cols-2 items-end gap-3">
               <Pick label="Stages" value={String(s.stages)} onChange={(v) => set('stages', Number(v))} options={[1, 2, 3, 4, 5, 6].map((n) => [String(n), String(n)])} />
               <Num label={`${scrub ? 'Scrub' : 'Wash'} O/A`} value={s.oa} onChange={(v) => set('oa', v)} />
