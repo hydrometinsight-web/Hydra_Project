@@ -85,10 +85,12 @@ export default async function AppShell({ label, projects, active, compact = fals
               </Link>
             ))}
           </nav>
-          <Link href="/hydrocore/demo/settings" title={`${who} · Settings`} aria-label="Settings" className="mt-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#1d3a12] text-xs font-bold text-[#93D419] hover:ring-2 hover:ring-[#93D419]/40">
+        </>}
+        narrowFoot={
+          <Link href="/hydrocore/demo/settings" title={`${who} · Settings`} aria-label="Settings" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1d3a12] text-xs font-bold text-[#93D419] hover:ring-2 hover:ring-[#93D419]/40">
             {initials(st, label)}
           </Link>
-        </>}
+        }
         wide={<>
         <div className="flex items-center gap-2 px-4 py-4">
           <Logo />
@@ -112,7 +114,9 @@ export default async function AppShell({ label, projects, active, compact = fals
             )}
           </NavGroup>
         </nav>
-        <div className="px-4 pb-3"><Badge /></div>
+        <div className="px-4 pb-2 pt-2"><Badge /></div>
+        </>}
+        wideFoot={
         <div className="border-t border-[#1f2b45] p-2">
           <Link
             href="/hydrocore/demo/settings"
@@ -129,7 +133,7 @@ export default async function AppShell({ label, projects, active, compact = fals
             </svg>
           </Link>
         </div>
-        </>}
+        }
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 border-b border-[#1f2b45] bg-[#111c33] px-4 py-3 lg:hidden">
