@@ -68,6 +68,7 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, loaded,
           <section className={`${card} flex flex-col gap-4`}>
             <div className="flex items-center">
               <h2 className="text-sm font-bold">{name} · operating conditions</h2>
+              {!i && <button type="button" onClick={() => onChange({ ...DEFAULT_SCRUB, mode: 'scrub', last: 'scrub' })} title="Replaces the scrub inputs with an example: iron scrubbed off a copper organic" className="ml-auto text-xs text-slate-400 hover:text-white">Load example</button>}
               {onRemove && <button type="button" onClick={onRemove} aria-label={`Remove ${name}`} className="ml-auto text-xs text-slate-400 hover:text-red-300">Remove</button>}
             </div>
             <div role="radiogroup" aria-label={`Scrub or wash${i ? `, bank ${i + 1}` : ''}`} className="grid grid-cols-2 gap-1">
