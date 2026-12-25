@@ -18,6 +18,8 @@ export type StageResult = {
   path: IsoPoint[]
   rows: StageRow[]
   pinch: boolean
+  /** Where the last whole step lands; the path itself stops at the target. */
+  tail?: IsoPoint
 }
 
 const clean = (pts: IsoPoint[]) => [...pts].filter((x) => isFinite(x.aq) && isFinite(x.org) && x.aq >= 0 && x.org >= 0).sort((a, b) => a.aq - b.aq)
@@ -87,7 +89,7 @@ export function extractionStages(p: ExtractionIn): StageResult & { loaded: numbe
       const frac = (aqIn - p.raffAq) / (aqIn - aqOut)
       path.push({ aq: p.raffAq, org: orgOut })
       rows.push({ n, aqIn, aqOut: p.raffAq, orgIn: p.barrenOrg, orgOut })
-      return { ok: true, errors, warnings, loaded, extractionPct, stages: n - 1 + Math.min(1, frac), wholeStages: n, path, rows, pinch: false }
+      return { ok: true, errors, warnings, loaded, extractionPct, stages: n - 1 + Math.min(1, frac), wholeStages: n, path, rows, pinch: false, tail: { aq: aqOut, org: orgOut } }
     }
     const orgIn = p.barrenOrg + (aqOut - p.raffAq) / p.oa
     path.push({ aq: aqOut, org: orgOut }, { aq: aqOut, org: orgIn })
@@ -138,7 +140,7 @@ export function stripStages(p: StripIn): StageResult & { stripped: number; strip
       const frac = (orgIn - stripped) / (orgIn - orgOut)
       path.push({ aq: aqOut, org: stripped })
       rows.push({ n, aqIn: p.spentAq, aqOut, orgIn, orgOut: stripped })
-      return { ok: true, errors, warnings, stripped, stripPct, stages: n - 1 + Math.min(1, frac), wholeStages: n, path, rows, pinch: false }
+      return { ok: true, errors, warnings, stripped, stripPct, stages: n - 1 + Math.min(1, frac), wholeStages: n, path, rows, pinch: false, tail: { aq: aqOut, org: orgOut } }
     }
     const aqIn = p.spentAq + (orgOut - stripped) * p.oa
     path.push({ aq: aqOut, org: orgOut }, { aq: aqIn, org: orgOut })
@@ -151,7 +153,7 @@ export function stripStages(p: StripIn): StageResult & { stripped: number; strip
 }
 
 /** Extraction stages over a range of O/A, for the sensitivity chart. */
-export function oaSweep(p: ExtractionIn, oaMin: number, n = 28) {
+export function oaSweep(p: ExtractionIn, oaMin: number, n = 90) {
   if (!isFinite(oaMin) || oaMin <= 0) return []
   const lo = oaMin * 1.02, hi = Math.max(oaMin * 4, p.oa * 1.5)
   return Array.from({ length: n }, (_, i) => {
@@ -223,8 +225,14 @@ export function fitModel(pts: IsoPoint[], kind: Exclude<IsoKind, 'points'>, base
 /* ---------------- Scrubbing / washing of the loaded organic ---------------- */
 
 export type ScrubMode = 'off' | 'wash' | 'scrub'
-/** pls: g/L in the PLS (carried over as entrained droplets); org: g/L co-extracted on the loaded organic; D: org/aq at scrub conditions. */
-export type Impurity = { name: string; pls: number; org: number; D: number }
+/**
+ * pls: g/L in the PLS (carried over as entrained droplets); org: g/L co-extracted on the loaded organic; D: org/aq at scrub conditions.
+ * iso: scrub test points in mg/L; model: how the equilibrium is drawn (a constant D when absent, as in older calculations).
+ */
+export type Impurity = { name: string; pls: number; org: number; D: number; iso?: IsoPoint[]; model?: IsoModel }
+/** Example scrub test points, mg/L. */
+export const EXAMPLE_SCRUB: IsoPoint[] = [{ aq: 50, org: 2.3 }, { aq: 100, org: 4.7 }, { aq: 200, org: 9.8 }, { aq: 300, org: 15.3 }, { aq: 400, org: 21.2 }]
+export const impModel = (c: Impurity): IsoModel => ({ ...DEFAULT_MODEL, kind: 'linear', ...c.model, D: c.D })
 export type ScrubCase = {
   mode: ScrubMode
   /** Type to return to when the section is switched on again. */
@@ -247,7 +255,7 @@ export type ScrubCase = {
 /** Example values, not design data. */
 export const DEFAULT_SCRUB: ScrubCase = {
   mode: 'off', size: 'target', key: 0, target: 80, stages: 2, oa: 10, eff: 90, reagent: 'h2so4', reagentName: '', strength: 10, ppm: 200, metalIn: 0, metalD: 20, to: 'pls',
-  imps: [{ name: 'Fe', pls: 3, org: 0.03, D: 0.05 }, { name: 'Mn', pls: 1.5, org: 0, D: 0.02 }],
+  imps: [{ name: 'Fe', pls: 3, org: 0.03, D: 0.05, iso: EXAMPLE_SCRUB, model: { ...DEFAULT_MODEL, kind: 'points' } }, { name: 'Mn', pls: 1.5, org: 0, D: 0.02 }],
 }
 
 export const SCRUB_REAGENTS: [string, string][] = [
@@ -260,54 +268,105 @@ export const hasStrength = (s: ScrubCase) => s.reagent !== 'water' && s.reagent 
 /** Fills in fields added after a calculation was saved. A scrub saved with a typed stage count keeps it. */
 export const fillScrub = (s: Partial<ScrubCase> | undefined): ScrubCase => ({ ...DEFAULT_SCRUB, ...(s && s.mode && s.mode !== 'off' && !s.size ? { size: 'fixed' as const } : {}), ...s })
 
+/** Organic in equilibrium with a scrub liquor, both mg/L, from test points, a fitted model or a constant D. */
+export function scrubEq(c: Impurity): { f: (aq: number) => number; error: string; lastAq: number } {
+  const m = impModel(c), name = c.name || 'the impurity'
+  if (m.kind !== 'points') return { f: (aq) => modelOrg(m, aq), error: '', lastAq: Infinity }
+  const pts = clean(c.iso ?? [])
+  const errors: string[] = []
+  checkIso(pts, errors)
+  if (errors.length) return { f: () => NaN, lastAq: NaN, error: pts.length < 2 ? `Enter at least two scrub test points for ${name}, or switch its isotherm to Linear D.` : `The scrub test points for ${name} must rise: more metal in the liquor cannot leave less on the organic.` }
+  return { f: (aq) => isoOrg(pts, aq), error: '', lastAq: pts[pts.length - 1].aq }
+}
+
+/** Total on the organic at equilibrium: co-extracted metal (left out for a wash) plus droplets at the liquor grade. */
+function scrubTotal(s: ScrubCase, c: Impurity) {
+  const e = s.ppm * 1e-6, wash = s.mode === 'wash', eq = wash ? { f: () => 0, error: '', lastAq: Infinity } : scrubEq(c)
+  return { e, wash, eq, F: (x: number) => eq.f(x) + e * x, yIn: ((wash ? 0 : c.org) + e * c.pls) * 1000 }
+}
+
+/**
+ * One impurity through a bank of n stages with fresh liquor, g/L. For a curved isotherm the linear stage system is
+ * solved again with D = org/aq taken from the isotherm at each stage, until the stages stop moving.
+ */
+export function impurityTrain(s: ScrubCase, c: Impurity): ScrubTrain | null {
+  const { eq, e, wash } = scrubTotal(s, c)
+  if (eq.error) return null
+  const N = Math.max(1, Math.round(s.stages))
+  const solve = (D: number | number[]) => scrubTrain({ stages: N, oa: s.oa, eff: s.eff / 100, e, chemical: !wash, orgIn: c.org, entIn: c.pls, liquorIn: 0, D })
+  if (wash || impModel(c).kind === 'linear') return solve(c.D)
+  // org/aq is not defined at zero, so the slope there is read just above it
+  const ratio = (x: number) => { const aq = Math.max(x * 1000, 1e-6); return eq.f(aq) / aq }
+  let D = new Array<number>(N).fill(ratio(c.org * s.oa / 2))
+  for (let i = 0; i < 2000; i++) {
+    const t = solve(D)
+    if (!t) return null
+    const next = t.xs.map(ratio)
+    if (next.every((d, n) => Math.abs(d - D[n]) <= 1e-12 * Math.max(d, 1e-9))) return t
+    D = D.map((d, n) => (d + next[n]) / 2)
+  }
+  return solve(D)
+}
+
 export type ScrubSizing = {
-  ok: boolean; errors: string[]
+  ok: boolean; errors: string[]; warnings: string[]
   /** Fractional stages at the stage efficiency and at 100%, and whole stages to install. */
   stages: number; ideal: number; whole: number
   /** Highest O/A at which the target can be met with any number of stages. */
   oaMax: number
-  /** Impurity on the organic in and out, spent liquor grade (mg/L), and the slope of the equilibrium line. */
-  yIn: number; yOut: number; xOut: number; slope: number
-  path: IsoPoint[]; rows: StageRow[]
+  /** Impurity on the organic in and out, and spent liquor grade, mg/L. */
+  yIn: number; yOut: number; xOut: number
+  /** Equilibrium line for the diagram, mg/L. */
+  curve: IsoPoint[]
+  path: IsoPoint[]; rows: StageRow[]; tail?: IsoPoint
 }
 
 /**
  * McCabe-Thiele stages for a scrub or wash, as in stripping but with a barren liquor (stage 1 = loaded organic in).
- * The organic carries co-extracted metal and entrained droplets, so at equilibrium total = (D + entrainment) x.
- * A wash only acts on the droplets, so there the total is the entrained part and D is zero. Values in mg/L.
+ * The organic carries co-extracted metal and entrained droplets, so the equilibrium line is their sum.
+ * A wash only acts on the droplets. Values in mg/L.
  */
 export function sizeScrub(s: ScrubCase): ScrubSizing {
-  const bad = (e: string): ScrubSizing => ({ ok: false, errors: [e], stages: NaN, ideal: NaN, whole: 0, oaMax: NaN, yIn: NaN, yOut: NaN, xOut: NaN, slope: NaN, path: [], rows: [] })
+  const bad = (e: string): ScrubSizing => ({ ok: false, errors: [e], warnings: [], stages: NaN, ideal: NaN, whole: 0, oaMax: NaN, yIn: NaN, yOut: NaN, xOut: NaN, curve: [], path: [], rows: [] })
   const c = s.imps[Math.min(s.key, s.imps.length - 1)]
   if (!c) return bad('Add at least one impurity to size the stages.')
-  const wash = s.mode === 'wash', e = s.ppm * 1e-6, eff = s.eff / 100
-  const slope = (wash ? 0 : c.D) + e
-  const yIn = ((wash ? 0 : c.org) + e * c.pls) * 1000
+  const { e, wash, eq, F, yIn } = scrubTotal(s, c), eff = s.eff / 100
   const name = c.name || 'the impurity'
+  if (eq.error) return bad(eq.error)
   if (!(yIn > 0)) return bad(wash ? `A wash is sized on the entrained PLS: enter ${name} in the PLS and the entrainment.` : `Enter how much ${name} is on the organic.`)
   if (!(s.oa > 0)) return bad('Scrub O/A must be above zero.')
   if (!(eff > 0 && eff <= 1)) return bad('Scrub stage efficiency must be between 1 and 100%.')
   let yOut: number
   if (s.size === 'fixed') {
-    const t = scrubTrain({ stages: Math.max(1, Math.round(s.stages)), oa: s.oa, eff, e, orgIn: wash ? 0 : c.org, entIn: c.pls, liquorIn: 0, D: c.D, chemical: !wash })
+    const t = impurityTrain(s, c)
     if (!t) return bad('The scrub stages could not be solved with these inputs.')
-    yOut = (t.org + e * t.ent) * 1000
+    yOut = ((wash ? 0 : t.org) + e * t.ent) * 1000
   } else {
     if (!(s.target > 0 && s.target < 100)) return bad('The removal target must be between 0 and 100%.')
     yOut = yIn * (1 - s.target / 100)
   }
-  const removal = 1 - yOut / yIn
-  const oaMax = slope > 0 ? 1 / (slope * removal) : Infinity
-  const base = { oaMax, yIn, yOut, xOut: (yIn - yOut) * s.oa, slope }
-  if (s.size === 'target' && s.oa >= oaMax) return { ...bad(`No number of stages reaches ${+s.target.toFixed(2)}% removal at O/A ${+s.oa.toFixed(2)}: the operating line crosses the equilibrium line. Keep O/A below ${oaMax.toPrecision(3)}, use a reagent with a lower D, or lower the target.`), ...base }
+  // Pinch: the operating line from (0, yOut) must stay above the equilibrium line until it reaches yIn
+  let X = 1
+  for (let i = 0; i < 80 && F(X) < yIn; i++) X *= 2
+  if (F(X) >= yIn) { let a = 0; for (let i = 0; i < 100; i++) { const m = (a + X) / 2; if (F(m) < yIn) a = m; else X = m } }
+  const nodes = wash ? [] : (impModel(c).kind === 'points' ? c.iso ?? [] : []).map((p) => p.aq)
+  const span = Math.min(X, isFinite(eq.lastAq) ? Math.max(eq.lastAq, 1e-9) * 4 : X)
+  let inv = 0
+  for (const x of [X, ...nodes, ...Array.from({ length: 400 }, (_, i) => (span * (i + 1)) / 400)]) if (x > 0 && x <= X) inv = Math.max(inv, (Math.min(F(x), yIn) - yOut) / x)
+  const oaMax = inv > 0 ? 1 / inv : Infinity
+  const xOut = (yIn - yOut) * s.oa
+  const top = xOut * 3, curve = [0, ...nodes.filter((x) => x > 0 && x < top), ...Array.from({ length: 120 }, (_, i) => (top * (i + 1)) / 120)].sort((a, b) => a - b).map((aq) => ({ aq, org: F(aq) }))
+  const warnings = xOut > eq.lastAq * 1.0001 ? [`The spent liquor (${xOut.toPrecision(3)} mg/L ${name}) is beyond the last scrub test point; the isotherm is held flat above it. Add a test point at a higher grade.`] : []
+  const base = { oaMax, yIn, yOut, xOut, curve, warnings }
+  if (s.size === 'target' && s.oa >= oaMax) return { ...bad(`No number of stages reaches ${+s.target.toFixed(2)}% removal at O/A ${+s.oa.toFixed(2)}: the operating line crosses the equilibrium line. Keep O/A below ${oaMax.toPrecision(3)}, use a stronger or different reagent, or lower the target.`), ...base }
   const walk = (ef: number) => {
-    const path: IsoPoint[] = [{ aq: base.xOut, org: yIn }], rows: StageRow[] = []
-    let y = yIn, x = base.xOut
+    const path: IsoPoint[] = [{ aq: xOut, org: yIn }], rows: StageRow[] = []
+    let y = yIn, x = xOut
     for (let n = 1; n <= 20; n++) {
-      const next = y - ef * (y - slope * x)
+      const next = y - ef * (y - F(x))
       if (next <= yOut + yIn * 1e-7) {
         path.push({ aq: x, org: yOut }); rows.push({ n, aqIn: 0, aqOut: x, orgIn: y, orgOut: yOut })
-        return { stages: n - 1 + Math.min(1, (y - yOut) / (y - next)), whole: n, path, rows }
+        return { stages: n - 1 + Math.min(1, (y - yOut) / (y - next)), whole: n, path, rows, tail: { aq: x, org: next } }
       }
       const xn = (next - yOut) * s.oa
       path.push({ aq: x, org: next }, { aq: xn, org: next }); rows.push({ n, aqIn: xn, aqOut: x, orgIn: y, orgOut: next })
@@ -316,8 +375,8 @@ export function sizeScrub(s: ScrubCase): ScrubSizing {
     return null
   }
   const w = walk(eff), i = walk(1)
-  if (!w) return { ...bad('More than 20 stages needed. Lower O/A, use a reagent with a lower D, or lower the target.'), ...base }
-  return { ok: true, errors: [], ...base, stages: w.stages, whole: w.whole, ideal: i ? i.stages : NaN, path: w.path, rows: w.rows }
+  if (!w) return { ...bad('More than 20 stages needed. Lower O/A, use a stronger or different reagent, or lower the target.'), ...base }
+  return { ok: true, errors: [], ...base, stages: w.stages, whole: w.whole, ideal: i ? i.stages : NaN, path: w.path, rows: w.rows, tail: w.tail }
 }
 
 /** Gaussian elimination with partial pivoting for the small stage systems. */
@@ -335,7 +394,7 @@ function solveLinear(M: number[][], b: number[]) {
   return x
 }
 
-export type ScrubTrain = { org: number; ent: number; liquor: number }
+export type ScrubTrain = { org: number; ent: number; liquor: number; xs: number[] }
 /**
  * One component through n counter-current scrub stages (stage 1 = loaded organic in, spent scrub liquor out).
  * Organic phase y, entrained droplets z and scrub liquor x, per unit organic flow:
@@ -343,13 +402,13 @@ export type ScrubTrain = { org: number; ent: number; liquor: number }
  *   z_n = z_(n-1) - eff (z_(n-1) - x_n)        dilution of the entrained droplets
  *   (y_(n-1) - y_n) + e (z_(n-1) - z_n) + (x_(n+1) - x_n) / (O/A) = 0
  */
-export function scrubTrain(p: { stages: number; oa: number; eff: number; e: number; orgIn: number; entIn: number; liquorIn: number; D: number; chemical: boolean }): ScrubTrain | null {
+export function scrubTrain(p: { stages: number; oa: number; eff: number; e: number; orgIn: number; entIn: number; liquorIn: number; D: number | number[]; chemical: boolean }): ScrubTrain | null {
   const N = p.stages, M: number[][] = [], b: number[] = []
   const ey = p.chemical ? p.eff : 0
   const add = (terms: [number, number][], rhs: number) => { const r = new Array<number>(3 * N).fill(0); terms.forEach(([i, v]) => { r[i] += v }); M.push(r); b.push(rhs) }
   for (let n = 0; n < N; n++) {
     const y = 3 * n, z = y + 1, x = y + 2
-    const eqY: [number, number][] = [[y, 1], [x, -ey * p.D]], eqZ: [number, number][] = [[z, 1], [x, -p.eff]]
+    const eqY: [number, number][] = [[y, 1], [x, -ey * (typeof p.D === 'number' ? p.D : p.D[n])]], eqZ: [number, number][] = [[z, 1], [x, -p.eff]]
     const bal: [number, number][] = [[y, -1], [z, -p.e], [x, -1 / p.oa]]
     let rY = 0, rZ = 0, rB = 0
     if (n) { eqY.push([y - 3, ey - 1]); eqZ.push([z - 3, p.eff - 1]); bal.push([y - 3, 1], [z - 3, p.e]) }
@@ -358,7 +417,7 @@ export function scrubTrain(p: { stages: number; oa: number; eff: number; e: numb
     add(eqY, rY); add(eqZ, rZ); add(bal, rB)
   }
   const s = solveLinear(M, b)
-  return s ? { org: s[3 * N - 3], ent: s[3 * N - 2], liquor: s[2] } : null
+  return s ? { org: s[3 * N - 3], ent: s[3 * N - 2], liquor: s[2], xs: Array.from({ length: N }, (_, n) => s[3 * n + 2]) } : null
 }
 
 export type ScrubRow = { name: string; before: number; after: number; removal: number; toStripKgd: number; liquor: number; org: number; ent: number }
@@ -367,7 +426,7 @@ export type ScrubRow = { name: string; before: number; after: number; removal: n
 export function scrubRows(s: ScrubCase, orgFlow: number): ScrubRow[] {
   const e = s.ppm * 1e-6
   return s.imps.map((c) => {
-    const t = scrubTrain({ stages: Math.max(1, Math.round(s.stages)), oa: s.oa, eff: s.eff / 100, e, chemical: s.mode === 'scrub', orgIn: c.org, entIn: c.pls, liquorIn: 0, D: c.D })
+    const t = impurityTrain(s, c)
     const before = c.org + e * c.pls, after = t ? t.org + e * t.ent : NaN
     return { name: c.name, before, after, removal: before > 0 ? (1 - after / before) * 100 : NaN, toStripKgd: orgFlow * after * 24, liquor: t ? t.liquor : NaN, org: t ? t.org : NaN, ent: t ? t.ent : NaN }
   })
@@ -406,8 +465,8 @@ export function scrubChain(p: { banks: ScrubCase[]; flow: number; feed: number; 
   let imps = p.banks[0].imps
   for (let i = 0; i < p.banks.length; i++) {
     const b = p.banks[i]
-    // Later banks receive the organic of the bank before; only D is their own, and entrainment is one figure for the circuit
-    const s0: ScrubCase = { ...b, imps: i ? imps.map((c, j) => ({ ...c, D: b.imps[j]?.D ?? p.banks[0].imps[j].D })) : imps, ppm: p.banks[0].ppm, metalIn: b.mode === 'wash' ? 0 : b.metalIn }
+    // Later banks receive the organic of the bank before; only the equilibrium (D or test points) is their own, and entrainment is one figure for the circuit
+    const s0: ScrubCase = { ...b, imps: i ? imps.map((c, j) => { const own = b.imps[j] ?? p.banks[0].imps[j]; return { ...c, D: own.D, iso: own.iso, model: own.model } }) : imps, ppm: p.banks[0].ppm, metalIn: b.mode === 'wash' ? 0 : b.metalIn }
     const size = sizeScrub(s0)
     const s = s0.size === 'target' && size.ok ? { ...s0, stages: size.whole } : s0
     const bank: ScrubBank = { s, size, rows: [], liquorFlow: NaN, metalOrg: NaN, metalLiquor: NaN, metalOutTd: NaN }
@@ -415,6 +474,8 @@ export function scrubChain(p: { banks: ScrubCase[]; flow: number; feed: number; 
     if (!(s.oa > 0)) return bypass(['Scrub O/A must be above zero.'], i)
     if (!(s.eff > 0 && s.eff <= 100)) return bypass(['Scrub stage efficiency must be between 1 and 100%.'], i)
     if (s.size === 'target' && !size.ok) return bypass(size.errors, i)
+    const wrong = s.mode === 'scrub' ? s.imps.map((c) => scrubEq(c).error).find(Boolean) : ''
+    if (wrong) return bypass([wrong], i)
     const rows = scrubRows(s, 1)
     imps = rows.map((r, j) => ({ ...s.imps[j], pls: r.ent, org: r.org }))
   }
@@ -456,4 +517,17 @@ export const DEFAULT_STRIP2: StripCase = {
   metal: -1, spent: 0, advance: 5, oa: 10, eff: 90,
   iso: [{ aq: 1, org: 0.02 }, { aq: 2, org: 0.04 }, { aq: 5, org: 0.1 }, { aq: 10, org: 0.25 }, { aq: 20, org: 0.6 }],
   model: { ...DEFAULT_MODEL, qmax: 6, K: 0.005, Kf: 0.02, n: 0.9, D: 0.02 },
+}
+
+/** Two columns pasted from a spreadsheet. Handles decimal commas: "0,5<tab>3,2", "0,5; 3,2" and "0.5, 3.2". */
+export function parsePoints(text: string): IsoPoint[] {
+  const num = (t: string) => Number(t.trim().replace(',', '.'))
+  return text.trim().split(/\r?\n/).flatMap((line) => {
+    const l = line.trim()
+    let c = /[\t;]/.test(l) ? l.split(/[\t;]+/) : /,\s/.test(l) ? l.split(/,\s+/) : /\s/.test(l) ? l.split(/\s+/) : l.split(',')
+    if (c.length === 4 && !/[\t;\s.]/.test(l)) c = [`${c[0]}.${c[1]}`, `${c[2]}.${c[3]}`]
+    c = c.filter((t) => t.trim() !== '')
+    const aq = num(c[0] ?? ''), org = num(c[1] ?? '')
+    return c.length >= 2 && isFinite(aq) && isFinite(org) && aq >= 0 && org >= 0 ? [{ aq, org }] : []
+  })
 }

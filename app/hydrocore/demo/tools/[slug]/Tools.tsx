@@ -8,6 +8,9 @@ export const card = 'rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5'
 export const fmt = (v: number, d = 2) =>
   !isFinite(v) ? '—' : Math.abs(v) >= 1000 ? v.toLocaleString('en-GB', { maximumFractionDigits: 0 }) : v.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: Math.abs(v) < 10 ? Math.min(d, 2) : 0 })
 
+/** Like fmt, but keeps two figures below 1, so a small plant does not read as zero. */
+export const fmtS = (v: number, d = 2) => (v !== 0 && Math.abs(v) < 1 ? String(+v.toPrecision(2)) : fmt(v, Math.abs(v) < 10 ? Math.max(d, 1) : d))
+
 export function Num({ label, unit, value, onChange, min = 0, max, step }: { label: string; unit?: string; value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number }) {
   const [t, setT] = useState(String(value))
   useEffect(() => { if (Number(t) !== value) setT(String(value)) }, [value]) // eslint-disable-line react-hooks/exhaustive-deps

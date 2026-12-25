@@ -1,7 +1,8 @@
 'use client'
 
-import { scrubRows, SCRUB_REAGENTS, DEFAULT_SCRUB, fillScrub, hasStrength, type Impurity, type ScrubBank, type ScrubCase, type ScrubChain, type ScrubMode } from '@/lib/hydrocore/sx'
-import { Num, Big, Pick, card, fmt, IsoIn } from './Tools'
+import IsoTable from './IsoTable'
+import { scrubRows, impModel, EXAMPLE_SCRUB, SCRUB_REAGENTS, DEFAULT_SCRUB, fillScrub, hasStrength, type Impurity, type ScrubBank, type ScrubCase, type ScrubChain, type ScrubMode } from '@/lib/hydrocore/sx'
+import { Num, Big, Pick, card, fmt, fmtS, IsoIn } from './Tools'
 
 type On = Exclude<ScrubMode, 'off'>
 const MODES: [On, string][] = [['scrub', 'Scrub'], ['wash', 'Wash']]
@@ -41,10 +42,14 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, chart, 
   const set = <K extends keyof ScrubCase>(key: K, v: ScrubCase[K]) => onChange({ ...s, [key]: v })
   const b: ScrubBank | undefined = chain.banks[i]
   // Later banks take their metals from the bank before; only D is typed in
-  const imps: Impurity[] = b ? b.s.imps : names.map((c, j) => ({ ...c, pls: NaN, org: NaN, D: s.imps[j]?.D ?? c.D }))
-  const setImp = (j: number, patch: Partial<Impurity>) => onChange({ ...s, imps: (i ? imps.map((c) => ({ name: '', pls: 0, org: 0, D: c.D })) : s.imps).map((c, q) => (q === j ? { ...c, ...patch } : c)) })
+  const imps: Impurity[] = b ? b.s.imps : names.map((c, j) => ({ ...c, pls: NaN, org: NaN, ...(s.imps[j] ? { D: s.imps[j].D, iso: s.imps[j].iso, model: s.imps[j].model } : {}) }))
+  const setImp = (j: number, patch: Partial<Impurity>) => onChange({ ...s, imps: (i ? imps.map((c) => ({ ...c, name: '', pls: 0, org: 0 })) : s.imps).map((c, q) => (q === j ? { ...c, ...patch } : c)) })
   const scrub = s.mode === 'scrub', name = bankName(s, i, n), ok = chain.ok && !!b, lastBank = i === n - 1
   const keyI = Math.min(s.key, imps.length - 1), keyName = imps[keyI]?.name || 'impurity', targetMode = s.size === 'target'
+  const key = imps[keyI], model = key && impModel(key)
+  // Points only count once the isotherm is drawn from them, so the first points entered switch it over
+  const setPoints = (iso: Impurity['iso']) => setImp(keyI, { iso, ...(model.kind === 'linear' && (key.iso?.length ?? 0) < 2 && (iso?.length ?? 0) >= 2 ? { model: { ...model, kind: 'points' as const } } : {}) })
+  const addMetal = () => set('imps', [...s.imps, { name: s.imps.length ? '' : 'Fe', pls: 0, org: 0, D: 0.1 }])
   const stages = b?.s.stages ?? s.stages, size = b?.size
   const total = b ? b.rows.reduce((a, c) => a + c.toStripKgd, 0) : NaN
   const before = b ? b.rows.reduce((a, c) => a + chain.orgFlow * c.before * 24, 0) : NaN
@@ -52,7 +57,8 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, chart, 
   return (
     <>
         <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
-          <section className={`${card} flex flex-col gap-4 self-start`}>
+          <div className="flex flex-col gap-5">
+          <section className={`${card} flex flex-col gap-4`}>
             <div className="flex items-center">
               <h2 className="text-sm font-bold">{name} · operating conditions</h2>
               {onRemove && <button type="button" onClick={onRemove} aria-label={`Remove ${name}`} className="ml-auto text-xs text-slate-400 hover:text-red-300">Remove</button>}
@@ -84,14 +90,25 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, chart, 
               {hasStrength(s) && <Num label="Reagent strength" unit="g/L" value={s.strength} onChange={(v) => set('strength', v)} />}
             </div>
             <Pick label="Spent liquor goes to" value={s.to} onChange={(v) => set('to', v as ScrubCase['to'])} options={[['pls', 'PLS (back to extraction)'], ['bleed', 'Bleed / leach circuit']]} />
-            <p className="text-xs leading-relaxed text-slate-400">{i ? 'Entrainment is taken from the first bank.' : 'ppm is mL of PLS per m³ of organic.'}{scrub && ' D is organic over aqueous at equilibrium. Changing the reagent or its strength does not change D here: enter the D you measured with that liquor.'}</p>
+            <p className="text-xs leading-relaxed text-slate-400">{i ? 'Entrainment is taken from the first bank.' : 'ppm is mL of PLS per m³ of organic.'}{scrub && ' Changing the reagent or its strength does not change the isotherm here: enter the tests you ran with that liquor.'}</p>
           </section>
+          {scrub && (key ? (
+            <IsoTable key={keyI} title={`Scrub isotherm · ${keyName}`} unit="mg/L" pts={key.iso ?? []} onChange={setPoints} onReset={() => setImp(keyI, { iso: EXAMPLE_SCRUB, model: { ...model, kind: 'points' } })} model={model} onModel={(m) => setImp(keyI, { model: m, D: m.D })}
+              hint={`Shake the loaded organic with the scrub liquor at several O/A ratios and enter ${keyName} left in each phase. The stages are counted on this curve.`} />
+          ) : (
+            <section className={card}>
+              <h2 className="text-sm font-bold">Scrub isotherm</h2>
+              <p className="mt-2 text-xs leading-relaxed text-slate-400">Add the metal you want to scrub out first. Its test data goes here, and the stages are counted on it.</p>
+              {!i && <button type="button" onClick={addMetal} className="mt-3 h-9 w-full rounded-md border border-[#1f2b45] text-sm font-semibold text-[#38bdf8] hover:bg-white/5">+ Add metal</button>}
+            </section>
+          ))}
+          </div>
           <div className="flex min-w-0 flex-col gap-5">
-            {ok && size?.ok && (
+            {size && isFinite(size.xOut) && (
               <section className={card}>
                 <h2 className="mb-2 text-sm font-bold">{name} · McCabe-Thiele for {keyName}</h2>
                 {chart(i)}
-                <p className="mt-1 text-[11px] text-slate-400">{scrub ? 'Organic is co-extracted metal plus entrained droplets.' : 'Organic is the metal carried in the entrained droplets only.'} Stage 1 is where the loaded organic enters and the spent liquor leaves. Steps are drawn at {s.eff}% stage efficiency.</p>
+                <p className="mt-1 text-[11px] text-slate-400">{scrub ? 'Organic is co-extracted metal plus entrained droplets.' : 'Organic is the metal carried in the entrained droplets only.'} Stage 1 is where the loaded organic enters and the spent liquor leaves. {size.ok ? `Steps are drawn at ${s.eff}% stage efficiency; the last one runs to its full length and the dotted line marks the outlet.` : 'The operating line crosses the isotherm here, so no steps can be drawn.'}</p>
               </section>
             )}
             <section className={card}>
@@ -105,17 +122,19 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, chart, 
                   <Big label={`Stages at ${s.eff}% eff.`} value={size?.ok ? fmt(size.stages, 2) : '—'} />
                   <Big label="Stages to install" value={String(stages)} accent />
                   <Big label="Max O/A (pinch)" value={size && isFinite(size.oaMax) ? fmt(size.oaMax, size.oaMax < 10 ? 2 : 0) : '—'} />
-                  <Big label={lastBank ? 'Impurities to stripping' : 'Impurities leaving'} value={fmt(total, 1)} unit="kg/d" />
-                  <Big label={i ? 'Impurities arriving' : `Without ${s.mode}`} value={fmt(before, 1)} unit="kg/d" />
-                  <Big label={`${scrub ? 'Scrub' : 'Wash'} liquor flow`} value={fmt(b.liquorFlow, 1)} unit="m³/h" />
+                  <Big label={lastBank ? 'Impurities to stripping' : 'Impurities leaving'} value={fmtS(total, 1)} unit="kg/d" />
+                  <Big label={i ? 'Impurities arriving' : `Without ${s.mode}`} value={fmtS(before, 1)} unit="kg/d" />
+                  <Big label={`${scrub ? 'Scrub' : 'Wash'} liquor flow`} value={fmtS(b.liquorFlow, 1)} unit="m³/h" />
                   <Big label={lastBank ? `${metal} on organic to strip` : `${metal} on organic out`} value={extOk ? fmt(b.metalOrg, 2) : '—'} unit="g/L" />
-                  {scrub && <Big label={b.metalOutTd < 0 ? `${metal} loaded from liquor` : `${metal} leaving with liquor`} value={extOk ? fmt(Math.abs(b.metalOutTd), 2) : '—'} unit="t/d" />}
-                  {hasStrength(s) && <Big label="Reagent in fresh liquor" value={fmt((b.liquorFlow * s.strength * 24) / 1000, 2)} unit="t/d" />}
-                  <Big label="Aqueous to extraction" value={fmt(chain.aqFlow, 0)} unit="m³/h" />
+                  {scrub && <Big label={b.metalOutTd < 0 ? `${metal} loaded from liquor` : `${metal} leaving with liquor`} value={extOk ? fmtS(Math.abs(b.metalOutTd), 2) : '—'} unit="t/d" />}
+                  {hasStrength(s) && <Big label="Reagent in fresh liquor" value={fmtS((b.liquorFlow * s.strength * 24) / 1000, 2)} unit="t/d" />}
+                  <Big label="Aqueous to extraction" value={fmtS(chain.aqFlow, 0)} unit="m³/h" />
                   {b.rows[keyI] && <Big label={`${keyName} removed`} value={isFinite(b.rows[keyI].removal) ? fmt(b.rows[keyI].removal, 1) : '—'} unit="%" />}
                 </div>
               )}
-              {ok && s.to === 'pls' && <p className="mt-3 text-xs text-slate-400">The spent liquor joins the PLS, so extraction now runs on {fmt(chain.aqFlow, 0)} m³/h at {fmt(chain.feedAq, 2)} g/L. Its O/A applies to this mixed flow.</p>}
+              {ok && size && !size.ok && size.errors.map((e) => <p key={e} className="mt-3 text-xs text-amber-200">⚠ {e}</p>)}
+              {ok && size?.warnings.map((e) => <p key={e} className="mt-3 text-xs text-amber-200">⚠ {e}</p>)}
+              {ok && s.to === 'pls' && <p className="mt-3 text-xs text-slate-400">The spent liquor joins the PLS, so extraction now runs on {fmtS(chain.aqFlow, 0)} m³/h at {fmt(chain.feedAq, 2)} g/L. Its O/A applies to this mixed flow.</p>}
               {ok && s.to === 'bleed' && b.metalOutTd > 0.005 && <p className="mt-3 text-xs text-amber-200/80">⚠ {fmt(b.metalOutTd, 2)} t/d of {metal} leaves with the bleed. It is counted as lost unless the bleed returns to leaching.</p>}
             </section>
             <section className={card}>
@@ -139,11 +158,11 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, chart, 
                           <td className="py-1 pl-2"><IsoIn value={c.pls} onChange={(v) => setImp(j, { pls: v })} label={`${c.name} in PLS`} /></td>
                           <td className="py-1 pl-2"><IsoIn value={c.org} onChange={(v) => setImp(j, { org: v })} label={`${c.name} on loaded organic`} /></td>
                           </>}
-                          {scrub && <td className="py-1 pl-2"><IsoIn value={c.D} onChange={(v) => setImp(j, { D: v })} label={`${c.name} D at scrub`} /></td>}
+                          {scrub && <td className="py-1 pl-2">{impModel(c).kind === 'linear' ? <IsoIn value={c.D} onChange={(v) => setImp(j, { D: v })} label={`${c.name} D at scrub`} /> : <button type="button" onClick={() => set('key', j)} className="text-slate-300 underline decoration-dotted underline-offset-4 hover:text-white">{impModel(c).kind === 'points' ? 'Test points' : 'Model'}</button>}</td>}
                           <td className="py-1 pl-3 font-mono text-slate-200">{x ? fmt(x.before * 1000, 2) : '—'}</td>
                           <td className="py-1 pl-3 font-mono text-slate-200">{x ? fmt(x.after * 1000, 2) : '—'}</td>
                           <td className="py-1 pl-3 font-mono text-[#93D419]">{x && isFinite(x.removal) ? `${fmt(x.removal, 0)}%` : '—'}</td>
-                          <td className="py-1 pl-3 font-mono text-slate-200">{x ? fmt(x.toStripKgd, 1) : '—'}</td>
+                          <td className="py-1 pl-3 font-mono text-slate-200">{x ? fmtS(x.toStripKgd, 1) : '—'}</td>
                           <td className="py-1 pl-1">{!i && <button type="button" aria-label={`Remove ${c.name || 'impurity'}`} onClick={() => set('imps', s.imps.filter((_, q) => q !== j))} className="px-1 text-slate-400 hover:text-red-300">×</button>}</td>
                         </tr>
                       )
@@ -151,7 +170,7 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, chart, 
                   </tbody>
                 </table>
               </div>
-              {!i && s.imps.length < 8 && <button type="button" onClick={() => set('imps', [...s.imps, { name: '', pls: 0, org: 0, D: 0.1 }])} className="mt-3 h-9 rounded-md border border-[#1f2b45] px-4 text-sm font-semibold text-[#38bdf8] hover:bg-white/5">+ Add metal</button>}
+              {!i && s.imps.length < 8 && <button type="button" onClick={addMetal} className="mt-3 h-9 rounded-md border border-[#1f2b45] px-4 text-sm font-semibold text-[#38bdf8] hover:bg-white/5">+ Add metal</button>}
               {!i && <p className="mt-3 text-[11px] text-slate-400">PLS g/L sets what the entrained droplets carry. On organic is the metal co-extracted by the reagent. Before and after add both, per litre of organic.</p>}
             </section>
             {ok && size?.ok && stageTable(i)}
@@ -161,7 +180,7 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, chart, 
                 <div className="overflow-x-auto">
                   <table className="w-full font-mono text-xs">
                     <thead><tr className="text-right font-sans text-slate-400"><th className="py-1 text-left font-semibold">Stages</th>{imps.map((c, j) => <th key={j} className="py-1 pl-3 font-semibold">{c.name || '—'} removed</th>)}<th className="py-1 pl-3 font-semibold">Impurities {lastBank ? 'to strip' : 'leaving'} kg/d</th></tr></thead>
-                    <tbody>{byStages.map((q) => <tr key={q.stages} className={`border-t border-[#1f2b45] text-right ${q.stages === stages ? 'font-bold text-[#93D419]' : 'text-slate-200'}`}><td className="py-1.5 text-left">{q.stages}</td>{q.rows.map((x, j) => <td key={j} className="py-1.5 pl-3">{isFinite(x.removal) ? `${fmt(x.removal, 1)}%` : '—'}</td>)}<td className="py-1.5 pl-3">{fmt(q.rows.reduce((a, c) => a + c.toStripKgd, 0), 1)}</td></tr>)}</tbody>
+                    <tbody>{byStages.map((q) => <tr key={q.stages} className={`border-t border-[#1f2b45] text-right ${q.stages === stages ? 'font-bold text-[#93D419]' : 'text-slate-200'}`}><td className="py-1.5 text-left">{q.stages}</td>{q.rows.map((x, j) => <td key={j} className="py-1.5 pl-3">{isFinite(x.removal) ? `${fmt(x.removal, 1)}%` : '—'}</td>)}<td className="py-1.5 pl-3">{fmtS(q.rows.reduce((a, c) => a + c.toStripKgd, 0), 1)}</td></tr>)}</tbody>
                   </table>
                 </div>
               </section>
