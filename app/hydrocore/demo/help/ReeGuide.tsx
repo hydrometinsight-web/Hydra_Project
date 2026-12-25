@@ -12,7 +12,7 @@ const BASE = cut(), MEAN = cut({ beta: S.mean }), LO = cut({ beta: S.lo }), HI =
 const TOC = [['start', 'Quick start'], ['inputs', 'Inputs'], ['lab', 'Lab test'], ['data', 'Entering tests'], ['results', 'Results'], ['decide', 'Choosing a design'], ['messages', 'Messages'], ['limits', 'Limits']]
 
 function Sec({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
-  return <section id={`guide-${id}`} className="scroll-mt-14 border-t border-[#1f2b45] py-6 first:border-0"><h3 className="mb-3 text-lg font-bold text-white">{title}</h3><div className="space-y-3">{children}</div></section>
+  return <section id={`guide-${id}`} className="scroll-mt-14 md:scroll-mt-0 border-t border-[#1f2b45] py-6 first:border-0"><h3 className="mb-3 text-lg font-bold text-white">{title}</h3><div className="space-y-3">{children}</div></section>
 }
 const H = ({ children }: { children: React.ReactNode }) => <h4 className="pt-2 text-sm font-bold text-white">{children}</h4>
 const Ol = ({ items }: { items: React.ReactNode[] }) => <ol className="list-decimal space-y-2 pl-5 marker:font-bold marker:text-[#93D419]">{items.map((x, i) => <li key={i}>{x}</li>)}</ol>
@@ -24,11 +24,11 @@ const B = ({ children }: { children: React.ReactNode }) => <b className="font-se
 export default function ReeGuide() {
   const go = (id: string) => document.getElementById(`guide-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   return (
-    <div className="text-sm leading-relaxed text-slate-300">
-      <nav aria-label="Guide sections" className="sticky top-0 z-10 flex flex-wrap gap-x-4 gap-y-1 border-b border-[#1f2b45] bg-[#111c33] px-5 py-2.5 text-xs font-semibold">
-        {TOC.map(([id, t]) => <button key={id} type="button" onClick={() => go(id)} className="text-[#93D419] hover:underline">{t}</button>)}
+    <div className="text-sm leading-relaxed text-slate-300 md:grid md:grid-cols-[180px_minmax(0,1fr)]">
+      <nav aria-label="Guide sections" className="sticky top-0 z-10 flex flex-wrap gap-x-4 gap-y-1 border-b border-[#1f2b45] bg-[#111c33] px-5 py-2.5 text-xs font-semibold md:flex-col md:self-start md:border-b-0 md:px-3 md:py-5 md:text-[13px]">
+        {TOC.map(([id, t]) => <button key={id} type="button" onClick={() => go(id)} className="text-left text-[#93D419] hover:underline md:rounded-lg md:px-3 md:py-1.5 md:text-slate-300 md:no-underline md:hover:bg-white/5 md:hover:text-white">{t}</button>)}
       </nav>
-      <div className="px-5 pb-10">
+      <div className="min-w-0 px-5 pb-10 border-[#1f2b45] md:border-l md:px-7">
         <Sec id="start" title="Quick start">
           <p>The tool sizes one solvent extraction cut between two neighbouring rare earths. It answers three questions: how many stages, how much reflux, and how much reagent.</p>
           <Ol items={[
@@ -38,7 +38,7 @@ export default function ReeGuide() {
             <>Set the <B>purity</B> you need for each product.</>,
             <>Read <B>Stages to install</B>, then try other rows in &ldquo;Fewer stages or less reagent&rdquo;.</>,
           ]} />
-          <p>Inputs are saved as you type. This panel can stay open while you work.</p>
+          <p>Inputs are saved as you type, so you can close this guide and open it again at any time.</p>
           <Cascade />
         </Sec>
 
