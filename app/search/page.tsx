@@ -26,7 +26,7 @@ const TOOLS = [
   { href: '/calculator/molecular-weight', title: 'Molecular Weight Calculator', text: 'Molecular weight of any chemical formula, with common compounds and elements to pick from.', words: 'molar mass formula' },
   { href: '/calculator/unit-converter', title: 'Unit Converter', text: 'Convert the units used in process engineering.', words: 'conversion ppm' },
   { href: '/calculator/battery-recycling-acid', title: 'Battery Recycling Acid Calculator', text: 'Acid needed to leach black mass.', words: 'sulfuric sulphuric consumption leaching black mass' },
-  { href: '/hydrocore', title: 'HydroCore', text: 'Mass balance, SX staging, CCD washing, electrowinning and other hydrometallurgy tools, in private preview.', words: 'software flowsheet simulation mccabe thiele neutralisation acid consumption pfd p&id' },
+  { href: '/hydrocore', title: 'HydroCore', text: 'Mass balance, SX staging, CCD washing, electrowinning and other hydrometallurgy tools, in private preview.', words: 'software flowsheet simulation mccabe thiele rare earth separation factor neutralisation acid consumption pfd p&id' },
 ]
 
 async function searchAll(q: string) {

@@ -5,7 +5,7 @@ export type CalcInfo = { project: string; site: string; commodity: string; prepa
 export type Details = CalcInfo & { name: string }
 
 /** Tools whose inputs are saved as calculations. Flowsheets and drawings have their own records. */
-export const CALC_TOOLS = ['slurry', 'acid', 'ccd', 'neutralisation', 'sx-staging', 'electrowinning']
+export const CALC_TOOLS = ['slurry', 'acid', 'ccd', 'neutralisation', 'sx-staging', 'ree-separation', 'electrowinning']
 export const MAX_CALCS = 200
 export const MAX_CALC_BYTES = 100_000
 

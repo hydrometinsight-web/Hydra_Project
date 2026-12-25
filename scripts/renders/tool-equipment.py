@@ -202,6 +202,19 @@ def sx():
     pipe([(3.8,-.6,.35),(4.02,-.6,.35),(4.02,.55,.35),(3.8,.55,.35)],.07,mat('opipe','#c9731e',0,.35,0,1,.3))
     pipe([(-3.95,-1.05,.4),(-2.6,-1.05,.4)],.09,steel(),True); pipe([(-3.95,1.05,.4),(-2.6,1.05,.4)],.09,steel(),True)
     ladder(-1.95,-1.8,0,1.6,0)
+def ree():
+    # A long rare earth train: two banks of small mixer-settlers back to back
+    slab(9.4,5.7); n=8; w=1.02
+    for (y0,s) in ((-1.48,-1),(1.48,1)):
+        for i in range(n):
+            x=-4.0+i*1.14+.0; L=1.55; H=.62
+            for q in (-1,1): box(x+q*w/2,y0,.1,.05,L,H,paint(),.01)
+            box(x,y0+L/2,.1,w,.05,H,paint(),.01); box(x,y0-L/2,.1,w,.05,.14 if s<0 else H,paint(),.01)
+            box(x,y0,0,w+.06,L+.06,.11,dark(),.02)
+            box(x,y0,.12,w-.06,L-.05,.27,blue(),.003); box(x,y0,.39,w-.06,L-.05,.2,org(),.003)
+            my=y0-s*(L/2+.33) if s>0 else y0+(L/2+.33)
+            box(x,my,0,.6,.56,.95,paint(),.03); box(x,my,.93,.66,.62,.05,lime() if (i+(s>0))%4==0 else dark(),.01); motor(x,my,.98,.5)
+    pipe([(-4.75,-2.42,.3),(4.55,-2.42,.3)],.055,mat('opipe','#c9731e',0,.35,0,1,.3)); pipe([(-4.75,2.48,.3),(4.55,2.48,.3)],.055,steel())
 def electrowinning():
     slab(8.2,4.0); L,W,H=6.6,2.2,1.35; x,y=0,.15
     for (bx,by,w,d) in ((x,y+W/2,L,.2),(x-L/2,y,.2,W+.2),(x+L/2,y,.2,W+.2)): box(bx,by,0,w,d,H,mat('poly','#5b6672',0,.55,.2,8,0,.1),.03)
@@ -222,7 +235,7 @@ def electrowinning():
     box(px,y,2.78,.22,2.0,.16,yellow(),.03); pipe([(px,y,2.9),(px,y,3.2)],.03,dark()); box(px,y,3.05,.5,.5,.3,lime(),.05); box(x,y,3.36,L+.9,.26,.26,yellow(),.02); box(x,y,3.34,L+.9,.5,.04,yellow(),.01); box(x,y,3.6,L+.9,.5,.04,yellow(),.01)
     for k in (-1,1): 
         for q in (-1,1): pipe([(x+k*(L/2+.45),y+q*1.0,0),(x+k*(L/2+.45),y,3.4)],.06,yellow())
-SC={'slurry':(9.0,1.25),'acid':(8.9,1.2),'ccd':(9.2,.95),'neutralisation':(9.6,1.75),'sx':(8.9,.8),'electrowinning':(10.0,1.95)}
+SC={'slurry':(9.0,1.25),'acid':(8.9,1.2),'ccd':(9.2,.95),'neutralisation':(9.6,1.75),'sx':(8.9,.8),'electrowinning':(10.0,1.95),'ree':(9.6,.8)}
 def light(loc,size,power,col,tgt=(0,0,1)):
     l=bpy.data.lights.new('l','AREA'); l.size=size; l.energy=power; l.color=col; o=bpy.data.objects.new('l',l); o.location=loc; o.rotation_euler=(Vector(tgt)-Vector(loc)).to_track_quat('-Z','Y').to_euler(); bpy.context.collection.objects.link(o)
 for n in names:
