@@ -229,7 +229,14 @@ export type ScrubCase = {
   mode: ScrubMode
   /** Type to return to when the section is switched on again. */
   last?: 'wash' | 'scrub'
+  /** Stages worked out from a removal target, or typed in. */
+  size: 'target' | 'fixed'
+  /** Impurity the stages are sized on (index in imps) and the removal wanted, %. */
+  key: number; target: number
   stages: number; oa: number; eff: number
+  reagent: string; reagentName: string
+  /** Reagent strength in the fresh liquor, g/L. */
+  strength: number
   /** Aqueous entrained in the organic, mL per m³ of organic (ppm v/v). */
   ppm: number
   /** Pay metal in the fresh scrub liquor, g/L, and its D at scrub conditions. */
@@ -239,8 +246,78 @@ export type ScrubCase = {
 }
 /** Example values, not design data. */
 export const DEFAULT_SCRUB: ScrubCase = {
-  mode: 'off', stages: 1, oa: 20, eff: 90, ppm: 200, metalIn: 0, metalD: 20, to: 'pls',
-  imps: [{ name: 'Fe', pls: 3, org: 0.03, D: 0.2 }, { name: 'Mn', pls: 1.5, org: 0, D: 0.02 }],
+  mode: 'off', size: 'target', key: 0, target: 80, stages: 2, oa: 10, eff: 90, reagent: 'h2so4', reagentName: '', strength: 10, ppm: 200, metalIn: 0, metalD: 20, to: 'pls',
+  imps: [{ name: 'Fe', pls: 3, org: 0.03, D: 0.05 }, { name: 'Mn', pls: 1.5, org: 0, D: 0.02 }],
+}
+
+export const SCRUB_REAGENTS: [string, string][] = [
+  ['h2so4', 'Dilute sulfuric acid'], ['hcl', 'Dilute hydrochloric acid'], ['oxalic', 'Oxalic acid'], ['metal', 'Pay-metal solution'], ['water', 'Water'], ['other', 'Other reagent'],
+]
+export const reagentText = (s: ScrubCase) => (s.reagent === 'other' && s.reagentName.trim()) || SCRUB_REAGENTS.find((r) => r[0] === s.reagent)?.[1] || 'Scrub liquor'
+/** Water and pay-metal solutions have no separate reagent strength. */
+export const hasStrength = (s: ScrubCase) => s.reagent !== 'water' && s.reagent !== 'metal'
+
+/** Fills in fields added after a calculation was saved. A scrub saved with a typed stage count keeps it. */
+export const fillScrub = (s: Partial<ScrubCase> | undefined): ScrubCase => ({ ...DEFAULT_SCRUB, ...(s && s.mode && s.mode !== 'off' && !s.size ? { size: 'fixed' as const } : {}), ...s })
+
+export type ScrubSizing = {
+  ok: boolean; errors: string[]
+  /** Fractional stages at the stage efficiency and at 100%, and whole stages to install. */
+  stages: number; ideal: number; whole: number
+  /** Highest O/A at which the target can be met with any number of stages. */
+  oaMax: number
+  /** Impurity on the organic in and out, spent liquor grade (mg/L), and the slope of the equilibrium line. */
+  yIn: number; yOut: number; xOut: number; slope: number
+  path: IsoPoint[]; rows: StageRow[]
+}
+
+/**
+ * McCabe-Thiele stages for a scrub or wash, as in stripping but with a barren liquor (stage 1 = loaded organic in).
+ * The organic carries co-extracted metal and entrained droplets, so at equilibrium total = (D + entrainment) x.
+ * A wash only acts on the droplets, so there the total is the entrained part and D is zero. Values in mg/L.
+ */
+export function sizeScrub(s: ScrubCase): ScrubSizing {
+  const bad = (e: string): ScrubSizing => ({ ok: false, errors: [e], stages: NaN, ideal: NaN, whole: 0, oaMax: NaN, yIn: NaN, yOut: NaN, xOut: NaN, slope: NaN, path: [], rows: [] })
+  const c = s.imps[Math.min(s.key, s.imps.length - 1)]
+  if (!c) return bad('Add at least one impurity to size the stages.')
+  const wash = s.mode === 'wash', e = s.ppm * 1e-6, eff = s.eff / 100
+  const slope = (wash ? 0 : c.D) + e
+  const yIn = ((wash ? 0 : c.org) + e * c.pls) * 1000
+  const name = c.name || 'the impurity'
+  if (!(yIn > 0)) return bad(wash ? `A wash is sized on the entrained PLS: enter ${name} in the PLS and the entrainment.` : `Enter how much ${name} is on the organic.`)
+  if (!(s.oa > 0)) return bad('Scrub O/A must be above zero.')
+  if (!(eff > 0 && eff <= 1)) return bad('Scrub stage efficiency must be between 1 and 100%.')
+  let yOut: number
+  if (s.size === 'fixed') {
+    const t = scrubTrain({ stages: Math.max(1, Math.round(s.stages)), oa: s.oa, eff, e, orgIn: wash ? 0 : c.org, entIn: c.pls, liquorIn: 0, D: c.D, chemical: !wash })
+    if (!t) return bad('The scrub stages could not be solved with these inputs.')
+    yOut = (t.org + e * t.ent) * 1000
+  } else {
+    if (!(s.target > 0 && s.target < 100)) return bad('The removal target must be between 0 and 100%.')
+    yOut = yIn * (1 - s.target / 100)
+  }
+  const removal = 1 - yOut / yIn
+  const oaMax = slope > 0 ? 1 / (slope * removal) : Infinity
+  const base = { oaMax, yIn, yOut, xOut: (yIn - yOut) * s.oa, slope }
+  if (s.size === 'target' && s.oa >= oaMax) return { ...bad(`No number of stages reaches ${+s.target.toFixed(2)}% removal at O/A ${+s.oa.toFixed(2)}: the operating line crosses the equilibrium line. Keep O/A below ${oaMax.toPrecision(3)}, use a reagent with a lower D, or lower the target.`), ...base }
+  const walk = (ef: number) => {
+    const path: IsoPoint[] = [{ aq: base.xOut, org: yIn }], rows: StageRow[] = []
+    let y = yIn, x = base.xOut
+    for (let n = 1; n <= 20; n++) {
+      const next = y - ef * (y - slope * x)
+      if (next <= yOut + yIn * 1e-7) {
+        path.push({ aq: x, org: yOut }); rows.push({ n, aqIn: 0, aqOut: x, orgIn: y, orgOut: yOut })
+        return { stages: n - 1 + Math.min(1, (y - yOut) / (y - next)), whole: n, path, rows }
+      }
+      const xn = (next - yOut) * s.oa
+      path.push({ aq: x, org: next }, { aq: xn, org: next }); rows.push({ n, aqIn: xn, aqOut: x, orgIn: y, orgOut: next })
+      y = next; x = xn
+    }
+    return null
+  }
+  const w = walk(eff), i = walk(1)
+  if (!w) return { ...bad('More than 20 stages needed. Lower O/A, use a reagent with a lower D, or lower the target.'), ...base }
+  return { ok: true, errors: [], ...base, stages: w.stages, whole: w.whole, ideal: i ? i.stages : NaN, path: w.path, rows: w.rows }
 }
 
 /** Gaussian elimination with partial pivoting for the small stage systems. */
@@ -284,59 +361,99 @@ export function scrubTrain(p: { stages: number; oa: number; eff: number; e: numb
   return s ? { org: s[3 * N - 3], ent: s[3 * N - 2], liquor: s[2] } : null
 }
 
-export type ScrubRow = { name: string; before: number; after: number; removal: number; toStripKgd: number; liquor: number }
-export type ScrubResult = {
-  errors: string[]
-  orgFlow: number; liquorFlow: number
-  /** Aqueous flow and grade entering extraction, including recycled scrub liquor. */
-  aqFlow: number; feedAq: number
-  /** Pay metal on the organic after scrubbing and in the spent scrub liquor, g/L. */
+export type ScrubRow = { name: string; before: number; after: number; removal: number; toStripKgd: number; liquor: number; org: number; ent: number }
+
+/** Every impurity through one scrub bank. after = org + entrained part, g per L of organic. */
+export function scrubRows(s: ScrubCase, orgFlow: number): ScrubRow[] {
+  const e = s.ppm * 1e-6
+  return s.imps.map((c) => {
+    const t = scrubTrain({ stages: Math.max(1, Math.round(s.stages)), oa: s.oa, eff: s.eff / 100, e, chemical: s.mode === 'scrub', orgIn: c.org, entIn: c.pls, liquorIn: 0, D: c.D })
+    const before = c.org + e * c.pls, after = t ? t.org + e * t.ent : NaN
+    return { name: c.name, before, after, removal: before > 0 ? (1 - after / before) * 100 : NaN, toStripKgd: orgFlow * after * 24, liquor: t ? t.liquor : NaN, org: t ? t.org : NaN, ent: t ? t.ent : NaN }
+  })
+}
+
+export type ScrubBank = {
+  /** Inputs as used: stages from the target, impurities as they arrive from the bank before. */
+  s: ScrubCase; size: ScrubSizing; rows: ScrubRow[]
+  liquorFlow: number
+  /** Pay metal on the organic after this bank and in its spent liquor, g/L. */
   metalOrg: number; metalLiquor: number
   /** Pay metal leaving with the spent liquor, less what came in with it, t/d (negative: the liquor loads the organic). */
   metalOutTd: number
-  rows: ScrubRow[]
+}
+export type ScrubChain = {
+  ok: boolean; errors: string[]; errorBank: number
+  orgFlow: number
+  /** Aqueous flow and grade entering extraction, including recycled scrub liquor. */
+  aqFlow: number; feedAq: number
+  /** Pay metal on the organic that goes to stripping, g/L, and pay metal brought in with fresh liquors, t/d. */
+  metalOrg: number; metalInTd: number
+  banks: ScrubBank[]
 }
 
 /**
- * Scrub or wash between extraction and stripping, with the spent liquor either recycled to the PLS or bled off.
- * With recycle, the extraction O/A applies to PLS + scrub liquor, and the mixed feed grade is found by iteration.
+ * Scrub and wash banks in series on the organic between extraction and stripping. Each has its own fresh liquor,
+ * and its spent liquor goes back to the PLS or out as a bleed. With recycle, the extraction O/A applies to
+ * PLS + scrub liquors, and the mixed feed grade is found by iteration.
  * Entrained pay metal is left out of the metal balance; impurity recycle does not build up in the PLS figures given.
  */
-export function scrubCircuit(p: { s: ScrubCase; flow: number; feed: number; raff: number; oa: number; barren: number }): ScrubResult {
-  // A wash runs on plain acidified water: the pay-metal field only applies to a scrub
-  const s = p.s.mode === 'wash' ? { ...p.s, metalIn: 0 } : p.s
+export function scrubChain(p: { banks: ScrubCase[]; flow: number; feed: number; raff: number; oa: number; barren: number }): ScrubChain {
   const loadedAt = (feedAq: number) => p.barren + (feedAq - p.raff) / (p.oa || 1)
-  const none: ScrubResult = { errors: [], orgFlow: p.flow * p.oa, liquorFlow: 0, aqFlow: p.flow, feedAq: p.feed, metalOrg: loadedAt(p.feed), metalLiquor: NaN, metalOutTd: 0, rows: [] }
-  if (s.mode === 'off') return none
-  const recycle = s.to === 'pls'
-  if (!(s.oa > 0)) return { ...none, errors: ['Scrub O/A must be above zero.'] }
-  if (!(s.eff > 0 && s.eff <= 100)) return { ...none, errors: ['Scrub stage efficiency must be between 1 and 100%.'] }
-  if (recycle && p.oa >= s.oa) return { ...none, errors: ['With the scrub liquor recycled to the PLS, scrub O/A must be higher than extraction O/A. Raise scrub O/A or bleed the liquor.'] }
-  const orgFlow = recycle ? (p.oa * p.flow) / (1 - p.oa / s.oa) : p.oa * p.flow
-  const liquorFlow = orgFlow / s.oa
-  const aqFlow = recycle ? p.flow + liquorFlow : p.flow
-  const chemical = s.mode === 'scrub'
-  const base = { stages: Math.max(1, Math.round(s.stages)), oa: s.oa, eff: s.eff / 100, e: s.ppm * 1e-6, chemical }
-  const metal = (loaded: number) => scrubTrain({ ...base, e: 0, orgIn: loaded, entIn: 0, liquorIn: s.metalIn, D: s.metalD })
-  let feedAq = p.feed
-  let m = metal(loadedAt(feedAq))
-  if (recycle) {
-    let settled = false
-    for (let i = 0; i < 500 && m; i++) {
-      const next = (p.flow * p.feed + liquorFlow * m.liquor) / aqFlow
-      settled = Math.abs(next - feedAq) < 1e-10 * Math.max(1, feedAq)
-      feedAq = next
-      m = metal(loadedAt(feedAq))
-      if (settled) break
-    }
-    if (!settled) return { ...none, errors: ['The scrub recycle does not settle: too much metal returns with the scrub liquor. Raise scrub O/A or the metal D.'] }
+  const banks: ScrubBank[] = []
+  const bypass = (errors: string[], errorBank = -1): ScrubChain => ({ ok: !errors.length, errors, errorBank, orgFlow: p.flow * p.oa, aqFlow: p.flow, feedAq: p.feed, metalOrg: loadedAt(p.feed), metalInTd: 0, banks })
+  if (!p.banks.length) return bypass([])
+  let imps = p.banks[0].imps
+  for (let i = 0; i < p.banks.length; i++) {
+    const b = p.banks[i]
+    // Later banks receive the organic of the bank before; only D is their own, and entrainment is one figure for the circuit
+    const s0: ScrubCase = { ...b, imps: i ? imps.map((c, j) => ({ ...c, D: b.imps[j]?.D ?? p.banks[0].imps[j].D })) : imps, ppm: p.banks[0].ppm, metalIn: b.mode === 'wash' ? 0 : b.metalIn }
+    const size = sizeScrub(s0)
+    const s = s0.size === 'target' && size.ok ? { ...s0, stages: size.whole } : s0
+    const bank: ScrubBank = { s, size, rows: [], liquorFlow: NaN, metalOrg: NaN, metalLiquor: NaN, metalOutTd: NaN }
+    banks.push(bank)
+    if (!(s.oa > 0)) return bypass(['Scrub O/A must be above zero.'], i)
+    if (!(s.eff > 0 && s.eff <= 100)) return bypass(['Scrub stage efficiency must be between 1 and 100%.'], i)
+    if (s.size === 'target' && !size.ok) return bypass(size.errors, i)
+    const rows = scrubRows(s, 1)
+    imps = rows.map((r, j) => ({ ...s.imps[j], pls: r.ent, org: r.org }))
   }
-  if (!m) return { ...none, errors: ['The scrub stages could not be solved with these inputs.'] }
-  const rows = s.imps.map((c): ScrubRow => {
-    const t = scrubTrain({ ...base, orgIn: c.org, entIn: c.pls, liquorIn: 0, D: c.D })
-    const before = c.org + base.e * c.pls
-    const after = t ? t.org + base.e * t.ent : NaN
-    return { name: c.name, before, after, removal: before > 0 ? (1 - after / before) * 100 : NaN, toStripKgd: orgFlow * after * 24, liquor: t ? t.liquor : NaN }
-  })
-  return { errors: [], orgFlow, liquorFlow, aqFlow, feedAq, metalOrg: m.org, metalLiquor: m.liquor, metalOutTd: (liquorFlow * (m.liquor - s.metalIn) * 24) / 1000, rows }
+  const back = p.oa * banks.reduce((a, b) => a + (b.s.to === 'pls' ? 1 / b.s.oa : 0), 0)
+  if (back >= 1) return bypass(['Too much scrub liquor returns to the PLS for this extraction O/A. Raise scrub O/A or bleed the liquor.'], banks.length - 1)
+  const orgFlow = (p.oa * p.flow) / (1 - back)
+  banks.forEach((b) => { b.liquorFlow = orgFlow / b.s.oa; b.rows = scrubRows(b.s, orgFlow) })
+  const recycled = banks.filter((b) => b.s.to === 'pls')
+  const aqFlow = p.flow + recycled.reduce((a, b) => a + b.liquorFlow, 0)
+  const metals = (loaded: number) => {
+    let y = loaded
+    for (const { s, ...b } of banks) {
+      const t = scrubTrain({ stages: Math.max(1, Math.round(s.stages)), oa: s.oa, eff: s.eff / 100, e: 0, chemical: s.mode === 'scrub', orgIn: y, entIn: 0, liquorIn: s.metalIn, D: s.metalD })
+      if (!t) return false
+      const bank = banks.find((q) => q.s === s)!
+      bank.metalOrg = t.org; bank.metalLiquor = t.liquor; bank.metalOutTd = (b.liquorFlow * (t.liquor - s.metalIn) * 24) / 1000
+      y = t.org
+    }
+    return true
+  }
+  let feedAq = p.feed, good = metals(loadedAt(feedAq)), settled = !recycled.length
+  for (let i = 0; i < 500 && good && !settled; i++) {
+    const next = (p.flow * p.feed + recycled.reduce((a, b) => a + b.liquorFlow * b.metalLiquor, 0)) / aqFlow
+    settled = Math.abs(next - feedAq) < 1e-10 * Math.max(1, feedAq)
+    feedAq = next
+    good = metals(loadedAt(feedAq))
+  }
+  if (!good) return bypass(['The scrub stages could not be solved with these inputs.'], banks.length - 1)
+  if (!settled) return bypass(['The scrub recycle does not settle: too much metal returns with the scrub liquor. Raise scrub O/A or the metal D.'], banks.length - 1)
+  return { ok: true, errors: [], errorBank: -1, orgFlow, aqFlow, feedAq, metalOrg: banks[banks.length - 1].metalOrg, metalInTd: banks.reduce((a, b) => a + (b.liquorFlow * b.s.metalIn * 24) / 1000, 0), banks }
+}
+
+/* ---------------- Strip banks in series ---------------- */
+
+/** metal: -1 for the pay metal, otherwise the impurity (index) this bank strips. */
+export type StripCase = { metal: number; iso: IsoPoint[]; model: IsoModel; spent: number; advance: number; oa: number; eff: number }
+/** Example values for a second strip with fresh, stronger acid. */
+export const DEFAULT_STRIP2: StripCase = {
+  metal: -1, spent: 0, advance: 5, oa: 10, eff: 90,
+  iso: [{ aq: 1, org: 0.02 }, { aq: 2, org: 0.04 }, { aq: 5, org: 0.1 }, { aq: 10, org: 0.25 }, { aq: 20, org: 0.6 }],
+  model: { ...DEFAULT_MODEL, qmax: 6, K: 0.005, Kf: 0.02, n: 0.9, D: 0.02 },
 }

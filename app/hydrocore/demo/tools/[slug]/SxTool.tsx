@@ -3,9 +3,10 @@
 import { useMemo, useRef, useState } from 'react'
 import { useCalc, useSaved } from '../../calc/store'
 import { isoOrg, type IsoPoint } from '@/lib/hydrocore/calcs'
-import { extractionStages, stripStages, minOA, oaSweep, effectiveIso, fitModel, r2, DEFAULT_MODEL, scrubCircuit, DEFAULT_SCRUB, type ScrubCase, type ScrubResult, type StageRow, type IsoModel, type IsoKind } from '@/lib/hydrocore/sx'
+import { extractionStages, stripStages, minOA, oaSweep, effectiveIso, fitModel, r2, DEFAULT_MODEL, scrubChain, fillScrub, reagentText, hasStrength, DEFAULT_SCRUB, DEFAULT_STRIP2, type ScrubCase, type ScrubChain, type StripCase, type StageRow, type IsoModel, type IsoKind } from '@/lib/hydrocore/sx'
 import { Num, Big, Pick, card, fmt, IsoIn, EXAMPLE_ISO } from './Tools'
-import ScrubSection from './ScrubSection'
+import ScrubSection, { bankName, addButton, MAX_BANKS } from './ScrubSection'
+import SxCircuit, { type CircuitBank } from './SxCircuit'
 
 /** Example strip isotherm (copper, high-acid spent electrolyte). Replace with your own strip test data. */
 const EXAMPLE_STRIP: IsoPoint[] = [
@@ -18,13 +19,15 @@ type Case = {
   strip: boolean; stripIso: IsoPoint[]; spent: number; advance: number; soa: number; seff: number
   isoModel: IsoModel; stripModel: IsoModel
   scrub: ScrubCase
+  /** Further scrub / wash and strip banks, in the order the organic meets them. */
+  moreScrubs: ScrubCase[]; moreStrips: StripCase[]
 }
 const DEFAULT: Case = {
   project: '', caseName: 'Base case', author: '', metal: 'Cu', extractant: 'Aldoxime / ketoxime, 20% v/v (example)', notes: '',
   iso: EXAMPLE_ISO, feed: 3, raff: 0.3, oa: 0.4, barren: 1.0, eff: 90, flow: 500, avail: 95,
   strip: true, stripIso: EXAMPLE_STRIP, spent: 35, advance: 50, soa: 2.2, seff: 90,
   isoModel: DEFAULT_MODEL, stripModel: { ...DEFAULT_MODEL, qmax: 6, K: 0.02, Kf: 0.002, n: 0.5, D: 0.04 },
-  scrub: DEFAULT_SCRUB,
+  scrub: DEFAULT_SCRUB, moreScrubs: [], moreStrips: [],
 }
 const MODEL_OPTS: [IsoKind, string][] = [['points', 'Test points'], ['langmuir', 'Langmuir'], ['freundlich', 'Freundlich'], ['linear', 'Linear D']]
 const MODEL_EQ: Record<IsoKind, string> = { points: '', langmuir: 'org = qmax·K·aq / (1 + K·aq)', freundlich: 'org = Kf · aq^(1/n)', linear: 'org = D · aq' }
@@ -41,8 +44,8 @@ const TH = {
 const niceStep = (max: number) => { const raw = max / 6; const p = Math.pow(10, Math.floor(Math.log10(raw))); const m = raw / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p }
 const ticksFrom = (min: number, max: number) => { const s = niceStep(max - min); const out: number[] = []; for (let v = Math.ceil(min / s) * s; v <= max + 1e-9; v += s) out.push(+v.toFixed(6)); return out }
 
-function McCabe({ title, iso, dots, op, path, xMin = 0, xMax, yMax, theme, labelSide = 'left' }: {
-  title: string; iso: IsoPoint[]; dots: IsoPoint[]; op: [IsoPoint, IsoPoint]; path: IsoPoint[]; xMin?: number; xMax: number; yMax: number; theme: Theme; labelSide?: 'left' | 'inside'
+function McCabe({ title, iso, dots, op, path, xMin = 0, xMax, yMax, theme, labelSide = 'left', unit = 'g/L' }: {
+  title: string; iso: IsoPoint[]; dots: IsoPoint[]; op: [IsoPoint, IsoPoint]; path: IsoPoint[]; xMin?: number; xMax: number; yMax: number; theme: Theme; labelSide?: 'left' | 'inside'; unit?: string
 }) {
   const c = TH[theme]
   const W = 620, H = 380, L = 56, B = 44, T = 16, R = 16
@@ -52,14 +55,14 @@ function McCabe({ title, iso, dots, op, path, xMin = 0, xMax, yMax, theme, label
   const stepPath = path.map((p, i) => `${i ? 'L' : 'M'}${sx(p.aq).toFixed(1)} ${sy(p.org).toFixed(1)}`).join('')
   // stage numbers at the corners that touch the (pseudo) equilibrium line: every second point from index 1
   const corners = path.filter((_, i) => i % 2 === 1)
-  const fmtT = (v: number) => (Math.abs(v) >= 10 ? String(Math.round(v)) : String(+v.toFixed(2)))
+  const fmtT = (v: number) => (Math.abs(v) >= 10 ? String(Math.round(v)) : String(+v.toPrecision(3)))
   return (
     <svg role="img" aria-label={title} viewBox={`0 0 ${W} ${H}`} className="mx-auto block h-auto max-h-[62vh] w-full" xmlns="http://www.w3.org/2000/svg" style={{ background: c.bg }}>
       {ticksFrom(0, yMax).map((v) => <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke={c.grid} /><text x={L - 8} y={sy(v) + 4} textAnchor="end" fontSize="11" fill={c.tick} fontFamily="ui-monospace, Menlo, monospace">{fmtT(v)}</text></g>)}
       {ticksFrom(xMin, xMax).map((v) => <text key={`x${v}`} x={sx(v)} y={H - B + 18} textAnchor="middle" fontSize="11" fill={c.tick} fontFamily="ui-monospace, Menlo, monospace">{fmtT(v)}</text>)}
       <path d={`M${L} ${T}V${H - B}H${W - R}`} stroke={c.axis} fill="none" />
-      <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize="12" fill={c.label} fontFamily="Inter, Arial, sans-serif">Aqueous, g/L</text>
-      <text x={14} y={(T + H - B) / 2} textAnchor="middle" fontSize="12" fill={c.label} fontFamily="Inter, Arial, sans-serif" transform={`rotate(-90 14 ${(T + H - B) / 2})`}>Organic, g/L</text>
+      <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize="12" fill={c.label} fontFamily="Inter, Arial, sans-serif">{`Aqueous, ${unit}`}</text>
+      <text x={14} y={(T + H - B) / 2} textAnchor="middle" fontSize="12" fill={c.label} fontFamily="Inter, Arial, sans-serif" transform={`rotate(-90 14 ${(T + H - B) / 2})`}>{`Organic, ${unit}`}</text>
       <path d={isoPath} stroke={c.iso} strokeWidth="2.5" fill="none" />
       {dots.filter((p) => p.aq >= xMin && p.aq <= xMax).map((p, i) => <circle key={i} cx={sx(p.aq)} cy={sy(p.org)} r="3.5" fill={c.dot} stroke={c.iso} strokeWidth="2" />)}
       <line x1={sx(op[0].aq)} y1={sy(op[0].org)} x2={sx(op[1].aq)} y2={sy(op[1].org)} stroke={c.op} strokeWidth="2.5" />
@@ -103,52 +106,100 @@ function Sweep({ data, oa, oaMin, theme }: { data: { oa: number; stages: number 
 export default function SxTool() {
   // Project, case and author come from the details of the saved calculation
   const calc = useCalc()
-  const [inputs, setK] = useSaved<Case>('case', DEFAULT)
+  const [saved, setK] = useSaved<Case>('case', DEFAULT)
+  const inputs = useMemo<Case>(() => ({ ...saved, scrub: fillScrub(saved.scrub), moreScrubs: saved.moreScrubs.map(fillScrub) }), [saved])
   const k = useMemo<Case>(() => (calc ? { ...inputs, project: calc.info.project, caseName: calc.name, author: calc.info.preparedBy } : inputs), [inputs, calc])
   const set = <K extends keyof Case>(key: K, v: Case[K]) => setK((c) => ({ ...c, [key]: v }))
 
   const eff = k.eff / 100
   // The scrub liquor can return to extraction, so the feed that extraction sees comes from the scrub balance
-  const circuit = useMemo(() => ({ flow: k.flow, feed: k.feed, raff: k.raff, oa: k.oa, barren: k.barren }), [k.flow, k.feed, k.raff, k.oa, k.barren])
-  const scrub = useMemo(() => scrubCircuit({ ...circuit, s: k.scrub }), [circuit, k.scrub])
+  const scrubsIn = useMemo(() => (k.scrub.mode === 'off' ? [] : [k.scrub, ...k.moreScrubs]), [k.scrub, k.moreScrubs])
+  const scrub = useMemo(() => scrubChain({ banks: scrubsIn, flow: k.flow, feed: k.feed, raff: k.raff, oa: k.oa, barren: k.barren }), [scrubsIn, k.flow, k.feed, k.raff, k.oa, k.barren])
+  const scrubOn = scrubsIn.length > 0 && scrub.ok
+  const nScrub = scrub.banks.length
   const feedAq = scrub.feedAq, toStrip = scrub.metalOrg
   const isoUse = useMemo(() => effectiveIso(k.iso, k.isoModel, Math.max(k.feed, feedAq)), [k.iso, k.isoModel, k.feed, feedAq])
-  const stripUse = useMemo(() => effectiveIso(k.stripIso, k.stripModel, k.advance), [k.stripIso, k.stripModel, k.advance])
   const ideal = useMemo(() => extractionStages({ pts: isoUse, feedAq, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff: 1 }), [isoUse, feedAq, k.raff, k.oa, k.barren])
   const ext = useMemo(() => extractionStages({ pts: isoUse, feedAq, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff }), [isoUse, feedAq, k.raff, k.oa, k.barren, eff])
   const oaMin = useMemo(() => minOA({ pts: isoUse, feedAq, raffAq: k.raff, barrenOrg: k.barren }), [isoUse, feedAq, k.raff, k.barren])
   const sweep = useMemo(() => oaSweep({ pts: isoUse, feedAq, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff }, oaMin), [isoUse, feedAq, k.raff, k.oa, k.barren, eff, oaMin])
-  const stripIdeal = useMemo(() => stripStages({ pts: stripUse, loadedOrg: toStrip, spentAq: k.spent, advanceAq: k.advance, oa: k.soa, eff: 1 }), [stripUse, toStrip, k.spent, k.advance, k.soa])
-  const strip = useMemo(() => stripStages({ pts: stripUse, loadedOrg: toStrip, spentAq: k.spent, advanceAq: k.advance, oa: k.soa, eff: k.seff / 100 }), [stripUse, toStrip, k.spent, k.advance, k.soa, k.seff])
+  const orgFlow = scrub.orgFlow
+  const strips = useMemo(() => {
+    const first: StripCase = { metal: -1, iso: k.stripIso, model: k.stripModel, spent: k.spent, advance: k.advance, oa: k.soa, eff: k.seff }
+    const imps = scrubOn ? scrub.banks[scrub.banks.length - 1].rows.map((x) => ({ name: x.name || 'Impurity', left: x.after })) : []
+    return runStrips([first, ...k.moreStrips], toStrip, k.metal, imps, orgFlow)
+  }, [k.stripIso, k.stripModel, k.spent, k.advance, k.soa, k.seff, k.moreStrips, k.metal, toStrip, scrubOn, scrub, orgFlow])
 
   const isoE = useMemo(() => [...isoUse].sort((a, b) => a.aq - b.aq), [isoUse])
   const dotsE = useMemo(() => [...k.iso].sort((a, b) => a.aq - b.aq), [k.iso])
-  const dotsS = useMemo(() => [...k.stripIso].sort((a, b) => a.aq - b.aq), [k.stripIso])
-  const isoS = useMemo(() => [...stripUse].sort((a, b) => a.aq - b.aq), [stripUse])
   const maxLoad = isoOrg(isoE, feedAq)
-  const orgFlow = scrub.orgFlow
-  const scrubOn = k.scrub.mode !== 'off' && !scrub.errors.length
-  // Net of any metal brought in with the scrub liquor
-  const metalTd = scrubOn ? ((orgFlow * (toStrip - k.barren) - scrub.liquorFlow * (k.scrub.mode === 'scrub' ? k.scrub.metalIn : 0)) * 24) / 1000 : (k.flow * (k.feed - k.raff) * 24) / 1000
+  // Net of any metal brought in with the scrub liquors
+  const metalTd = scrubOn ? (orgFlow * (toStrip - k.barren) * 24) / 1000 - scrub.metalInTd : (k.flow * (k.feed - k.raff) * 24) / 1000
   const recovery = k.flow * k.feed > 0 ? (metalTd * 1000) / 24 / (k.flow * k.feed) * 100 : NaN
   const metalTy = metalTd * 365 * (k.avail / 100)
-  const elFlow = k.soa > 0 ? orgFlow / k.soa : NaN
-  const barrenMismatch = k.strip && strip.ok && strip.stripped > k.barren + 0.02
+  // Pay metal left on the organic after the last strip that takes it
+  const payStrips = strips.filter((x) => x.pay)
+  const finalOrg = ([...payStrips].reverse().find((x) => x.res.ok) ?? payStrips[0]).res.stripped
+  const barrenMismatch = k.strip && payStrips.every((x) => x.res.ok) && finalOrg > k.barren + 0.02
+  const totalStages = ext.ok && strips.every((x) => x.res.ok) ? ext.wholeStages + strips.reduce((a, x) => a + x.res.wholeStages, 0) + (scrubOn ? scrub.banks.reduce((a, b) => a + b.s.stages, 0) : 0) : NaN
 
   // chart extents
   const exMax = Math.max(k.feed, feedAq, ...dotsE.map((p) => p.aq)) * 1.05
   const eyMax = Math.max(ext.loaded, isoOrg(isoE, exMax), ...dotsE.map((p) => p.org)) * 1.1
-  const sxMin = Math.max(0, Math.min(k.spent, ...dotsS.map((p) => p.aq)) * 0.9)
-  const sxMax = Math.max(k.advance, ...dotsS.map((p) => p.aq)) * 1.04
-  const syMax = Math.max(toStrip, ...dotsS.map((p) => p.org)) * 1.12
 
   const extChart = (theme: Theme) => <McCabe title="Extraction McCabe-Thiele diagram" theme={theme} iso={isoE} dots={dotsE} op={[{ aq: k.raff, org: k.barren }, { aq: feedAq, org: ext.loaded }]} path={ext.path} xMax={exMax} yMax={eyMax} labelSide="inside" />
-  const stripChart = (theme: Theme) => <McCabe title="Stripping McCabe-Thiele diagram" theme={theme} iso={isoS} dots={dotsS} op={[{ aq: k.spent, org: strip.stripped }, { aq: k.advance, org: toStrip }]} path={strip.path} xMin={sxMin} xMax={sxMax} yMax={syMax} labelSide="left" />
+  const scrubChart = (i: number, theme: Theme) => {
+    const z = scrub.banks[i]?.size
+    return z?.ok && <McCabe title={`${bankName(scrub.banks[i].s, i, nScrub)} McCabe-Thiele diagram`} theme={theme} iso={[{ aq: 0, org: 0 }, { aq: z.xOut * 2, org: z.xOut * 2 * z.slope }]} dots={[]} op={[{ aq: 0, org: z.yOut }, { aq: z.xOut, org: z.yIn }]} path={z.path} xMax={z.xOut * 1.12} yMax={z.yIn * 1.15} labelSide="inside" unit="mg/L" />
+  }
   const sweepChart = (theme: Theme) => <Sweep data={sweep} oa={k.oa} oaMin={oaMin} theme={theme} />
+
+  const q = (flow: number) => `${fmt(flow, flow < 10 ? 1 : 0)} m³/h`
+  const g = (v: number) => (isFinite(v) ? `${fmt(v, 2)} g/L` : '—')
+  const amount = (v: number, pay: boolean) => (!isFinite(v) ? '—' : pay ? g(v) : `${fmt(v * 1000, 1)} mg/L`)
+  const circuitBanks: CircuitBank[] = [
+    ...(scrubOn ? scrub.banks.map((b, i): CircuitBank => {
+      const wash = b.s.mode === 'wash', name = bankName(b.s, i, nScrub), back = b.s.to === 'pls'
+      return {
+        title: name, prefix: `${wash ? 'W' : 'Sc'}${nScrub > 1 ? `${i + 1}.` : ''}`, stages: b.s.stages, recycle: back,
+        fresh: { name: reagentText(b.s).slice(0, 24), lines: [q(b.liquorFlow), ...(hasStrength(b.s) ? [`${fmt(b.s.strength, 1)} g/L`] : [])] },
+        spent: { name: back ? 'Spent to PLS' : 'Spent to bleed', lines: back && i === 0 ? [] : [q(b.liquorFlow)] },
+        org: { name: wash ? 'Washed organic' : 'Scrubbed organic', lines: [g(b.metalOrg)] },
+      }
+    }) : []),
+    ...(k.strip ? strips.map((x, i): CircuitBank => ({
+      title: strips.length > 1 ? `Strip ${i + 1}` : 'Stripping', prefix: strips.length > 1 ? `S${i + 1}.` : 'S', stages: x.res.ok ? x.res.wholeStages : 0, recycle: false,
+      fresh: { name: i ? `Strip liquor ${i + 1}` : 'Spent electrolyte', lines: [q(x.flow), amount(x.c.spent, x.pay)] },
+      spent: { name: i ? `${x.metal} strip liquor` : 'Advance electrolyte', lines: [q(x.flow), amount(x.c.advance, x.pay)] },
+      org: { name: 'Stripped organic', lines: x.res.ok ? [`${x.metal} ${amount(x.res.stripped, x.pay)}`] : [] },
+    })) : []),
+  ]
+  const circuitChart = (theme: Theme) => ext.ok && (
+    <SxCircuit theme={theme} extraction={ext.wholeStages} banks={circuitBanks}
+      loop={k.strip ? `Stripped organic back to extraction · ${q(orgFlow)}${payStrips.every((x) => x.res.ok) ? ` · ${g(finalOrg)}` : ''}` : null}
+      pls={{ name: 'PLS', lines: [q(k.flow), g(k.feed)] }} raffinate={{ name: 'Raffinate', lines: [q(scrub.aqFlow), g(k.raff)] }}
+      barren={{ name: 'Barren organic', lines: [g(k.barren)] }} loaded={{ name: 'Loaded organic', lines: [g(ext.loaded)] }} />
+  )
+  const circuitName = [`${ext.wholeStages}E`, ...circuitBanks.map((b) => `${b.stages || '?'}${b.prefix.replace(/[\d.]/g, '')}`)].join(' + ')
+
+  // Dropping an impurity must drop it from every bank that refers to it by position
+  const setFirstScrub = (v: ScrubCase) => setK((c) => {
+    const old = fillScrub(c.scrub)
+    if (v.imps.length >= old.imps.length) return { ...c, scrub: v }
+    const at = old.imps.findIndex((x, j) => v.imps[j] !== x)
+    const move = (key: number) => (key > at ? key - 1 : key)
+    return {
+      ...c, scrub: { ...v, key: Math.max(0, move(v.key)) },
+      moreScrubs: c.moreScrubs.map((x) => ({ ...x, key: Math.max(0, move(x.key)), imps: x.imps.filter((_, j) => j !== at) })),
+      moreStrips: c.moreStrips.map((x) => (x.metal === at ? DEFAULT_STRIP2 : { ...x, metal: move(x.metal) })),
+    }
+  })
+  const setStrip = (i: number, v: StripCase) => (i ? set('moreStrips', k.moreStrips.map((x, j) => (j === i - 1 ? v : x))) : setK((c) => ({ ...c, stripIso: v.iso, stripModel: v.model, spent: v.spent, advance: v.advance, soa: v.oa, seff: v.eff })))
 
   // hidden print-theme charts, serialised into the report
   const printRef = useRef<HTMLDivElement>(null)
-  const report = () => buildReport({ k, ext, ideal, strip, stripIdeal, oaMin, maxLoad, orgFlow, metalTd, metalTy, elFlow, barrenMismatch, scrub, scrubOn, recovery, svgs: Array.from(printRef.current?.querySelectorAll('svg') ?? []).map((s) => s.outerHTML) })
+  const svgOf = (sel: string) => printRef.current?.querySelector(`${sel} svg`)?.outerHTML ?? ''
+  const report = () => buildReport({ k, ext, ideal, strips, oaMin, maxLoad, orgFlow, metalTd, metalTy, barrenMismatch, finalOrg, scrub, scrubOn, recovery, svg: svgOf })
   const openReport = () => {
     const url = URL.createObjectURL(new Blob([report()], { type: 'text/html' }))
     const w = window.open(url, '_blank')
@@ -167,7 +218,7 @@ export default function SxTool() {
         <div className="flex gap-2">
           <button type="button" onClick={openReport} className="h-10 rounded-lg bg-[#93D419] px-4 text-sm font-bold text-[#0b1220] hover:brightness-110">Report (print / PDF)</button>
           <button type="button" onClick={() => download(`${fileBase(k)}.html`, report(), 'text/html')} className="h-10 rounded-lg border border-[#1f2b45] px-3 text-sm font-semibold text-slate-200 hover:bg-white/5">HTML</button>
-          <button type="button" onClick={() => download(`${fileBase(k)}.csv`, buildCsv(k, ext, strip, scrubOn ? scrub : null), 'text/csv')} className="h-10 rounded-lg border border-[#1f2b45] px-3 text-sm font-semibold text-slate-200 hover:bg-white/5">CSV</button>
+          <button type="button" onClick={() => download(`${fileBase(k)}.csv`, buildCsv(k, ext, strips, scrubOn ? scrub : null), 'text/csv')} className="h-10 rounded-lg border border-[#1f2b45] px-3 text-sm font-semibold text-slate-200 hover:bg-white/5">CSV</button>
           <button type="button" onClick={() => setK(DEFAULT)} title="Reset all inputs to the example" className="h-10 rounded-lg px-2 text-xs text-slate-500 hover:text-white">Reset</button>
         </div>
       </section>
@@ -235,7 +286,8 @@ export default function SxTool() {
       </div>
 
       {/* ---------- scrub / wash ---------- */}
-      <ScrubSection s={k.scrub} onChange={(v) => set('scrub', v)} r={scrub} circuit={circuit} metal={k.metal === 'Other' ? 'Metal' : k.metal} extOk={ext.ok} />
+      <ScrubSection first={k.scrub} more={k.moreScrubs} onFirst={setFirstScrub} onMore={(v) => set('moreScrubs', v)} chain={scrub} metal={k.metal === 'Other' ? 'Metal' : k.metal} extOk={ext.ok} chart={(i) => scrubChart(i, 'screen')}
+        stageTable={(i) => { const b = scrub.banks[i]; return b && <StageTable title={`${bankName(b.s, i, nScrub)} stage balance · ${b.s.imps[Math.min(b.s.key, b.s.imps.length - 1)]?.name || 'impurity'}`} rows={b.size.rows} note={`mg/L${b.s.size === 'target' ? ', at the removal target' : ''}. Stage 1 is the loaded-organic end; the liquor runs from the last stage to stage 1.`} /> }} />
 
       {/* ---------- stripping ---------- */}
       <section className={`${card} flex items-center gap-3`}>
@@ -245,57 +297,20 @@ export default function SxTool() {
         </label>
         <span className="text-xs text-slate-500">Strips the loaded organic from extraction into the electrolyte, and checks the stripped organic against the barren organic you assumed.</span>
       </section>
-      {k.strip && (
-        <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
-          <div className="flex flex-col gap-5">
-            <section className={`${card} flex flex-col gap-4`}>
-              <h2 className="text-sm font-bold">Stripping · operating conditions</h2>
-              <div className="grid grid-cols-2 gap-3">
-                <Num label="Spent electrolyte" unit="g/L" value={k.spent} onChange={(v) => set('spent', v)} />
-                <Num label="Advance electrolyte" unit="g/L" value={k.advance} onChange={(v) => set('advance', v)} />
-                <Num label="Strip O/A" value={k.soa} onChange={(v) => set('soa', v)} />
-                <Num label="Stage efficiency" unit="%" value={k.seff} onChange={(v) => set('seff', v)} min={1} max={100} />
-              </div>
-              <p className="text-xs text-slate-500">Loaded organic comes from {scrubOn ? (k.scrub.mode === 'scrub' ? 'scrubbing' : 'washing') : 'extraction'}: <b className="font-mono text-slate-300">{fmt(toStrip, 2)} g/L</b>.</p>
-            </section>
-            <IsoTable title="Strip isotherm" pts={k.stripIso} onChange={(v) => set('stripIso', v)} onReset={() => set('stripIso', EXAMPLE_STRIP)} model={k.stripModel} onModel={(m) => set('stripModel', m)} hint="Example points (organic left in equilibrium with each electrolyte grade). Use your strip tests at the plant's acid level." />
-          </div>
-          <div className="flex flex-col gap-5 min-[1800px]:grid min-[1800px]:grid-cols-2 min-[1800px]:items-start">
-            <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">
-            <section className={card}>
-              <h2 className="mb-2 text-sm font-bold">Stripping · McCabe-Thiele</h2>
-              {stripChart('screen')}
-              <p className="mt-1 text-[11px] text-slate-500">Stage 1 is the loaded-organic / advance-electrolyte end. Operating line: organic = stripped + (aqueous − spent) / (strip O/A).</p>
-            </section>
-            </div>
-            <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">
-            <section className={card}>
-              {strip.ok ? (
-                <div className="grid gap-3 sm:grid-cols-4">
-                  <Big label="Theoretical stages" value={stripIdeal.ok ? fmt(stripIdeal.stages, 2) : '—'} />
-                  <Big label={`Stages at ${k.seff}% eff.`} value={fmt(strip.stages, 2)} />
-                  <Big label="Stages to install" value={String(strip.wholeStages)} accent />
-                  <Big label="Stripping" value={fmt(strip.stripPct, 1)} unit="%" />
-                  <Big label="Stripped organic" value={fmt(strip.stripped, 2)} unit="g/L" />
-                  <Big label="Electrolyte flow" value={fmt(elFlow, 0)} unit="m³/h" />
-                  <Big label="Metal to tankhouse" value={fmt((elFlow * (k.advance - k.spent) * 24) / 1000, 1)} unit="t/d" />
-                  <Big label="Total SX stages" value={ext.ok ? String(ext.wholeStages + strip.wholeStages + (scrubOn ? k.scrub.stages : 0)) : '—'} />
-                </div>
-              ) : (
-                <ul className="list-disc space-y-1 pl-5 text-sm text-amber-200">{strip.errors.map((e) => <li key={e}>{e}</li>)}</ul>
-              )}
-              {strip.warnings.map((w) => <p key={w} className="mt-2 text-xs text-amber-200/80">⚠ {w}</p>)}
-              {barrenMismatch && (
-                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
-                  <span>⚠ Stripping leaves {fmt(strip.stripped, 2)} g/L on the organic, but extraction assumes a barren organic of {fmt(k.barren, 2)} g/L. The circuit does not close.</span>
-                  <button type="button" onClick={() => set('barren', +strip.stripped.toFixed(2))} className="rounded-md bg-amber-300 px-2.5 py-1 font-bold text-[#0b1220]">Use {fmt(strip.stripped, 2)} as barren</button>
-                </div>
-              )}
-            </section>
-            {strip.rows.length > 0 && <StageTable title="Stripping stage balance" rows={strip.rows} />}
-            </div>
-          </div>
-        </div>
+      {k.strip && strips.map((x, i) => (
+        <StripBank key={i} i={i} n={strips.length} x={x} payName={k.metal === 'Other' ? 'Pay metal' : k.metal} imps={scrubOn ? k.scrub.imps.map((c) => c.name) : []} impsLeft={scrubOn ? scrub.banks[nScrub - 1].rows.map((q) => q.after) : []}
+          from={i ? `strip ${i}` : scrubOn ? (scrub.banks[nScrub - 1].s.mode === 'scrub' ? 'scrubbing' : 'washing') : 'extraction'} totalStages={totalStages}
+          onChange={(v) => setStrip(i, v)} onRemove={i ? () => set('moreStrips', k.moreStrips.filter((_, j) => j !== i - 1)) : undefined}
+          mismatch={barrenMismatch && x === payStrips[payStrips.length - 1] ? { barren: k.barren, use: () => set('barren', +finalOrg.toFixed(2)) } : null} />
+      ))}
+      {k.strip && strips.length < MAX_BANKS && <button type="button" onClick={() => set('moreStrips', [...k.moreStrips, DEFAULT_STRIP2])} className={addButton}>+ Add another strip</button>}
+
+      {ext.ok && (
+        <section className={card}>
+          <h2 className="mb-3 text-sm font-bold">Circuit · {circuitName}</h2>
+          <div className="overflow-x-auto">{circuitChart('screen')}</div>
+          <p className="mt-2 text-[11px] text-slate-400">Yellow is organic, blue is aqueous. Each box is one mixer-settler; the two phases run counter-current. The drawing follows the stage counts above.</p>
+        </section>
       )}
 
       <section className={card}>
@@ -307,9 +322,119 @@ export default function SxTool() {
 
       {/* print-theme charts for the report (not shown) */}
       <div ref={printRef} aria-hidden="true" className="hidden">
-        {extChart('print')}
-        {sweepChart('print')}
-        {k.strip && stripChart('print')}
+        <div data-main>
+          <div data-ext>{extChart('print')}</div>
+          <div data-sweep>{sweepChart('print')}</div>
+        </div>
+        <div data-circuit>{circuitChart('print')}</div>
+        {scrubOn && scrub.banks.map((_, i) => <div key={i} data-scrub={i}>{scrubChart(i, 'print')}</div>)}
+        {k.strip && strips.map((x, i) => <div key={i} data-strip={i}><StripChart x={x} theme="print" /></div>)}
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- strip banks ---------------- */
+
+type StripRun = { c: StripCase; pay: boolean; metal: string; loaded: number; flow: number; iso: IsoPoint[]; res: ReturnType<typeof stripStages>; ideal: ReturnType<typeof stripStages> }
+
+/** Strip banks in series on the organic. Each takes the pay metal or one impurity; the others pass through unchanged. */
+function runStrips(list: StripCase[], payIn: number, payName: string, imps: { name: string; left: number }[], orgFlow: number): StripRun[] {
+  let payLeft = payIn, payFailed = false
+  const left = imps.map((x) => x.left)
+  return list.map((c) => {
+    const pay = c.metal < 0, known = pay || c.metal < imps.length
+    const loaded = pay ? payLeft : known ? left[c.metal] : NaN
+    const blocked = !known ? 'This strip takes an impurity, but no scrub / wash is solved to say how much is on the organic. Switch scrub / wash on or pick another metal.'
+      : pay && payFailed ? 'An earlier strip does not solve yet, so the metal arriving here is not known.' : ''
+    const pts = effectiveIso(c.iso, c.model, c.advance)
+    const at = (eff: number) => {
+      const x = stripStages({ pts, loadedOrg: loaded, spentAq: c.spent, advanceAq: c.advance, oa: c.oa, eff })
+      return blocked ? { ...x, ok: false, errors: [blocked], warnings: [], path: [], rows: [], stripped: NaN, stripPct: NaN } : x
+    }
+    const res = at(c.eff / 100)
+    if (res.ok) { if (pay) payLeft = res.stripped; else left[c.metal] = res.stripped } else if (pay) payFailed = true
+    return { c, pay, metal: pay ? payName : known ? imps[c.metal].name : 'Impurity', loaded, flow: c.oa > 0 ? orgFlow / c.oa : NaN, iso: [...pts].sort((a, b) => a.aq - b.aq), res, ideal: at(1) }
+  })
+}
+
+const times = (pts: IsoPoint[], m: number) => (m === 1 ? pts : pts.map((p) => ({ aq: p.aq * m, org: p.org * m })))
+
+function StripChart({ x, theme }: { x: StripRun; theme: Theme }) {
+  const { c, res, loaded } = x
+  if (!isFinite(loaded) || !isFinite(res.stripped)) return <p className="py-6 text-sm text-slate-400">The diagram shows once this strip has metal arriving.</p>
+  const m = x.pay ? 1 : 1000 // impurities are drawn in mg/L
+  const dots = c.model.kind === 'points' || x.pay ? [...c.iso].sort((a, b) => a.aq - b.aq) : []
+  const xMin = Math.max(0, Math.min(c.spent, ...dots.map((p) => p.aq)) * 0.9)
+  const xMax = Math.max(c.advance, ...dots.map((p) => p.aq)) * 1.04
+  const yMax = Math.max(loaded, ...dots.map((p) => p.org)) * 1.12
+  return <McCabe title="Stripping McCabe-Thiele diagram" theme={theme} iso={times(x.iso, m)} dots={times(dots, m)} op={[{ aq: c.spent * m, org: res.stripped * m }, { aq: c.advance * m, org: loaded * m }]} path={times(res.path, m)} xMin={xMin * m} xMax={xMax * m} yMax={yMax * m} labelSide="left" unit={x.pay ? 'g/L' : 'mg/L'} />
+}
+
+function StripBank({ i, n, x, payName, imps, impsLeft, from, totalStages, onChange, onRemove, mismatch }: { i: number; n: number; x: StripRun; payName: string; imps: string[]; impsLeft: number[]; from: string; totalStages: number; onChange: (v: StripCase) => void; onRemove?: () => void; mismatch: { barren: number; use: () => void } | null }) {
+  const { c, res, ideal, flow } = x
+  const set = <K extends keyof StripCase>(key: K, v: StripCase[K]) => onChange({ ...c, [key]: v })
+  const name = n > 1 ? `Strip ${i + 1}` : 'Stripping'
+  const m = x.pay ? 1 : 1000, unit = x.pay ? 'g/L' : 'mg/L'
+  // Impurity grades are far below the pay metal, so start from numbers that fit what is on the organic
+  const pickMetal = (v: number) => {
+    if (v < 0) return onChange(DEFAULT_STRIP2)
+    const y = impsLeft[v] || 0.01
+    onChange({ ...DEFAULT_STRIP2, metal: v, oa: 5, spent: 0, advance: +(y * 5 * 0.8).toPrecision(2), model: { ...DEFAULT_STRIP2.model, kind: 'linear', D: 0.05 } })
+  }
+  return (
+    <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
+      <div className="flex flex-col gap-5">
+        <section className={`${card} flex flex-col gap-4`}>
+          <div className="flex items-center">
+            <h2 className="text-sm font-bold">{name} · operating conditions</h2>
+            {onRemove && <button type="button" onClick={onRemove} aria-label={`Remove ${name}`} className="ml-auto text-xs text-slate-400 hover:text-red-300">Remove</button>}
+          </div>
+          {i > 0 && <Pick label="Metal stripped here" value={String(x.pay ? -1 : c.metal)} onChange={(v) => pickMetal(Number(v))} options={[['-1', `${payName} (what is left)`], ...imps.map((q, j): [string, string] => [String(j), q || `Impurity ${j + 1}`])]} />}
+          <div className="grid grid-cols-2 gap-3">
+            <Num label={i ? 'Fresh strip liquor' : 'Spent electrolyte'} unit="g/L" value={c.spent} onChange={(v) => set('spent', v)} />
+            <Num label={i ? 'Loaded strip liquor' : 'Advance electrolyte'} unit="g/L" value={c.advance} onChange={(v) => set('advance', v)} />
+            <Num label="Strip O/A" value={c.oa} onChange={(v) => set('oa', v)} />
+            <Num label="Stage efficiency" unit="%" value={c.eff} onChange={(v) => set('eff', v)} min={1} max={100} />
+          </div>
+          <p className="text-xs text-slate-500">{i ? `${x.metal} on the organic arriving here` : `Loaded organic comes from ${from}`}: <b className="font-mono text-slate-300">{fmt(x.loaded * m, 2)} {unit}</b>.</p>
+        </section>
+        <IsoTable title={n > 1 ? `${name} isotherm` : 'Strip isotherm'} pts={c.iso} onChange={(v) => set('iso', v)} onReset={() => set('iso', i ? DEFAULT_STRIP2.iso : EXAMPLE_STRIP)} model={c.model} onModel={(v) => set('model', v)} hint={i ? `Example values. Use your strip tests for ${x.metal} with this strip liquor.` : "Example points (organic left in equilibrium with each electrolyte grade). Use your strip tests at the plant's acid level."} />
+      </div>
+      <div className="flex flex-col gap-5 min-[1800px]:grid min-[1800px]:grid-cols-2 min-[1800px]:items-start">
+        <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">
+          <section className={card}>
+            <h2 className="mb-2 text-sm font-bold">{name} · McCabe-Thiele{i ? ` for ${x.metal}` : ''}</h2>
+            <StripChart x={x} theme="screen" />
+            <p className="mt-1 text-[11px] text-slate-500">Stage 1 is the loaded-organic / {i ? 'loaded-liquor' : 'advance-electrolyte'} end. Operating line: organic = stripped + (aqueous − spent) / (strip O/A).</p>
+          </section>
+        </div>
+        <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">
+          <section className={card}>
+            {res.ok ? (
+              <div className="grid gap-3 sm:grid-cols-4">
+                <Big label="Theoretical stages" value={ideal.ok ? fmt(ideal.stages, 2) : '—'} />
+                <Big label={`Stages at ${c.eff}% eff.`} value={fmt(res.stages, 2)} />
+                <Big label="Stages to install" value={String(res.wholeStages)} accent />
+                <Big label="Stripping" value={fmt(res.stripPct, 1)} unit="%" />
+                <Big label={i ? `${x.metal} left on organic` : 'Stripped organic'} value={fmt(res.stripped * m, 2)} unit={unit} />
+                <Big label={i ? 'Strip liquor flow' : 'Electrolyte flow'} value={fmt(flow, 0)} unit="m³/h" />
+                <Big label={i ? `${x.metal} to strip liquor` : 'Metal to tankhouse'} value={fmt((flow * (c.advance - c.spent) * 24) / (x.pay ? 1000 : 1), x.pay && !i ? 1 : 2)} unit={x.pay ? 't/d' : 'kg/d'} />
+                <Big label="Total SX stages" value={isFinite(totalStages) ? String(totalStages) : '—'} />
+              </div>
+            ) : (
+              <ul className="list-disc space-y-1 pl-5 text-sm text-amber-200">{res.errors.map((e) => <li key={e}>{e}</li>)}</ul>
+            )}
+            {res.warnings.map((w) => <p key={w} className="mt-2 text-xs text-amber-200/80">⚠ {w}</p>)}
+            {mismatch && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-100">
+                <span>⚠ Stripping leaves {fmt(res.stripped, 2)} g/L on the organic, but extraction assumes a barren organic of {fmt(mismatch.barren, 2)} g/L. The circuit does not close.</span>
+                <button type="button" onClick={mismatch.use} className="rounded-md bg-amber-300 px-2.5 py-1 font-bold text-[#0b1220]">Use {fmt(res.stripped, 2)} as barren</button>
+              </div>
+            )}
+          </section>
+          {res.rows.length > 0 && <StageTable title={n > 1 ? `${name} stage balance` : 'Stripping stage balance'} rows={x.pay ? res.rows : res.rows.map((q) => ({ n: q.n, aqIn: q.aqIn * m, aqOut: q.aqOut * m, orgIn: q.orgIn * m, orgOut: q.orgOut * m }))} note={x.pay ? undefined : 'mg/L. Flows run counter-current.'} />}
+        </div>
       </div>
     </div>
   )
@@ -377,7 +502,7 @@ function IsoTable({ title, pts, onChange, onReset, hint, model, onModel }: { tit
   )
 }
 
-function StageTable({ title, rows }: { title: string; rows: StageRow[] }) {
+function StageTable({ title, rows, note = 'g/L. Flows run counter-current: aqueous from stage 1 to the last stage, organic the other way.' }: { title: string; rows: StageRow[]; note?: string }) {
   return (
     <section className={card}>
       <h2 className="mb-2 text-sm font-bold">{title}</h2>
@@ -387,7 +512,7 @@ function StageTable({ title, rows }: { title: string; rows: StageRow[] }) {
           <tbody>{rows.map((r) => <tr key={r.n} className="border-t border-[#1f2b45] text-slate-200"><td className="py-1 pr-3">{r.n}</td><td className="py-1 pr-3 text-right">{fmt(r.aqIn, 3)}</td><td className="py-1 pr-3 text-right">{fmt(r.aqOut, 3)}</td><td className="py-1 pr-3 text-right">{fmt(r.orgIn, 3)}</td><td className="py-1 text-right">{fmt(r.orgOut, 3)}</td></tr>)}</tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-slate-500">g/L. Flows run counter-current: aqueous from stage 1 to the last stage, organic the other way.</p>
+      <p className="mt-2 text-[11px] text-slate-500">{note}</p>
     </section>
   )
 }
@@ -402,37 +527,69 @@ function download(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-function buildCsv(k: Case, ext: ReturnType<typeof extractionStages>, strip: ReturnType<typeof stripStages>, scrub: ScrubResult | null) {
+function buildCsv(k: Case, ext: ReturnType<typeof extractionStages>, strips: StripRun[], scrub: ScrubChain | null) {
   const L: (string | number)[][] = [['HydroCore SX staging', k.project, k.caseName], [], ['Extraction stage', 'Aq in g/L', 'Aq out g/L', 'Org in g/L', 'Org out g/L']]
   ext.rows.forEach((r) => L.push([r.n, r.aqIn, r.aqOut, r.orgIn, r.orgOut]))
-  if (scrub) {
-    L.push([], [k.scrub.mode === 'scrub' ? 'Scrub' : 'Wash', 'Stages', 'O/A', 'Liquor m3/h', 'Pay metal to strip g/L'], ['', k.scrub.stages, k.scrub.oa, scrub.liquorFlow, scrub.metalOrg])
-    L.push(['Impurity', 'Before mg/L org', 'After mg/L org', 'Removed %', 'To strip kg/d'])
-    scrub.rows.forEach((r) => L.push([r.name, r.before * 1000, r.after * 1000, isFinite(r.removal) ? r.removal : '', r.toStripKgd]))
-  }
-  if (k.strip) { L.push([], ['Strip stage', 'Aq in g/L', 'Aq out g/L', 'Org in g/L', 'Org out g/L']); strip.rows.forEach((r) => L.push([r.n, r.aqIn, r.aqOut, r.orgIn, r.orgOut])) }
+  scrub?.banks.forEach((b, i) => {
+    L.push([], [bankName(b.s, i, scrub.banks.length), 'Liquor', 'Stages', 'O/A', 'Liquor m3/h', 'Pay metal on organic out g/L'], ['', reagentText(b.s), b.s.stages, b.s.oa, b.liquorFlow, b.metalOrg])
+    L.push(['Impurity', 'Before mg/L org', 'After mg/L org', 'Removed %', 'Leaving kg/d'])
+    b.rows.forEach((r) => L.push([r.name, r.before * 1000, r.after * 1000, isFinite(r.removal) ? r.removal : '', r.toStripKgd]))
+  })
+  if (k.strip) strips.forEach((x, i) => { L.push([], [i ? `Strip ${i + 1} stage (${x.metal})` : 'Strip stage', 'Aq in g/L', 'Aq out g/L', 'Org in g/L', 'Org out g/L']); x.res.rows.forEach((r) => L.push([r.n, r.aqIn, r.aqOut, r.orgIn, r.orgOut])) })
   L.push([], ['Extraction isotherm aq g/L', 'org g/L']); k.iso.forEach((p) => L.push([p.aq, p.org]))
-  if (k.strip) { L.push([], ['Strip isotherm aq g/L', 'org g/L']); k.stripIso.forEach((p) => L.push([p.aq, p.org])) }
+  if (k.strip) strips.forEach((x, i) => { L.push([], [i ? `Strip ${i + 1} isotherm aq g/L` : 'Strip isotherm aq g/L', 'org g/L']); x.c.iso.forEach((p) => L.push([p.aq, p.org])) })
   return L.map((r) => r.map((v) => (typeof v === 'number' ? +v.toFixed(5) : `"${String(v).replace(/"/g, '""')}"`)).join(',')).join('\n')
 }
 
 function buildReport(o: {
-  k: Case; ext: ReturnType<typeof extractionStages>; ideal: ReturnType<typeof extractionStages>; strip: ReturnType<typeof stripStages>; stripIdeal: ReturnType<typeof stripStages>
-  oaMin: number; maxLoad: number; orgFlow: number; metalTd: number; metalTy: number; elFlow: number; barrenMismatch: boolean; scrub: ScrubResult; scrubOn: boolean; recovery: number; svgs: string[]
+  k: Case; ext: ReturnType<typeof extractionStages>; ideal: ReturnType<typeof extractionStages>; strips: StripRun[]
+  oaMin: number; maxLoad: number; orgFlow: number; metalTd: number; metalTy: number; barrenMismatch: boolean; finalOrg: number; scrub: ScrubChain; scrubOn: boolean; recovery: number; svg: (sel: string) => string
 }) {
-  const { k, ext, ideal, strip, stripIdeal, scrub, scrubOn } = o
-  const sName = k.scrub.mode === 'scrub' ? 'Scrub' : 'Wash'
-  const recycle = k.scrub.to === 'pls'
+  const { k, ext, ideal, strips, scrub, scrubOn } = o
+  const strip = strips[0].res, banks = scrubOn ? scrub.banks : [], recycle = banks.some((b) => b.s.to === 'pls')
+  // Sections and figures are numbered as they are written
+  let section = 2, figure = 2
   const f = (v: number, d = 2) => esc(fmt(v, d))
   const date = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
   const metalName = METAL_OPTS.find((m) => m[0] === k.metal)?.[1] ?? k.metal
   const kv = (rows: [string, string][]) => `<table class="kv">${rows.map(([a, b]) => `<tr><th>${esc(a)}</th><td>${b}</td></tr>`).join('')}</table>`
   const stageTable = (rows: StageRow[]) => `<table class="grid"><thead><tr><th>Stage</th><th>Aq in</th><th>Aq out</th><th>Org in</th><th>Org out</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r.n}</td><td>${f(r.aqIn, 3)}</td><td>${f(r.aqOut, 3)}</td><td>${f(r.orgIn, 3)}</td><td>${f(r.orgOut, 3)}</td></tr>`).join('')}</tbody></table>`
   const isoTable = (pts: IsoPoint[]) => `<table class="grid"><thead><tr><th>#</th><th>Aqueous g/L</th><th>Organic g/L</th></tr></thead><tbody>${[...pts].sort((a, b) => a.aq - b.aq).map((p, i) => `<tr><td>${i + 1}</td><td>${f(p.aq, 3)}</td><td>${f(p.org, 3)}</td></tr>`).join('')}</tbody></table>`
-  const issues = [...(ext.ok ? [] : ext.errors), ...ext.warnings, ...scrub.errors, ...(k.strip ? [...(strip.ok ? [] : strip.errors), ...strip.warnings] : [])]
-  if (o.barrenMismatch) issues.push(`Stripping leaves ${fmt(strip.stripped, 2)} g/L on the organic but extraction assumes ${fmt(k.barren, 2)} g/L barren organic: the circuit does not close.`)
+  const issues = [...(ext.ok ? [] : ext.errors), ...ext.warnings, ...scrub.errors, ...(k.strip ? strips.flatMap((x, i) => [...(x.res.ok ? [] : x.res.errors), ...x.res.warnings].map((e) => (i ? `Strip ${i + 1}: ${e}` : e))) : [])]
+  if (o.barrenMismatch) issues.push(`Stripping leaves ${fmt(o.finalOrg, 2)} g/L on the organic but extraction assumes ${fmt(k.barren, 2)} g/L barren organic: the circuit does not close.`)
   if (ext.ok && k.oa / o.oaMin < 1.15) issues.push('O/A is within 15% of the minimum O/A; the stage count is very sensitive to isotherm error.')
-  const [svgExt, svgSweep, svgStrip] = o.svgs
+  const svgExt = o.svg('[data-ext]'), svgSweep = o.svg('[data-sweep]'), svgCircuit = o.svg('[data-circuit]')
+  const scrubSection = (b: ScrubChain['banks'][number], i: number) => {
+    const c = b.s, isScrub = c.mode === 'scrub', name = bankName(c, i, banks.length), keyName = c.imps[Math.min(c.key, c.imps.length - 1)]?.name || 'impurity', svg = o.svg(`[data-scrub="${i}"]`)
+    return `<h2>${++section}. ${name}</h2>
+<div class="two"><div><h3>Inputs</h3>${kv([
+      ['Liquor', esc(reagentText(c))], ...(hasStrength(c) ? [['Strength', `${f(c.strength, 1)} g/L`]] as [string, string][] : []),
+      ['Stages', c.size === 'target' ? `Calculated for ${f(c.target, 1)}% ${isScrub ? `${esc(keyName)} removal` : 'droplet removal'}` : `${c.stages}, set by hand`], ['O/A', f(c.oa, 2)], ['Stage efficiency', `${c.eff}%`], ['PLS entrained in organic', `${f(c.ppm, 0)} ppm v/v`],
+      ...(isScrub ? [[`${k.metal} in scrub liquor`, `${f(c.metalIn, 2)} g/L`], [`D of ${k.metal} (org/aq)`, f(c.metalD, 2)]] as [string, string][] : []),
+      ['Spent liquor goes to', c.to === 'pls' ? 'PLS (back to extraction)' : 'Bleed / leach circuit'],
+    ])}</div><div><h3>Results</h3>${kv([
+      ...(b.size.ok ? [['Theoretical stages', f(b.size.ideal, 2)], [`Stages at ${c.eff}% efficiency`, f(b.size.stages, 2)]] as [string, string][] : []), ['Stages to install', String(c.stages)], ['Maximum O/A (pinch)', f(b.size.oaMax, 2)],
+      ['Liquor flow', `${f(b.liquorFlow, 2)} m³/h`], ['Aqueous to extraction', `${f(scrub.aqFlow, 1)} m³/h`], ['Metal grade to extraction', `${f(scrub.feedAq, 3)} g/L`],
+      ['Metal on organic out', `${f(b.metalOrg, 3)} g/L`], [b.metalOutTd < 0 ? 'Metal loaded from liquor' : 'Metal leaving with liquor', `${f(Math.abs(b.metalOutTd), 3)} t/d`],
+    ])}</div></div>
+<h3>Impurities on the organic</h3><table class="grid"><thead><tr><th>Metal</th>${isScrub ? '<th>D (org/aq)</th>' : ''}<th>Co-extracted, in mg/L</th><th>Total before mg/L</th><th>Total after mg/L</th><th>Removed</th><th>Leaving kg/d</th></tr></thead><tbody>${b.rows.map((r, j) => `<tr><td>${esc(r.name || '—')}</td>${isScrub ? `<td>${f(c.imps[j].D, 3)}</td>` : ''}<td>${f(c.imps[j].org * 1000, 2)}</td><td>${f(r.before * 1000, 2)}</td><td>${f(r.after * 1000, 2)}</td><td>${isFinite(r.removal) ? `${f(r.removal, 1)}%` : '—'}</td><td>${f(r.toStripKgd, 2)}</td></tr>`).join('')}</tbody></table>
+<p class="cap">Totals are co-extracted metal plus metal in the entrained droplets, per litre of organic${c.size === 'target' ? `, with ${c.stages} whole stage${c.stages > 1 ? 's' : ''} installed` : ''}.</p>
+${b.size.ok && svg ? `<div class="fig">${svg}</div><p class="cap">Figure ${++figure}. ${name} McCabe-Thiele diagram for ${esc(keyName)} at ${c.eff}% stage efficiency. Stage 1 is the loaded-organic end.</p><h3>Stage balance for ${esc(keyName)} (mg/L)</h3>${stageTable(b.size.rows)}` : ''}`
+  }
+  const stripSection = (x: StripRun, i: number) => {
+    const { c, res } = x, name = strips.length > 1 ? `Strip ${i + 1}` : 'Stripping', svg = o.svg(`[data-strip="${i}"]`)
+    const d = x.pay ? 3 : 5
+    return `<h2>${++section}. ${name}${i ? ` (${esc(x.metal)})` : ''}</h2>
+<div class="two"><div><h3>Inputs</h3>${kv([
+      [i ? `${x.metal} on organic in` : scrubOn ? 'Loaded organic (after scrub / wash)' : 'Loaded organic (from extraction)', `${f(x.loaded, d)} g/L`], [i ? 'Fresh strip liquor' : 'Spent electrolyte', `${f(c.spent, x.pay ? 2 : 4)} g/L`], [i ? 'Loaded strip liquor' : 'Advance electrolyte', `${f(c.advance, x.pay ? 2 : 4)} g/L`], ['Strip O/A', f(c.oa, 3)], ['Stage efficiency', `${c.eff}%`], ['Strip isotherm', esc(c.model.kind === 'linear' && i ? `Linear: D = ${+c.model.D.toPrecision(4)}` : modelText(c.model, c.iso))],
+    ])}</div><div><h3>Results</h3>${kv([
+      ['Theoretical stages', x.ideal.ok ? f(x.ideal.stages, 2) : '—'], [`Stages at ${c.eff}% efficiency`, res.ok ? f(res.stages, 2) : '—'], ['Stages to install', res.ok ? String(res.wholeStages) : '—'],
+      ['Stripped organic', `${f(res.stripped, d)} g/L`], ['Stripping', `${f(res.stripPct, 1)}%`], [i ? 'Strip liquor flow' : 'Electrolyte flow', `${f(x.flow, 0)} m³/h`],
+      [i ? `${x.metal} to strip liquor` : 'Metal to tankhouse', x.pay ? `${f((x.flow * (c.advance - c.spent) * 24) / 1000, 2)} t/d` : `${f(x.flow * (c.advance - c.spent) * 24, 2)} kg/d`],
+    ])}</div></div>
+${svg ? `<div class="fig">${svg}</div><p class="cap">Figure ${++figure}. ${name} McCabe-Thiele diagram at ${c.eff}% stage efficiency. Stage 1 is the loaded-organic / ${i ? 'loaded-liquor' : 'advance-electrolyte'} end.</p>` : ''}
+<div class="two"><div><h3>Stage balance (g/L)</h3>${res.rows.length ? stageTable(res.rows) : '<p class="note">—</p>'}</div>${c.model.kind === 'points' || !i ? `<div><h3>Strip isotherm test points</h3>${isoTable(c.iso)}</div>` : ''}</div>`
+  }
 
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(fileBase(k))}</title>
 <style>
@@ -468,16 +625,17 @@ footer{margin-top:28px;padding-top:8px;border-top:1px solid #e5e7eb;font-size:8.
 <div class="c"><small>${scrubOn ? 'Overall recovery' : 'Extraction'}</small><b>${f(scrubOn ? o.recovery : ext.extractionPct, 1)}%</b></div>
 <div class="c"><small>Loaded organic</small><b>${f(ext.loaded, 2)} g/L</b></div>
 <div class="c"><small>Metal recovered</small><b>${f(o.metalTd, 1)} t/d</b></div>
-${scrubOn ? `<div class="c hi"><small>${sName} stages</small><b>${k.scrub.stages}</b></div>
-<div class="c"><small>${sName} liquor</small><b>${f(scrub.liquorFlow, 1)} m³/h</b></div>
+${scrubOn ? `<div class="c hi"><small>Scrub / wash stages</small><b>${banks.map((b) => b.s.stages).join(' + ')}</b></div>
+<div class="c"><small>Scrub / wash liquor</small><b>${f(banks.reduce((a, b) => a + b.liquorFlow, 0), 1)} m³/h</b></div>
 <div class="c"><small>Organic to strip</small><b>${f(scrub.metalOrg, 2)} g/L</b></div>
-<div class="c"><small>Impurities to strip</small><b>${f(scrub.rows.reduce((a, r) => a + r.toStripKgd, 0), 1)} kg/d</b></div>` : ''}
-${k.strip ? `<div class="c hi"><small>Strip stages to install</small><b>${strip.ok ? strip.wholeStages : '—'}</b></div>
+<div class="c"><small>Impurities to strip</small><b>${f(banks[banks.length - 1].rows.reduce((a, r) => a + r.toStripKgd, 0), 1)} kg/d</b></div>` : ''}
+${k.strip ? `<div class="c hi"><small>Strip stages to install</small><b>${strips.map((x) => (x.res.ok ? x.res.wholeStages : '—')).join(' + ')}</b></div>
 <div class="c"><small>Stripping</small><b>${f(strip.stripPct, 1)}%</b></div>
-<div class="c"><small>Stripped organic</small><b>${f(strip.stripped, 2)} g/L</b></div>
-<div class="c"><small>Electrolyte flow</small><b>${f(o.elFlow, 0)} m³/h</b></div>` : ''}
+<div class="c"><small>Stripped organic</small><b>${f(o.finalOrg, 2)} g/L</b></div>
+<div class="c"><small>Electrolyte flow</small><b>${f(strips[0].flow, 0)} m³/h</b></div>` : ''}
 </div>
-<p class="note">${esc(metalName)} solvent extraction with ${esc(k.extractant || 'the extractant tested')}. ${ext.ok ? `A PLS of ${f(k.feed, 2)} g/L${scrubOn && recycle ? ` (${f(scrub.feedAq, 2)} g/L after mixing with the ${sName.toLowerCase()} liquor)` : ''} is extracted to a ${f(k.raff, 2)} g/L raffinate at O/A ${f(k.oa, 2)} (${f(k.oa / o.oaMin, 2)} × the minimum O/A of ${f(o.oaMin, 3)}), which needs ${f(ideal.stages, 2)} theoretical stages, or ${ext.wholeStages} mixer-settlers at ${k.eff}% stage efficiency.` : 'The extraction case does not solve with these inputs; see the issues below.'}${scrubOn ? ` The loaded organic passes ${k.scrub.stages} ${sName.toLowerCase()} stage${k.scrub.stages > 1 ? 's' : ''} at O/A ${f(k.scrub.oa, 1)} before stripping.` : ''}${k.strip && strip.ok ? ` Stripping to a ${f(k.advance, 1)} g/L advance electrolyte from ${f(k.spent, 1)} g/L spent at strip O/A ${f(k.soa, 2)} needs ${strip.wholeStages} stage${strip.wholeStages > 1 ? 's' : ''} and leaves ${f(strip.stripped, 2)} g/L on the stripped organic.` : ''}</p>
+<p class="note">${esc(metalName)} solvent extraction with ${esc(k.extractant || 'the extractant tested')}. ${ext.ok ? `A PLS of ${f(k.feed, 2)} g/L${scrubOn && recycle ? ` (${f(scrub.feedAq, 2)} g/L after mixing with recycled scrub liquor)` : ''} is extracted to a ${f(k.raff, 2)} g/L raffinate at O/A ${f(k.oa, 2)} (${f(k.oa / o.oaMin, 2)} × the minimum O/A of ${f(o.oaMin, 3)}), which needs ${f(ideal.stages, 2)} theoretical stages, or ${ext.wholeStages} mixer-settlers at ${k.eff}% stage efficiency.` : 'The extraction case does not solve with these inputs; see the issues below.'}${scrubOn ? ` Before stripping, the loaded organic passes ${banks.map((b, i) => `${bankName(b.s, i, banks.length).toLowerCase()} (${b.s.stages} stage${b.s.stages > 1 ? 's' : ''} at O/A ${f(b.s.oa, 1)})`).join(', then ')}.` : ''}${k.strip && strip.ok ? ` Stripping to a ${f(k.advance, 1)} g/L advance electrolyte from ${f(k.spent, 1)} g/L spent at strip O/A ${f(k.soa, 2)} needs ${strip.wholeStages} stage${strip.wholeStages > 1 ? 's' : ''} and leaves ${f(strip.stripped, 2)} g/L on the stripped organic.` : ''}${k.strip && strips.length > 1 ? ` ${strips.slice(1).map((x, i) => `Strip ${i + 2} takes ${esc(x.metal)}${x.res.ok ? ` in ${x.res.wholeStages} stage${x.res.wholeStages > 1 ? 's' : ''}` : ', which does not solve'}.`).join(' ')}` : ''}</p>
+${svgCircuit ? `<div class="fig">${svgCircuit}</div><p class="cap">Circuit with the whole stages to install. Yellow: organic. Blue: aqueous.</p>` : ''}
 ${issues.length ? `<div class="issues"><b>Issues to review</b><ul>${issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>` : ''}
 
 <h2>2. Extraction</h2>
@@ -494,36 +652,17 @@ ${svgExt ? `<div class="fig">${svgExt}</div><p class="cap">Figure 1. Extraction 
 ${svgSweep ? `<div class="fig">${svgSweep}</div><p class="cap">Figure 2. Extraction stages against O/A for the same PLS, raffinate and barren organic. The dot is the design O/A.</p>` : ''}
 <div class="two"><div><h3>Stage balance (g/L)</h3>${ext.rows.length ? stageTable(ext.rows) : '<p class="note">—</p>'}</div><div><h3>Extraction isotherm test points</h3>${isoTable(k.iso)}</div></div>
 
-${scrubOn ? `<h2>3. ${sName}</h2>
-<div class="two"><div><h3>Inputs</h3>${kv([
-    ['Stages', String(k.scrub.stages)], [`${sName} O/A`, f(k.scrub.oa, 2)], ['Stage efficiency', `${k.scrub.eff}%`], ['PLS entrained in organic', `${f(k.scrub.ppm, 0)} ppm v/v`],
-    ...(k.scrub.mode === 'scrub' ? [[`${esc(k.metal)} in scrub liquor`, `${f(k.scrub.metalIn, 2)} g/L`], [`D of ${esc(k.metal)} (org/aq)`, f(k.scrub.metalD, 2)]] as [string, string][] : []),
-    ['Spent liquor goes to', recycle ? 'PLS (back to extraction)' : 'Bleed / leach circuit'],
-  ])}</div><div><h3>Results</h3>${kv([
-    ['Liquor flow', `${f(scrub.liquorFlow, 2)} m³/h`], ['Aqueous to extraction', `${f(scrub.aqFlow, 1)} m³/h`], ['Metal grade to extraction', `${f(scrub.feedAq, 3)} g/L`],
-    ['Metal on organic to strip', `${f(scrub.metalOrg, 3)} g/L`], [scrub.metalOutTd < 0 ? 'Metal loaded from liquor' : 'Metal leaving with liquor', `${f(Math.abs(scrub.metalOutTd), 3)} t/d`], ['Overall recovery', `${f(o.recovery, 1)}%`],
-  ])}</div></div>
-<h3>Impurities on the organic</h3><table class="grid"><thead><tr><th>Metal</th><th>PLS g/L</th><th>On organic g/L</th>${k.scrub.mode === 'scrub' ? '<th>D</th>' : ''}<th>Before mg/L</th><th>After mg/L</th><th>Removed</th><th>To strip kg/d</th></tr></thead><tbody>${scrub.rows.map((r, i) => `<tr><td>${esc(r.name || '—')}</td><td>${f(k.scrub.imps[i].pls, 3)}</td><td>${f(k.scrub.imps[i].org, 3)}</td>${k.scrub.mode === 'scrub' ? `<td>${f(k.scrub.imps[i].D, 3)}</td>` : ''}<td>${f(r.before * 1000, 2)}</td><td>${f(r.after * 1000, 2)}</td><td>${isFinite(r.removal) ? `${f(r.removal, 1)}%` : '—'}</td><td>${f(r.toStripKgd, 2)}</td></tr>`).join('')}</tbody></table>
-<p class="cap">Before and after are totals per litre of organic: co-extracted metal plus metal in the entrained droplets.</p>` : ''}
+${banks.map(scrubSection).join('\n')}
+${k.strip ? strips.map(stripSection).join('\n') : ''}
 
-${k.strip ? `<h2>${scrubOn ? 4 : 3}. Stripping</h2>
-<div class="two"><div><h3>Inputs</h3>${kv([
-    [scrubOn ? `Loaded organic (after ${sName.toLowerCase()})` : 'Loaded organic (from extraction)', `${f(scrub.metalOrg, 3)} g/L`], ['Spent electrolyte', `${f(k.spent, 2)} g/L`], ['Advance electrolyte', `${f(k.advance, 2)} g/L`], ['Strip O/A', f(k.soa, 3)], ['Stage efficiency', `${k.seff}%`], ['Strip isotherm', esc(modelText(k.stripModel, k.stripIso))],
-  ])}</div><div><h3>Results</h3>${kv([
-    ['Theoretical stages', stripIdeal.ok ? f(stripIdeal.stages, 2) : '—'], [`Stages at ${k.seff}% efficiency`, strip.ok ? f(strip.stages, 2) : '—'], ['Stages to install', strip.ok ? String(strip.wholeStages) : '—'],
-    ['Stripped organic', `${f(strip.stripped, 3)} g/L`], ['Stripping', `${f(strip.stripPct, 1)}%`], ['Electrolyte flow', `${f(o.elFlow, 0)} m³/h`],
-    ['Metal to tankhouse', `${f((o.elFlow * (k.advance - k.spent) * 24) / 1000, 2)} t/d`],
-  ])}</div></div>
-${svgStrip ? `<div class="fig">${svgStrip}</div><p class="cap">Figure 3. Stripping McCabe-Thiele diagram at ${k.seff}% stage efficiency. Stage 1 is the loaded-organic / advance-electrolyte end.</p>` : ''}
-<div class="two"><div><h3>Stage balance (g/L)</h3>${strip.rows.length ? stageTable(strip.rows) : '<p class="note">—</p>'}</div><div><h3>Strip isotherm test points</h3>${isoTable(k.stripIso)}</div></div>` : ''}
-
-<h2>${3 + (k.strip ? 1 : 0) + (scrubOn ? 1 : 0)}. Method and assumptions</h2>
+<h2>${++section}. Method and assumptions</h2>
 <ul class="note">
 <li>Counter-current mixer-settlers, solved graphically by McCabe-Thiele. Isotherms are either interpolated linearly between the test points (held flat beyond the last point) or drawn from a fitted Langmuir, Freundlich or linear model, as stated in the inputs. Models are fitted by linearised least squares; R² is on organic loading.</li>
 <li>Extraction operating line: organic = barren + (aqueous − raffinate) / (O/A). Stripping operating line: organic = stripped + (aqueous − spent) / (strip O/A).</li>
 <li>Stage efficiency is a Murphree efficiency on the phase losing metal (aqueous in extraction, organic in stripping); the steps stop short of the isotherm by that fraction.</li>
 <li>Minimum O/A is the O/A at which the extraction operating line first touches the isotherm. ${scrubOn ? 'Organic losses and degradation are' : 'Entrainment, wash stages, aqueous recycle and organic degradation are'} not included.</li>${scrubOn ? `
-<li>${sName}: counter-current stages with ideal dilution of the entrained PLS droplets${k.scrub.mode === 'scrub' ? ' and a constant distribution ratio D for each metal' : '; co-extracted metals are assumed to stay on the organic'}, both at the stage efficiency given. Entrainment is the same leaving every stage. Entrained pay metal is left out of the metal balance, and build-up of impurities through the liquor recycle is not modelled.</li>` : ''}
+<li>Scrub and wash: counter-current stages with ideal dilution of the entrained PLS droplets, at the stage efficiency given. A scrub also uses a constant distribution ratio D for each metal; a wash leaves co-extracted metals on the organic. The number of stages is stepped off between the equilibrium line and the operating line, as in stripping. Entrainment is the same leaving every stage. Entrained pay metal is left out of the metal balance, and build-up of impurities through the liquor recycle is not modelled.</li>` : ''}${k.strip && strips.length > 1 ? `
+<li>Strips in series each take one metal; the other metals are assumed to stay on the organic through that strip.</li>` : ''}
 <li>These are screening estimates for sizing and test planning. Confirm stage counts, kinetics and phase disengagement with continuous pilot runs.</li>
 </ul>
 ${k.notes ? `<h3>Notes</h3><p class="note">${esc(k.notes).replace(/\n/g, '<br>')}</p>` : ''}

@@ -58,6 +58,10 @@
 .hc-light svg [fill="#cbd5e1"] { fill: #64748b; }
 .hc-light svg [fill="#94a3b8"], .hc-light svg [fill="#64748b"] { fill: #475569; }
 .hc-light svg [fill="#243352"] { fill: #cbd5e1; }
+.hc-light .hc-circuit text[fill="#fbbf24"], .hc-light .hc-circuit tspan[fill="#fbbf24"], .hc-light .hc-circuit path[fill="#fbbf24"] { fill: #b45309; }
+.hc-light .hc-circuit [stroke="#fbbf24"] { stroke: #b45309; }
+.hc-light .hc-circuit tspan[fill="#38bdf8"], .hc-light .hc-circuit path[fill="#38bdf8"] { fill: #0369a1; }
+.hc-light .hc-circuit [stroke="#38bdf8"] { stroke: #0369a1; }
 .hc-light svg [fill="#93D419"] { fill: #65a30d; }
 .hc-light svg [stroke="#93D419"] { stroke: #65a30d; }
 .hc-light svg [stroke="#1f2b45"], .hc-light svg [stroke="#24324f"], .hc-light svg [stroke="#475569"] { stroke: #cbd5e1; }
@@ -70,3 +74,4 @@
 /* Feed and product terminals on the canvas */
 .hc-light svg [fill="#0c2236"] { fill: #e0f2fe; }
 .hc-light svg [fill="#15260e"] { fill: #ecfccb; }
+.hc-light .hc-circuit [stroke="#475569"] { stroke: #94a3b8; }
