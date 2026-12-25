@@ -4,7 +4,7 @@ import Image from 'next/image'
 import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
 import SidebarFrame from './SidebarFrame'
-import HomeNav from './HomeNav'
+import NavGroup from './NavGroup'
 import { prisma } from '@/lib/prisma'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeSettings, initials } from '@/lib/hydrocore/settings'
@@ -67,7 +67,9 @@ export default async function AppShell({ label, projects, active, compact = fals
     { key: 'work', href: '/hydrocore/demo/work', label: 'My work', count: workCount, icon: <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /> },
   ]
   const current = active || 'home'
+  // Both sub-menus start open; the user's own choice is remembered
   const toolsOpen = cookies().get('hc_tools')?.value !== 'closed'
+  const workOpen = cookies().get('hc_work')?.value !== 'closed'
   return (
     <div data-hc-root className={`flex min-h-screen bg-[#0b1220] text-white ${st.theme === 'light' ? 'hc-light' : ''}`}>
       <SidebarFrame
@@ -92,34 +94,23 @@ export default async function AppShell({ label, projects, active, compact = fals
           <Logo />
         </div>
         <nav aria-label="HydroCore" className="mt-4 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2">
-          {nav.map((n) => {
-            if (n.key === 'home') return <HomeNav key={n.key} tools={MENU_TOOLS} current={current} initialOpen={toolsOpen} />
-            const on = current === n.key
-            return (
-              <Link
-                key={n.key}
-                href={n.href}
-                aria-current={on ? 'page' : undefined}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold ${on ? 'bg-[#1a2744] text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}
-              >
-                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={on ? '#93D419' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">{n.icon}</svg>
-                <span className="flex-1">{n.label}</span>
-                {n.count !== undefined && <span className="text-xs font-normal text-slate-400">{n.count}</span>}
-              </Link>
-            )
-          })}
-          {recent.length === 0 ? (
-            <p className="pl-11 pr-3 pt-1 text-xs leading-relaxed text-slate-400">Your saved work will show here.</p>
-          ) : (
-            recent.map((r) => (
-              <Link key={r.id} href={r.href} className="group rounded-lg py-1.5 pl-11 pr-3 hover:bg-white/5">
-                <span className="min-w-0 flex-1">
+          <NavGroup id="hc-home-tools" href={nav[0].href} label={nav[0].label} what="tools" icon={nav[0].icon} on={current === 'home'} cookie="hc_tools" initialOpen={toolsOpen}>
+            {MENU_TOOLS.map((t) => (
+              <Link key={t.slug} href={t.href} aria-current={current === t.slug ? 'page' : undefined} className={`block truncate rounded-lg py-1.5 pl-11 pr-3 text-[13px] ${current === t.slug ? 'bg-[#1a2744] font-semibold text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}>{t.title}</Link>
+            ))}
+          </NavGroup>
+          <NavGroup id="hc-work-recent" href={nav[1].href} label={nav[1].label} what="recent work" icon={nav[1].icon} on={current === 'work'} count={nav[1].count} cookie="hc_work" initialOpen={workOpen}>
+            {recent.length === 0 ? (
+              <p className="pl-11 pr-3 pt-1 text-xs leading-relaxed text-slate-400">Your saved work will show here.</p>
+            ) : (
+              recent.map((r) => (
+                <Link key={r.id} href={r.href} className="group block rounded-lg py-1.5 pl-11 pr-3 hover:bg-white/5">
                   <span className="block truncate text-[13px] text-slate-200 group-hover:text-white">{r.name}</span>
                   <span className="block text-[11px] text-slate-400">{r.kind} · {ago(r.at)}</span>
-                </span>
-              </Link>
-            ))
-          )}
+                </Link>
+              ))
+            )}
+          </NavGroup>
         </nav>
         <div className="px-4 pb-3"><Badge /></div>
         <div className="border-t border-[#1f2b45] p-2">
