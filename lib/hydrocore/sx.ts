@@ -259,14 +259,18 @@ export const DEFAULT_SCRUB: ScrubCase = {
 }
 
 export const SCRUB_REAGENTS: [string, string][] = [
-  ['h2so4', 'Dilute sulfuric acid'], ['hcl', 'Dilute hydrochloric acid'], ['oxalic', 'Oxalic acid'], ['metal', 'Pay-metal solution'], ['water', 'Water'], ['other', 'Other reagent'],
+  ['h2so4', 'Dilute H₂SO₄'], ['hcl', 'Dilute HCl'], ['oxalic', 'Oxalic acid'], ['metal', 'Pay-metal solution'], ['water', 'Water'], ['other', 'Other reagent'],
 ]
 export const reagentText = (s: ScrubCase) => (s.reagent === 'other' && s.reagentName.trim()) || SCRUB_REAGENTS.find((r) => r[0] === s.reagent)?.[1] || 'Scrub liquor'
 /** Water and pay-metal solutions have no separate reagent strength. */
 export const hasStrength = (s: ScrubCase) => s.reagent !== 'water' && s.reagent !== 'metal'
 
 /** Fills in fields added after a calculation was saved. A scrub saved with a typed stage count keeps it. */
-export const fillScrub = (s: Partial<ScrubCase> | undefined): ScrubCase => ({ ...DEFAULT_SCRUB, ...(s && s.mode && s.mode !== 'off' && !s.size ? { size: 'fixed' as const } : {}), ...s })
+export const fillScrub = (s: Partial<ScrubCase> | undefined): ScrubCase => {
+  const x: ScrubCase = { ...DEFAULT_SCRUB, ...(s && s.mode && s.mode !== 'off' && !s.size ? { size: 'fixed' as const } : {}), ...s }
+  // There is always one metal to work on; its amount is left at zero for the user to fill in
+  return x.imps.length ? x : { ...x, key: 0, imps: [{ ...DEFAULT_SCRUB.imps[0], pls: 0, org: 0 }] }
+}
 
 /** Organic in equilibrium with a scrub liquor, both mg/L, from test points, a fitted model or a constant D. */
 export function scrubEq(c: Impurity): { f: (aq: number) => number; error: string; lastAq: number } {

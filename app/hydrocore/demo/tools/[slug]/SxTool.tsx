@@ -324,8 +324,8 @@ export default function SxTool() {
       </div>
 
       {/* ---------- scrub / wash ---------- */}
-      <ScrubSection first={k.scrub} more={k.moreScrubs} onFirst={setFirstScrub} onMore={(v) => set('moreScrubs', v)} chain={scrub} metal={k.metal === 'Other' ? 'Metal' : k.metal} extOk={ext.ok} chart={(i) => scrubChart(i, 'screen')}
-        stageTable={(i) => { const b = scrub.banks[i]; return b && <StageTable title={`${bankName(b.s, i, nScrub)} stage balance · ${b.s.imps[Math.min(b.s.key, b.s.imps.length - 1)]?.name || 'impurity'}`} rows={b.size.rows} note={`mg/L${b.s.size === 'target' ? ', at the removal target' : ''}. Stage 1 is the loaded-organic end; the liquor runs from the last stage to stage 1.`} /> }} />
+      <ScrubSection first={k.scrub} more={k.moreScrubs} onFirst={setFirstScrub} onMore={(v) => set('moreScrubs', v)} chain={scrub} metal={k.metal === 'Other' ? 'Metal' : k.metal} extOk={ext.ok} loaded={ext.loaded} totalStages={k.strip ? totalStages : ext.ok && scrub.ok ? ext.wholeStages + scrub.banks.reduce((a, b) => a + b.s.stages, 0) : NaN} chart={(i) => scrubChart(i, 'screen')}
+        stageTable={(i) => { const b = scrub.banks[i]; return b && <StageTable title={`${bankName(b.s, i, nScrub)} stage balance`} rows={b.size.rows} note={`${b.s.imps[Math.min(b.s.key, b.s.imps.length - 1)]?.name || 'Impurity'}, mg/L${b.s.size === 'target' ? ', at the removal target' : ''}. Flows run counter-current.`} /> }} />
 
       {/* ---------- stripping ---------- */}
       <section className={`${card} flex items-center gap-3`}>
