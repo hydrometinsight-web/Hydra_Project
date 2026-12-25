@@ -9,6 +9,7 @@ import { useCalc } from '../../calc/store'
 import { ToolVersion } from '../../ui'
 import DetailsFields from '../../calc/DetailsFields'
 import Modal from '../../calc/Modal'
+import HowTo from '../../help/HowTo'
 
 export default function CalcHeader({ tool }: { tool: { slug: string; title: string; color: string } }) {
   const calc = useCalc()!
@@ -29,6 +30,7 @@ export default function CalcHeader({ tool }: { tool: { slug: string; title: stri
           {calc.status === 'saved' ? 'Saved' : calc.status === 'saving' ? 'Saving…' : `Not saved. ${calc.error}`}
         </span>
         {calc.status === 'error' && <button type="button" onClick={calc.retry} className="h-10 rounded-lg px-2 text-sm font-semibold text-[#93D419] hover:bg-white/5">Try again</button>}
+        <HowTo slug={tool.slug} />
         <button type="button" onClick={() => setEdit(true)} className="h-10 rounded-lg border border-[#1f2b45] px-4 text-sm font-semibold text-slate-200 hover:bg-white/5">Edit details</button>
       </div>
       {edit && <EditDialog onClose={close} />}

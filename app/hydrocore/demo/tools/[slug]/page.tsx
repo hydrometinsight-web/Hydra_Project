@@ -11,6 +11,7 @@ import { lastDetailRows, lastDetails } from '@/lib/hydrocore/lastDetails'
 import { sanitizeSettings } from '@/lib/hydrocore/settings'
 import Projects from '../../Projects'
 import Drawings from '../../Drawings'
+import HowTo from '../../help/HowTo'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Tools · HydroCore', robots: { index: false, follow: false } }
@@ -38,7 +39,7 @@ export default async function ToolPage({ params }: { params: { slug: string } })
       <main className="mx-auto flex w-full max-w-none flex-col 2xl:px-14 gap-6 px-4 py-8 sm:px-6 lg:px-10">
         <div>
           <div className="font-mono text-xs font-semibold" style={{ color: tool.color }}>{tool.short.toUpperCase()}</div>
-          <div className="mt-1 flex items-center gap-3"><h1 className="text-2xl font-bold tracking-tight">{tool.title}</h1><ToolVersion slug={tool.slug} /></div>
+          <div className="mt-1 flex items-center gap-3"><h1 className="text-2xl font-bold tracking-tight">{tool.title}</h1><ToolVersion slug={tool.slug} /><HowTo slug={tool.slug} /></div>
           <p className="mt-1 max-w-2xl text-sm text-slate-400">{tool.text}</p>
         </div>
         {tool.slug === 'mass-balance' ? (

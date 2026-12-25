@@ -145,3 +145,71 @@ export function plant(r: CutResult, p: Plant) {
   const orgVolume = orgFlow * (p.tau / 60) * r.stagesReal
   return { kgH, feedFlow: kgH / p.feedGL, orgFlow, alkaliT, acidT, saltT, alkaliY: alkaliT * p.tpy, acidY: acidT * p.tpy, saltY: saltT * p.tpy, orgVolume, heldT: (orgVolume * p.orgLoad) / 1000, heldDays: (orgVolume * p.orgLoad) / (kgH * 24), heavyT: p.tpy * r.heavyShare, lightT: p.tpy * (1 - r.heavyShare) }
 }
+
+/* ---------- Separation factor from shake-out tests ---------- */
+
+/** One contact test for one pair. Concentrations in any unit, the same unit for all values of an element. */
+export type Shake = { on: boolean; ph: number | null; oa: number | null; lf: number | null; la: number | null; lo: number | null; hf: number | null; ha: number | null; ho: number | null }
+export const emptyShake = (s?: Partial<Shake>): Shake => ({ on: true, ph: null, oa: 1, lf: null, la: null, lo: null, hf: null, ha: null, ho: null, ...s })
+
+/** Example numbers for Nd/Pr, made up for the demonstration; not measured data. */
+export const EXAMPLE_SHAKES: Shake[] = [
+  { on: true, ph: 1.6, oa: 1, lf: 5, la: 4.13, lo: null, hf: 15, ha: 11.45, ho: null },
+  { on: true, ph: 1.7, oa: 1, lf: 5, la: 3.59, lo: null, hf: 15, ha: 9.35, ho: null },
+  { on: true, ph: 1.8, oa: 1, lf: 5, la: 2.89, lo: 2.13, hf: 15, ha: 7.16, ho: 7.79 },
+  { on: true, ph: 1.9, oa: 1, lf: 5, la: 2.11, lo: null, hf: 15, ha: 4.79, ho: null },
+  { on: true, ph: 2.0, oa: 1, lf: 5, la: 1.41, lo: null, hf: 15, ha: 3.13, ho: null },
+]
+
+type Side = { d: number; org: number; measured: boolean; closure: number | null; rel: number } | { error: string }
+/** Distribution ratio of one element. A measured organic is preferred over one calculated from the feed. */
+function side(name: string, f: number | null, a: number | null, o: number | null, oa: number | null, err: number): Side {
+  if (!(a !== null && a > 0)) return { error: `Enter ${name} in the aqueous after contact, above zero.` }
+  if (o !== null && o > 0) return { d: o / a, org: o, measured: true, closure: f && oa ? ((a + o * oa) / f) * 100 : null, rel: Math.SQRT2 * err }
+  if (!f || !oa) return { error: `Enter ${name} in the organic, or in the feed together with O/A.` }
+  if (f <= a) return { error: `${name} in the aqueous is not below the feed, so nothing was extracted.` }
+  return { d: (f - a) / oa / a, org: (f - a) / oa, measured: false, closure: null, rel: (Math.SQRT2 * err * f) / (f - a) }
+}
+export type ShakeResult = { ok: true; dL: number; dH: number; beta: number; rel: number; orgL: number; orgH: number; measured: boolean; closureL: number | null; closureH: number | null } | { ok: false; error: string; empty: boolean }
+/** errPct: relative standard error of one assay, %. rel is the resulting relative standard error of beta. */
+export function shake(t: Shake, light: string, heavy: string, errPct: number): ShakeResult {
+  const empty = [t.lf, t.la, t.lo, t.hf, t.ha, t.ho].every((v) => v === null)
+  const l = side(light, t.lf, t.la, t.lo, t.oa, errPct / 100), h = side(heavy, t.hf, t.ha, t.ho, t.oa, errPct / 100)
+  if ('error' in l) return { ok: false, error: l.error, empty }
+  if ('error' in h) return { ok: false, error: h.error, empty }
+  return { ok: true, dL: l.d, dH: h.d, beta: h.d / l.d, rel: Math.hypot(l.rel, h.rel), orgL: l.org, orgH: h.org, measured: l.measured && h.measured, closureL: l.closure, closureH: h.closure }
+}
+
+const fitLine = (p: [number, number][]) => {
+  const n = p.length, mx = p.reduce((a, q) => a + q[0], 0) / n, my = p.reduce((a, q) => a + q[1], 0) / n
+  const sxx = p.reduce((a, q) => a + (q[0] - mx) ** 2, 0)
+  if (n < 3 || sxx < 1e-6) return null
+  const slope = p.reduce((a, q) => a + (q[0] - mx) * (q[1] - my), 0) / sxx
+  return { slope, at: (x: number) => my + slope * (x - mx) }
+}
+/** Geometric mean of the tests that are switched on, because beta is a ratio. */
+export function betaStats(tests: Shake[], light: string, heavy: string, errPct: number) {
+  const all = tests.map((t) => ({ t, r: shake(t, light, heavy, errPct) }))
+  const used = all.flatMap(({ t, r }) => (t.on && r.ok ? [{ t, r }] : []))
+  const n = used.length
+  if (!n) return { all, n, mean: 0, lo: 0, hi: 0, sd: 0, slopeL: null, slopeH: null }
+  const ln = used.map((u) => Math.log(u.r.beta)), m = ln.reduce((a, v) => a + v, 0) / n
+  const sd = n > 1 ? Math.sqrt(ln.reduce((a, v) => a + (v - m) ** 2, 0) / (n - 1)) : 0
+  const ph = used.filter((u) => u.t.ph !== null)
+  return { all, n, mean: Math.exp(m), lo: Math.exp(Math.min(...ln)), hi: Math.exp(Math.max(...ln)), sd: (Math.exp(sd) - 1) * 100,
+    slopeL: fitLine(ph.map((u) => [u.t.ph!, Math.log10(u.r.dL)])), slopeH: fitLine(ph.map((u) => [u.t.ph!, Math.log10(u.r.dH)])) }
+}
+
+/** Rows copied from a spreadsheet: pH, O/A, light feed, aqueous, organic, heavy feed, aqueous, organic. Six columns leave out both organics. */
+export function parseShakes(text: string): Shake[] {
+  const cell = (s?: string) => { const v = (s ?? '').trim().replace(',', '.'); const x = Number(v); return v !== '' && isFinite(x) && x >= 0 ? x : null }
+  return text.replace(/\r/g, '').split('\n').flatMap((line) => {
+    if (!line.trim()) return []
+    const c = /\t/.test(line) ? line.split('\t') : /;/.test(line) ? line.split(';') : line.trim().split(/\s+/)
+    const v = c.map(cell)
+    if (v.filter((x) => x !== null).length < 4) return [] // headings and notes
+    const [ph, oa, ...r] = v
+    if (c.length === 6) return [emptyShake({ ph, oa, lf: r[0], la: r[1], hf: r[2], ha: r[3] })]
+    return c.length >= 7 ? [emptyShake({ ph, oa, lf: r[0], la: r[1], lo: r[2], hf: r[3], ha: r[4], ho: r[5] ?? null })] : []
+  })
+}

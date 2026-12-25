@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { useSaved } from '../../calc/store'
-import { ALKALIS, EXTRACTANTS, FEEDS, REES, betaFor, cutsOf, plant, present, solveCut, type Alkali, type CutResult, type Feed } from '@/lib/hydrocore/ree'
+import { ALKALIS, EXAMPLE_SHAKES, EXTRACTANTS, FEEDS, REES, betaFor, betaStats, cutsOf, emptyShake, plant, present, solveCut, type Alkali, type CutResult, type Feed, type Shake } from '@/lib/hydrocore/ree'
+import BetaTests from './BetaTests'
 import { Big, IsoIn, Note, Num, Pick, card, fmt, fmtS } from './Tools'
 
 const REFLUX = [1.05, 1.1, 1.2, 1.3, 1.5, 2, 3]
@@ -13,6 +14,8 @@ export default function ReeTool() {
   const [cut0, setCut] = useSaved('cut', 'Pr|Nd')
   const [ext, setExt] = useSaved('ext', 'pc88a')
   const [betas, setBetas] = useSaved<Record<string, number>>('betas', {})
+  const [tests, setTests] = useSaved<Record<string, Shake[]>>('tests', {})
+  const [assay, setAssay] = useSaved('assay', 2)
   const [hp, setHp] = useSaved('hp', 99.5)
   const [lp, setLp] = useSaved('lp', 99.5)
   const [reflux, setReflux] = useSaved('reflux', 1.3)
@@ -27,14 +30,22 @@ export default function ReeTool() {
 
   const cuts = cutsOf(feed)
   const cut = cuts.find((c) => c.id === cut0) ?? cuts[0]
-  const extractant = EXTRACTANTS.find((e) => e.id === ext) ?? EXTRACTANTS[0]
-  const betaOf = (id: string) => betas[`${ext}|${id}`] ?? betaFor(ext, id) ?? 0
+  const fromTests = ext === 'test'
+  const extractant = EXTRACTANTS.find((e) => e.id === ext)
+  const testBeta = (id: string) => { const [a, b] = id.split('|'); return betaStats(tests[id] ?? [], a, b, assay).mean }
+  const betaOf = (id: string) => fromTests ? testBeta(id) : betas[`${ext}|${id}`] ?? betaFor(ext, id) ?? 0
   const beta = cut ? betaOf(cut.id) : 0
   const published = cut ? betaFor(ext, cut.id) : null
   const own = !!cut && betas[`${ext}|${cut.id}`] !== undefined
   const setBeta = (v: number) => cut && setBetas({ ...betas, [`${ext}|${cut.id}`]: v })
   const preset = FEEDS.find((f) => REES.every((r) => (f.feed[r.sym] || 0) === (feed[r.sym] || 0)))
   const total = present(feed).reduce((a, r) => a + feed[r.sym], 0)
+
+  const useTests = () => { if (cut && !tests[cut.id]?.length) setTests({ ...tests, [cut.id]: [emptyShake(), emptyShake(), emptyShake()] }); setExt('test') }
+  const example = () => {
+    if (!cuts.some((c) => c.id === 'Pr|Nd')) setFeed(FEEDS[0].feed)
+    setCut('Pr|Nd'); setTests({ ...tests, 'Pr|Nd': EXAMPLE_SHAKES }); setExt('test')
+  }
 
   const solve = (o: { id?: string; beta?: number; reflux?: number }) => solveCut({ feed, cut: o.id ?? cut?.id ?? '', beta: o.beta ?? beta, heavyPurity: hp, lightPurity: lp, reflux: o.reflux ?? reflux, eff })
   const flows = (x: CutResult) => plant(x, { tpy, avail, orgLoad, feedGL, tau, alkali, acidExcess: excess })
@@ -62,12 +73,16 @@ export default function ReeTool() {
           <p className="mt-2 text-xs text-slate-400">Sum {fmt(total, 2)}%. The tool scales it to 100%.</p>
         </details>
         {cut && <Pick label="Cut between" value={cut.id} onChange={setCut} options={cuts.map((c) => [c.id, `${c.light} and ${c.heavy}`])} />}
-        <Pick label="Extractant" value={ext} onChange={setExt} options={EXTRACTANTS.map((e) => [e.id, e.name])} />
-        {cut && (
+        <Pick label="Separation factor from" value={ext} onChange={(v) => (v === 'test' ? useTests() : setExt(v))} options={[...EXTRACTANTS.filter((e) => e.id !== 'own').map((e) => [e.id, `Published, ${e.name}`] as [string, string]), ['test', 'My test data'], ['own', 'A value I type in']]} />
+        {cut && fromTests && (
+          <div className="rounded-lg border border-[#1f2b45] bg-[#0b1220] px-3 py-2 text-xs text-slate-300">β {cut.heavy}/{cut.light} from tests<span className={`float-right font-mono text-sm font-bold ${beta ? 'text-[#93D419]' : 'text-slate-400'}`}>{beta ? fmt(beta, 2) : 'no data yet'}</span></div>
+        )}
+        {cut && !fromTests && (
           <div className="flex flex-col gap-1.5">
             <Num key={`${ext}${cut.id}`} label={`Separation factor β, ${cut.heavy}/${cut.light}`} value={beta ? +beta.toPrecision(4) : 0} onChange={setBeta} />
-            {!published && !own && <p className="text-xs text-amber-300">No published value in this set for this pair. Enter β from your own tests.</p>}
+            {!published && !own && <p className="text-xs text-amber-300">No published value in this set for this pair. Enter β, or calculate it from your tests.</p>}
             {published && own && <button type="button" onClick={() => { const n = { ...betas }; delete n[`${ext}|${cut.id}`]; setBetas(n) }} className="self-start text-xs font-semibold text-[#93D419] hover:underline">Use the published value, {num(published)}</button>}
+            <button type="button" onClick={useTests} className="self-start text-xs font-semibold text-[#93D419] hover:underline">Calculate β from test data</button>
           </div>
         )}
         {cut && <Num label={`${cut.heavy} product purity`} unit="% REO" value={hp} onChange={setHp} max={99.9999} />}
@@ -90,8 +105,12 @@ export default function ReeTool() {
       </section>
 
       <div className="flex min-w-0 flex-col gap-5">
+        {fromTests && cut && (
+          <BetaTests light={cut.light} heavy={cut.heavy} tests={tests[cut.id] ?? []} onTests={(t) => setTests({ ...tests, [cut.id]: t })} err={assay} onErr={setAssay} onExample={example}
+            stages={(b) => { const x = solve({ beta: b }); return x.ok ? x.stagesReal : null }} />
+        )}
         {!r.ok || !p || !cut ? (
-          <section role="alert" className={`${card} text-sm text-amber-300`}>{beta ? r.error : `Enter a separation factor for ${cut ? `${cut.heavy}/${cut.light}` : 'the cut'} to size the circuit.`}</section>
+          <section role="alert" className={`${card} text-sm text-amber-300`}>{beta ? r.error : fromTests ? 'Fill in at least one test to get a separation factor and size the circuit.' : `Enter a separation factor for ${cut ? `${cut.heavy}/${cut.light}` : 'the cut'} to size the circuit.`}</section>
         ) : (
           <>
             <section className={card}>
@@ -171,13 +190,13 @@ export default function ReeTool() {
               <tbody>{cuts.map((c) => {
                 const b = betaOf(c.id), x = solve({ id: c.id, beta: b }), i = present(feed).findIndex((q) => q.sym === c.heavy)
                 const share = (present(feed).slice(i).reduce((a, q) => a + feed[q.sym], 0) / total) * 100
-                return <tr key={c.id} className="border-t border-[#1f2b45]"><td className="py-2"><button type="button" aria-pressed={c.id === cut.id} onClick={() => setCut(c.id)} className={`font-semibold hover:underline ${c.id === cut.id ? 'text-[#93D419]' : 'text-white'}`}>{c.light} | {c.heavy}</button></td><td className={td}>{b ? fmt(b, 2) : 'enter'}</td><td className={td}>{fmt(share, 2)}</td><td className={td}>{x.ok ? x.stagesReal : '—'}</td><td className={td}>{x.ok ? fmt(x.loadT, 2) : '—'}</td></tr>
+                return <tr key={c.id} className="border-t border-[#1f2b45]"><td className="py-2"><button type="button" aria-pressed={c.id === cut.id} onClick={() => setCut(c.id)} className={`font-semibold hover:underline ${c.id === cut.id ? 'text-[#93D419]' : 'text-white'}`}>{c.light} | {c.heavy}</button></td><td className={td}>{b ? fmt(b, 2) : fromTests ? 'no tests' : 'enter'}</td><td className={td}>{fmt(share, 2)}</td><td className={td}>{x.ok ? x.stagesReal : '—'}</td><td className={td}>{x.ok ? fmt(x.loadT, 2) : '—'}</td></tr>
               })}</tbody>
             </table>
           </section>
         )}
 
-        {extractant.source && <Note>β source: {extractant.source} Ore compositions: USGS Minerals Yearbook.</Note>}
+        {extractant?.source && <Note>β source: {extractant.source} Ore compositions: USGS Minerals Yearbook.</Note>}
         <Note>The cut is treated as two groups with one constant β, that of the pair next to the cut. Stages are stepped one by one in an ideal cascade with metal reflux to the scrub section; the minimum at total reflux is the Fenske equation. Three mol of alkali and acid per mol of rare earth loaded, with no credit for reusing loaded organic between circuits. Yttrium is placed next to holmium; its position changes with the extractant.</Note>
       </div>
     </div>
