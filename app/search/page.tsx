@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import { prisma } from '@/lib/prisma'
 import { format } from 'date-fns'
 import { enUS } from 'date-fns/locale'
-import { searchTerms, textSearchWhere, scoreText, snippet } from '@/lib/search'
+import { searchTerms, textSearchWhere, scoreText, snippet, freshness, correctQuery } from '@/lib/search'
 import { getFacilities, facilityHref, categoryById } from '@/lib/atlas'
 import { TOPICS } from '@/lib/topics'
 
@@ -19,7 +19,15 @@ export const metadata: Metadata = {
 
 type Hit = { href: string; title: string; meta: string; text: string; score: number; date?: Date }
 
-const CANDIDATES = 80
+const CANDIDATES = 150
+
+const TOOLS = [
+  { href: '/calculator/equation-balancer', title: 'Chemical Equation Balancer', text: 'Balance any reaction, including ionic and redox equations, then get the mass and moles of every substance.', words: 'stoichiometry redox moles' },
+  { href: '/calculator/molecular-weight', title: 'Molecular Weight Calculator', text: 'Molecular weight of any chemical formula, with common compounds and elements to pick from.', words: 'molar mass formula' },
+  { href: '/calculator/unit-converter', title: 'Unit Converter', text: 'Convert the units used in process engineering.', words: 'conversion ppm' },
+  { href: '/calculator/battery-recycling-acid', title: 'Battery Recycling Acid Calculator', text: 'Acid needed to leach black mass.', words: 'sulfuric sulphuric consumption leaching black mass' },
+  { href: '/hydrocore', title: 'HydroCore', text: 'Mass balance, SX staging, CCD washing, electrowinning and other hydrometallurgy tools, in private preview.', words: 'software flowsheet simulation mccabe thiele neutralisation acid consumption pfd p&id' },
+]
 
 async function searchAll(q: string) {
   const newsWhere = textSearchWhere(q, ['title', 'excerpt', 'content'])
@@ -54,6 +62,7 @@ async function searchAll(q: string) {
       .catch(() => []),
   ])
 
+  const withDate = (score: number, date: Date) => (score > 0 ? score + freshness(date) : 0)
   const rank = (hits: Hit[], n: number) =>
     hits
       .filter((h) => h.score > 0)
@@ -66,7 +75,7 @@ async function searchAll(q: string) {
       title: n.title,
       meta: [n.category?.name, format(n.createdAt, 'MMM d, yyyy', { locale: enUS })].filter(Boolean).join(' · '),
       text: snippet(q, n.excerpt || n.content),
-      score: scoreText(q, { title: n.title, summary: n.excerpt, body: n.content }),
+      score: withDate(scoreText(q, { title: n.title, summary: n.excerpt, body: n.content }), n.createdAt),
       date: n.createdAt,
     })),
     25
@@ -78,7 +87,7 @@ async function searchAll(q: string) {
       title: n.title,
       meta: `Tech Insight · ${format(n.createdAt, 'MMM d, yyyy', { locale: enUS })}`,
       text: snippet(q, n.excerpt || n.content),
-      score: scoreText(q, { title: n.title, summary: n.excerpt, body: n.content }),
+      score: withDate(scoreText(q, { title: n.title, summary: n.excerpt, body: n.content }), n.createdAt),
       date: n.createdAt,
     })),
     10
@@ -122,7 +131,23 @@ async function searchAll(q: string) {
     3
   )
 
-  return { newsHits, insightHits, eventHits, facilityHits, topicHits }
+  const toolHits = rank(
+    TOOLS.map((t) => ({ href: t.href, title: t.title, meta: 'Calculator or tool', text: t.text, score: scoreText(q, { title: t.title, summary: `${t.text} calculator tool`, body: t.words }) })),
+    5
+  )
+
+  return { newsHits, insightHits, eventHits, facilityHits, topicHits, toolHits, total: newsHits.length + insightHits.length + eventHits.length + facilityHits.length + topicHits.length + toolHits.length }
+}
+
+/** Nothing found: look for the closest spelling among the words the site uses. */
+async function respell(q: string): Promise<string | null> {
+  const titles = await prisma.news.findMany({ where: { published: true }, orderBy: { createdAt: 'desc' }, take: 300, select: { title: true, excerpt: true } }).catch(() => [])
+  return correctQuery(q, [
+    ...titles.flatMap((n) => [n.title, n.excerpt || '']),
+    ...TOPICS.flatMap((t) => [t.name, ...t.keywords, ...t.intro]),
+    ...getFacilities().map((f) => `${f.name} ${f.company} ${f.parent || ''} ${f.city} ${f.country} ${f.processes.join(' ')}`),
+    ...TOOLS.map((t) => `${t.title} ${t.text} ${t.words}`),
+  ])
 }
 
 function Section({ title, hits }: { title: string; hits: Hit[] }) {
@@ -150,10 +175,15 @@ function Section({ title, hits }: { title: string; hits: Hit[] }) {
 export default async function SearchPage({ searchParams }: { searchParams?: { q?: string } }) {
   const q = (searchParams?.q || '').slice(0, 120).trim()
   const terms = searchTerms(q)
-  const results = q && terms.length ? await searchAll(q) : null
-  const total = results
-    ? results.newsHits.length + results.insightHits.length + results.eventHits.length + results.facilityHits.length + results.topicHits.length
-    : 0
+  let results = q && terms.length ? await searchAll(q) : null
+  let corrected: string | null = null
+  if (results?.total === 0) {
+    corrected = await respell(q)
+    const again = corrected ? await searchAll(corrected) : null
+    if (again?.total) results = again
+    else corrected = null
+  }
+  const total = results?.total ?? 0
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 py-8 max-w-4xl mx-auto">
@@ -195,6 +225,8 @@ export default async function SearchPage({ searchParams }: { searchParams?: { q?
         <p className="text-sm text-gray-600 mb-6">
           {total === 0 ? (
             <>No results for <strong>{q}</strong>. Try fewer or different words.</>
+          ) : corrected ? (
+            <>No results for <strong>{q}</strong>. Showing results for <Link href={`/search?q=${encodeURIComponent(corrected)}`} className="font-semibold text-lime-800 underline">{corrected}</Link>.</>
           ) : (
             <>Results for <strong>{q}</strong></>
           )}
@@ -204,6 +236,7 @@ export default async function SearchPage({ searchParams }: { searchParams?: { q?
       {results && (
         <>
           <Section title="Topics" hits={results.topicHits} />
+          <Section title="Calculators and tools" hits={results.toolHits} />
           <Section title="News" hits={results.newsHits} />
           <Section title="Tech Insights" hits={results.insightHits} />
           <Section title="Events" hits={results.eventHits} />
