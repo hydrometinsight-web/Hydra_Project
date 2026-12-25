@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
-import { currentDemoInvite } from '@/lib/demoAuth'
+import { early, pageInvite, pageInviteId, shellData } from '@/lib/hydrocore/shellData'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import { calcData, sanitizeCalcInfo } from '@/lib/hydrocore/calcInfo'
 import AppShell from '../../AppShell'
@@ -20,13 +20,17 @@ const VIEWS: Record<string, () => JSX.Element> = {
 }
 
 export default async function CalcPage({ params }: { params: { id: string } }) {
-  const invite = await currentDemoInvite()
+  const id = pageInviteId()
+  if (!id) redirect('/hydrocore/demo')
+  const inviteRead = pageInvite()
+  const calcRead = early(prisma.demoCalc.findFirst({ where: { id: params.id, inviteId: id } }))
+  const invite = await inviteRead
   if (!invite) redirect('/hydrocore/demo')
-  const calc = await prisma.demoCalc.findFirst({ where: { id: params.id, inviteId: invite.id } })
+  const calc = await calcRead
   const tool = calc && TOOLS.find((t) => t.slug === calc.tool)
   const View = calc && VIEWS[calc.tool]
   if (!calc || !tool || !View) redirect('/hydrocore/demo/work')
-  const projects = await prisma.demoProject.findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, updatedAt: true } })
+  const { projects } = await shellData(invite.id)
   return (
     <AppShell label={invite.label} projects={projects} active={tool.slug} compact>
       <main className="mx-auto flex w-full max-w-none flex-col 2xl:px-14 gap-6 px-4 py-8 sm:px-6 lg:px-10">

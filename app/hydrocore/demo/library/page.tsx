@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/prisma'
-import { currentDemoInvite } from '@/lib/demoAuth'
+import { pageInvite, shellData } from '@/lib/hydrocore/shellData'
 import AppShell from '../AppShell'
 import LibraryPreview from '../LibraryPreview'
 
@@ -10,11 +9,9 @@ export const metadata: Metadata = { title: 'Library · HydroCore', robots: { ind
 
 // Library overview: one card per reference section.
 export default async function LibraryPage() {
-  const invite = await currentDemoInvite()
+  const invite = await pageInvite()
   if (!invite) redirect('/hydrocore/demo')
-  const projects = await prisma.demoProject.findMany({
-    where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, updatedAt: true },
-  })
+  const { projects } = await shellData(invite.id)
   return (
     <AppShell label={invite.label} projects={projects} active="library">
       <main className="mx-auto flex w-full max-w-none flex-col 2xl:px-14 gap-6 px-4 py-8 sm:px-6 lg:px-10">

@@ -12,7 +12,8 @@ import HydroCoreTeaser from '@/components/home/HydroCoreTeaser'
 import SeasonGreeting from '@/components/home/SeasonGreeting'
 import { promoteDueNews } from '@/lib/scheduling'
 
-export const dynamic = 'force-dynamic'
+// Served from cache and refreshed in the background; saving or publishing an article refreshes it at once (lib/refreshHome.ts)
+export const revalidate = 300
 
 export const metadata: Metadata = {
   title: { absolute: 'HydroMetInsight: Hydrometallurgy & Battery Recycling News' },
@@ -28,131 +29,54 @@ export const metadata: Metadata = {
   },
 }
 
-async function getFeaturedNews() {
-  // Get main featured news
-  const mainFeatured = await prisma.news.findFirst({
-    where: { 
-      published: true,
-      featuredType: 'main',
-    },
-    include: {
-      category: true,
-      author: true,
-    },
-  })
-
-  // Get secondary featured news (3 items)
-  const secondaryFeatured = await prisma.news.findMany({
-    where: { 
-      published: true,
-      featuredType: {
-        in: ['secondary1', 'secondary2', 'secondary3'],
-      },
-    },
-    include: {
-      category: true,
-      author: true,
-    },
-    orderBy: { 
-      featuredType: 'asc', // secondary1, secondary2, secondary3 order
-    },
-    take: 3,
-  })
-
-  // If we have featured news, return them
-  if (mainFeatured || secondaryFeatured.length > 0) {
-    const featuredNews = []
-    if (mainFeatured) {
-      featuredNews.push(mainFeatured)
-    }
-    featuredNews.push(...secondaryFeatured)
-    
-    // Fill remaining slots with latest news if needed
-    if (featuredNews.length < 4) {
-      const featuredIds = featuredNews.map(n => n.id)
-      const latestNews = await prisma.news.findMany({
-        where: { 
-          published: true,
-          ...(featuredIds.length > 0 && {
-            id: {
-              notIn: featuredIds,
-            },
-          }),
-        },
-        include: {
-          category: true,
-          author: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 4 - featuredNews.length,
-      })
-      featuredNews.push(...latestNews)
-    }
-    return featuredNews.slice(0, 4)
-  }
-
-  // Fallback to latest news if no featured news
-  const news = await prisma.news.findMany({
+// Only what the cards show. The article text stays out: with it the page weighed over 1 MB.
+async function getNews() {
+  return prisma.news.findMany({
     where: { published: true },
-    include: {
-      category: true,
-      author: true,
-    },
     orderBy: { createdAt: 'desc' },
-    take: 4,
+    select: { id: true, slug: true, title: true, excerpt: true, imageUrl: true, heroImageUrl: true, featuredType: true, createdAt: true, category: { select: { name: true } } },
   })
-  return news
 }
 
-async function getAllNews() {
-  const news = await prisma.news.findMany({
-    where: { published: true },
-    include: {
-      category: true,
-      author: true,
-    },
-    orderBy: { createdAt: 'desc' },
-  })
-  return news
+/** Main headline first, then the three secondary ones, then the latest articles until there are four. */
+function headlines<T extends { id: string; featuredType: string | null }>(news: T[]): T[] {
+  const picked = ['main', 'secondary1', 'secondary2', 'secondary3'].flatMap((type) => news.find((n) => n.featuredType === type) ?? [])
+  return [...picked, ...news.filter((n) => !picked.includes(n))].slice(0, 4)
 }
 
 async function getTechInsights() {
-  const insights = await prisma.techInsight.findMany({
+  return prisma.techInsight.findMany({
     where: { published: true },
     orderBy: { createdAt: 'desc' },
     take: 3,
+    select: { id: true, slug: true, title: true, excerpt: true, imageUrl: true },
   })
-  return insights
 }
 
 async function getEvents() {
   // Only show upcoming or ongoing events (same rule as the /events page)
-  const events = await prisma.event.findMany({
+  return prisma.event.findMany({
     where: {
       published: true,
       ...upcomingEventsWhere(),
     },
     orderBy: { startDate: 'asc' },
     take: 20,
+    select: { id: true, slug: true, title: true, description: true, location: true, startDate: true, endDate: true, imageUrl: true },
   })
-  return events
 }
 
 async function getSponsors() {
-  const sponsors = await prisma.sponsor.findMany({
+  return prisma.sponsor.findMany({
     where: { active: true },
     orderBy: { createdAt: 'desc' },
   })
-  return sponsors
 }
 
 export default async function Home() {
   await promoteDueNews()
-  const latestNews = await getFeaturedNews()
-  const allNews = await getAllNews()
-  const techInsights = await getTechInsights()
-  const events = await getEvents()
-  const sponsors = await getSponsors()
+  const [allNews, techInsights, events, sponsors] = await Promise.all([getNews(), getTechInsights(), getEvents(), getSponsors()])
+  const latestNews = headlines(allNews)
 
   const baseUrl = SITE_URL
 

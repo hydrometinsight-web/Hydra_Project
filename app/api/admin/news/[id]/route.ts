@@ -1,3 +1,4 @@
+import { refreshHome } from '@/lib/refreshHome'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { sanitizeString, sanitizeSlug, sanitizeHtml, validateUrl } from '@/lib/validation'
@@ -172,6 +173,7 @@ export async function PUT(
       },
     })
 
+    refreshHome()
     return NextResponse.json(news)
   } catch (error: any) {
     console.error('Error updating news:', error)
@@ -213,6 +215,7 @@ export async function DELETE(
       where: { id: params.id },
     })
 
+    refreshHome()
     return NextResponse.json({ message: 'News deleted successfully' })
   } catch (error: any) {
     console.error('Error deleting news:', error)

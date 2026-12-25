@@ -1,9 +1,9 @@
 import { SITE_URL } from '@/lib/site'
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
-import Script from 'next/script'
 import './globals.css'
 import LayoutWrapper from '@/components/LayoutWrapper'
+import AdSenseTag from '@/components/AdSenseTag'
 import AnalyticsTracker from '@/components/AnalyticsTracker'
 import { Analytics } from '@vercel/analytics/next'
 import { SpeedInsights } from '@vercel/speed-insights/next'
@@ -99,12 +99,7 @@ export default function RootLayout({
       <head>
         <link rel="alternate" type="application/rss+xml" title="HydroMetInsight news" href="/rss.xml" />
         <meta name="google-adsense-account" content="ca-pub-2342049878330495" />
-        <Script
-          async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2342049878330495"
-          crossOrigin="anonymous"
-          strategy="beforeInteractive"
-        />
+        <AdSenseTag />
       </head>
       <body className={inter.className}>
         <AnalyticsTracker />

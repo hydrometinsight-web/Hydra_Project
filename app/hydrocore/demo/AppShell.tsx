@@ -5,8 +5,7 @@ import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
 import SidebarFrame from './SidebarFrame'
 import NavGroup from './NavGroup'
-import { prisma } from '@/lib/prisma'
-import { currentDemoInvite } from '@/lib/demoAuth'
+import { pageInvite, shellData } from '@/lib/hydrocore/shellData'
 import { sanitizeSettings, initials } from '@/lib/hydrocore/settings'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import './hc-light.css'
@@ -32,7 +31,7 @@ const ago = (d: Date) => {
 
 /** Signed-in layout: projects and tools in a left column, the page on the right. */
 export default async function AppShell({ label, projects, active, compact = false, children }: { label: string; projects: P[]; active?: string; compact?: boolean; children: React.ReactNode }) {
-  const invite = await currentDemoInvite().catch(() => null)
+  const invite = await pageInvite().catch(() => null)
   const st = sanitizeSettings(invite?.settings)
   const who = st.name || label
   const sub = st.name ? [st.role, st.company].filter(Boolean).join(' · ') || label : 'Set up your profile'
@@ -41,18 +40,7 @@ export default async function AppShell({ label, projects, active, compact = fals
   const pref = cookies().get('hc_sidebar')?.value
   const sidebarOpen = pref ? pref === 'open' : !compact
   // Last five flowsheets, drawings and calculations for the sidebar
-  const drawings = invite
-    ? ((await prisma.demoDrawing
-        .findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, take: 5, select: { id: true, name: true, kind: true, updatedAt: true } })
-        .catch(() => [])) as { id: string; name: string; kind: string; updatedAt: Date }[])
-    : []
-  const drawingCount = invite ? await prisma.demoDrawing.count({ where: { inviteId: invite.id } }).catch(() => 0) : 0
-  const calcs = invite
-    ? ((await prisma.demoCalc
-        .findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, take: 5, select: { id: true, name: true, tool: true, updatedAt: true } })
-        .catch(() => [])) as { id: string; name: string; tool: string; updatedAt: Date }[])
-    : []
-  const calcCount = invite ? await prisma.demoCalc.count({ where: { inviteId: invite.id } }).catch(() => 0) : 0
+  const { drawings, drawingCount, calcs, calcCount } = invite ? await shellData(invite.id) : { drawings: [], drawingCount: 0, calcs: [], calcCount: 0 }
   const recent = [
     ...projects.slice(0, 5).map((p) => ({ id: p.id, name: p.name, kind: 'Flowsheet', href: `/hydrocore/demo/p/${p.id}`, at: new Date(p.updatedAt) })),
     ...drawings.map((d) => ({ id: d.id, name: d.name, kind: d.kind === 'pid' ? 'P&ID' : 'PFD', href: `/hydrocore/demo/d/${d.id}`, at: new Date(d.updatedAt) })),

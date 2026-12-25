@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { cookies } from 'next/headers'
-import { DEMO_COOKIE, demoInviteFromToken } from '@/lib/demoAuth'
+import { early, pageInvite, pageInviteId, shellData } from '@/lib/hydrocore/shellData'
 import DemoLogin from './DemoLogin'
 import DemoSignOut from './DemoSignOut'
 import { Logo, Badge } from './ui'
@@ -13,9 +12,9 @@ import { prisma } from '@/lib/prisma'
 
 export const dynamic = 'force-dynamic'
 
-export async function generateMetadata(): Promise<Metadata> {
-  const invite = await demoInviteFromToken(cookies().get(DEMO_COOKIE)?.value)
-  return { title: { absolute: invite ? 'HydroCore' : 'Sign in · HydroCore' }, robots: { index: false, follow: false } }
+// No database here: the page, and its opening animation, cannot start before the metadata is ready
+export function generateMetadata(): Metadata {
+  return { title: { absolute: pageInviteId() ? 'HydroCore' : 'Sign in · HydroCore' }, robots: { index: false, follow: false } }
 }
 
 function Flowsheet() {
@@ -184,33 +183,24 @@ const POINTS = [
 ]
 
 export default async function HydroCoreDemoPage() {
-  const invite = await demoInviteFromToken(cookies().get(DEMO_COOKIE)?.value)
+  const id = pageInviteId()
+  const inviteRead = pageInvite()
+  const votesRead = id ? early(Promise.all([
+    prisma.demoToolVote.groupBy({ by: ['slug'], _count: { _all: true } }).catch(() => []),
+    prisma.demoToolVote.findMany({ where: { inviteId: id }, select: { slug: true } }).catch(() => []),
+  ])) : null
+  const invite = await inviteRead
 
   if (invite) {
-    const [projects, drawings, calcs, voteRows, myVotes] = await Promise.all([
-      prisma.demoProject.findMany({
-        where: { inviteId: invite.id },
-        orderBy: { updatedAt: 'desc' },
-        select: { id: true, name: true, updatedAt: true },
-      }),
-      prisma.demoDrawing.findMany({
-        where: { inviteId: invite.id },
-        orderBy: { updatedAt: 'desc' },
-        take: 3,
-        select: { id: true, name: true, kind: true, updatedAt: true },
-      }),
-      prisma.demoCalc.findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, take: 3, select: { id: true, name: true, tool: true, updatedAt: true } }).catch(() => []),
-      prisma.demoToolVote.groupBy({ by: ['slug'], _count: { _all: true } }).catch(() => []),
-      prisma.demoToolVote.findMany({ where: { inviteId: invite.id }, select: { slug: true } }).catch(() => []),
-    ])
+    const [{ projects, drawings, calcs }, [voteRows, myVotes]] = await Promise.all([shellData(invite.id), votesRead ?? [[], []]])
     const mine = new Set<string>((myVotes as { slug: string }[]).map((v) => v.slug))
     const votes: Record<string, { count: number; voted: boolean }> = {}
     for (const r of voteRows as unknown as { slug: string; _count: { _all: number } }[]) votes[r.slug] = { count: r._count._all, voted: mine.has(r.slug) }
     for (const s of Array.from(mine)) votes[s] ||= { count: 1, voted: true }
     const recent: Recent[] = [
-      ...(projects as { id: string; name: string; updatedAt: Date }[]).slice(0, 3).map((p) => ({ id: p.id, name: p.name, kind: 'Flowsheet', href: `/hydrocore/demo/p/${p.id}`, at: p.updatedAt })),
-      ...(drawings as { id: string; name: string; kind: string; updatedAt: Date }[]).map((d) => ({ id: d.id, name: d.name, kind: d.kind === 'pid' ? 'P&ID' : 'PFD', href: `/hydrocore/demo/d/${d.id}`, at: d.updatedAt })),
-      ...(calcs as { id: string; name: string; tool: string; updatedAt: Date }[]).map((c) => ({ id: c.id, name: c.name, kind: TOOLS.find((t) => t.slug === c.tool)?.title ?? 'Calculation', href: `/hydrocore/demo/c/${c.id}`, at: c.updatedAt })),
+      ...projects.slice(0, 3).map((p) => ({ id: p.id, name: p.name, kind: 'Flowsheet', href: `/hydrocore/demo/p/${p.id}`, at: p.updatedAt })),
+      ...drawings.map((d) => ({ id: d.id, name: d.name, kind: d.kind === 'pid' ? 'P&ID' : 'PFD', href: `/hydrocore/demo/d/${d.id}`, at: d.updatedAt })),
+      ...calcs.map((c) => ({ id: c.id, name: c.name, kind: TOOLS.find((t) => t.slug === c.tool)?.title ?? 'Calculation', href: `/hydrocore/demo/c/${c.id}`, at: c.updatedAt })),
     ]
       .sort((a, b) => b.at.getTime() - a.at.getTime())
       .slice(0, 3)

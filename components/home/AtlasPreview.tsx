@@ -1,10 +1,11 @@
 import Link from 'next/link'
-import { geoEqualEarth, geoGraticule10, geoPath } from 'd3-geo'
+import { geoEqualEarth } from 'd3-geo'
 import { feature } from 'topojson-client'
 import world from 'world-atlas/countries-110m.json'
 import { CATEGORIES, STATUS, getFacilities, getFacility } from '@/lib/atlas'
 
-// Static world map (Natural Earth 1:110m via world-atlas), Antarctica left out.
+// Static world map (Natural Earth 1:110m via world-atlas), Antarctica left out. The coastline is drawn in
+// public/atlas-land.svg (scripts/atlas-land.mjs, same size and projection); only the plants are placed here.
 const W = 720
 const H = 380
 const LAND: any = (() => {
@@ -12,9 +13,6 @@ const LAND: any = (() => {
   return { ...fc, features: fc.features.filter((f: any) => f.id !== '010') }
 })()
 const projection = geoEqualEarth().fitExtent([[8, 8], [W - 8, H - 8]], LAND)
-const path = geoPath(projection)
-const LAND_PATH = path(LAND) || ''
-const GRATICULE_PATH = path(geoGraticule10()) || ''
 const xy = (lng: number, lat: number) => projection([lng, lat]) || [-100, -100]
 
 const FEATURED = [
@@ -77,8 +75,7 @@ export default function AtlasPreview() {
             aria-label={`Map of ${all.length} plants in the HydroMetInsight Atlas`}
           >
             <rect x="0" y="0" width={W} height={H} rx="8" fill="#0f1a2e" stroke="#2a3a57" />
-            <path d={GRATICULE_PATH} fill="none" stroke="#1c2a44" strokeWidth="0.6" />
-            <path d={LAND_PATH} fill="#1f2a3d" stroke="#334155" strokeWidth="0.6" />
+            <image href="/atlas-land.svg" x="0" y="0" width={W} height={H} />
             <g>
               {all.map((f) => (
                 <circle

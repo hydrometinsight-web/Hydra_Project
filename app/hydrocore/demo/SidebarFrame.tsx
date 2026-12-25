@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { rememberShell } from './Boot'
 
 const COOKIE = 'hc_sidebar'
 
@@ -16,6 +17,7 @@ export default function SidebarFrame({ initialOpen, wide, wideFoot, narrow, narr
   useEffect(() => {
     if (toggled.current) button.current?.focus({ preventScroll: true })
   }, [open])
+  useEffect(() => rememberShell(open ? 260 : 64, !!document.querySelector('[data-hc-root].hc-light')), [open])
   function toggle() {
     const next = !open
     toggled.current = true

@@ -1,3 +1,4 @@
+import { refreshHome } from '@/lib/refreshHome'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { sanitizeString, sanitizeSlug, sanitizeHtml, validateUrl } from '@/lib/validation'
@@ -138,6 +139,7 @@ export async function POST(request: NextRequest) {
       },
     })
 
+    refreshHome()
     return NextResponse.json(news, { status: 201 })
   } catch (error: any) {
     console.error('Error creating news:', error)

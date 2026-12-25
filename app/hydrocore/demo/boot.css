@@ -1,0 +1,25 @@
+/* Opening screen of HydroCore: the logo fills with liquor until the page is ready. No script, so it runs from the first bytes. */
+.hc-boot { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; background: #0b1220; }
+.hc-boot-mark { width: min(168px, 30vw); height: auto; overflow: visible; }
+.hc-boot-word { text-align: center; animation: hc-boot-rise .6s .2s both cubic-bezier(.2, .7, .2, 1); }
+.hc-boot-word b { display: block; font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; color: #fff; }
+.hc-boot-word span { font: 12px ui-monospace, Menlo, Consolas, monospace; color: #94a3b8; }
+.hc-boot-aq { fill: #93d419; animation: hc-boot-wave 2.1s linear infinite; }
+.hc-boot-org { fill: #38bdf8; opacity: .55; animation: hc-boot-wave 3.1s linear infinite reverse; }
+.hc-boot-level { animation: hc-boot-fill 2s both cubic-bezier(.3, .1, .2, 1), hc-boot-sway 2.6s 2s ease-in-out infinite alternate; }
+.hc-boot-bub { fill: #e2ffac; opacity: 0; animation: hc-boot-bub 1.7s 1s ease-in infinite; }
+.hc-boot-bub:nth-of-type(2) { animation-delay: 1.5s; }
+.hc-boot-bub:nth-of-type(3) { animation-delay: 2.1s; }
+/* Between pages of the app: a small mark, held back a moment so quick pages do not flash */
+.hc-wait .hc-boot-mark { width: 72px; }
+.hc-wait-in { animation: hc-boot-show .25s .15s both; }
+@keyframes hc-boot-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes hc-boot-show { from { opacity: 0; } }
+@keyframes hc-boot-wave { to { transform: translateX(240px); } }
+@keyframes hc-boot-fill { from { transform: translateY(480px); } to { transform: translateY(200px); } }
+@keyframes hc-boot-sway { from { transform: translateY(200px); } to { transform: translateY(172px); } }
+@keyframes hc-boot-bub { 0% { opacity: 0; transform: none; } 25% { opacity: .8; } 100% { opacity: 0; transform: translateY(-170px); } }
+@media (prefers-reduced-motion: reduce) {
+  .hc-boot *, .hc-wait * { animation: none !important; }
+  .hc-boot-level { transform: translateY(200px); }
+}

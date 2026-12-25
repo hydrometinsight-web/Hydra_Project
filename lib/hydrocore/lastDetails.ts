@@ -3,12 +3,16 @@ import { prisma } from '@/lib/prisma'
 import { sanitizeCalcInfo, type CalcInfo } from './calcInfo'
 import { sanitizeSettings } from './settings'
 
-export async function lastDetails(inviteId: string, settings: unknown): Promise<CalcInfo> {
-  const st = sanitizeSettings(settings)
-  const [calc, project] = await Promise.all([
+/** The newest calculation and project, read from the database. */
+export function lastDetailRows(inviteId: string) {
+  return Promise.all([
     prisma.demoCalc.findFirst({ where: { inviteId }, orderBy: { createdAt: 'desc' }, select: { info: true, createdAt: true } }).catch(() => null),
     prisma.demoProject.findFirst({ where: { inviteId }, orderBy: { createdAt: 'desc' }, select: { data: true, createdAt: true } }).catch(() => null),
   ])
+}
+
+export function lastDetails([calc, project]: Awaited<ReturnType<typeof lastDetailRows>>, settings: unknown): CalcInfo {
+  const st = sanitizeSettings(settings)
   let last = sanitizeCalcInfo(calc?.info)
   if (project && (!calc || project.createdAt > calc.createdAt)) {
     const i = ((project.data || {}) as { info?: Record<string, unknown> }).info

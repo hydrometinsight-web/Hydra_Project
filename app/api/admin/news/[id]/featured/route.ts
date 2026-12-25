@@ -1,3 +1,4 @@
+import { refreshHome } from '@/lib/refreshHome'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { verifyAdminRequest } from '@/lib/adminAuth'
@@ -68,6 +69,7 @@ export async function PATCH(
       }
     }
 
+    refreshHome()
     return NextResponse.json(updatedNews)
   } catch (error: any) {
     console.error('Error updating featured status:', error)

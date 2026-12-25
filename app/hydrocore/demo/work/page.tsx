@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
-import { currentDemoInvite } from '@/lib/demoAuth'
+import { early, pageInvite, pageInviteId, shellData } from '@/lib/hydrocore/shellData'
 import AppShell from '../AppShell'
 import WorkList from './WorkList'
 import { TOOLS } from '@/lib/hydrocore/tools'
@@ -16,13 +16,17 @@ type Row = { id: string; name: string; updatedAt: Date }
 
 // Every flowsheet, drawing and calculation of this invite in one list, newest first
 export default async function WorkPage() {
-  const invite = await currentDemoInvite()
+  const id = pageInviteId()
+  if (!id) redirect('/hydrocore/demo')
+  const inviteRead = pageInvite()
+  const rowsRead = early(Promise.all([
+    shellData(id).then((d) => d.projects),
+    prisma.demoDrawing.findMany({ where: { inviteId: id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, kind: true, updatedAt: true } }),
+    prisma.demoCalc.findMany({ where: { inviteId: id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, tool: true, updatedAt: true } }),
+  ]))
+  const invite = await inviteRead
   if (!invite) redirect('/hydrocore/demo')
-  const [projects, drawings, calcs] = (await Promise.all([
-    prisma.demoProject.findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, updatedAt: true } }),
-    prisma.demoDrawing.findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, kind: true, updatedAt: true } }),
-    prisma.demoCalc.findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true, tool: true, updatedAt: true } }),
-  ])) as [Row[], (Row & { kind: string })[], (Row & { tool: string })[]]
+  const [projects, drawings, calcs] = (await rowsRead) as unknown as [Row[], (Row & { kind: string })[], (Row & { tool: string })[]]
   const items = [
     ...projects.map((p) => ({ id: p.id, name: p.name, type: 'Flowsheet', href: `/hydrocore/demo/p/${p.id}`, api: `/api/hydrocore/projects/${p.id}`, at: p.updatedAt.toISOString() })),
     ...drawings.map((d) => ({ id: d.id, name: d.name, type: d.kind === 'pid' ? 'P&ID' : 'PFD', href: `/hydrocore/demo/d/${d.id}`, api: `/api/hydrocore/drawings/${d.id}`, at: d.updatedAt.toISOString() })),

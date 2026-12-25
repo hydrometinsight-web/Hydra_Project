@@ -36,6 +36,16 @@ export async function demoInviteFromToken(token: string | undefined | null) {
   }
 }
 
+/** Invite id in a valid session cookie. Not proof of access: the invite may have been revoked since, so check it before showing anything. */
+export function inviteIdFromToken(token: string | undefined | null): string | null {
+  if (!token) return null
+  try {
+    return (jwt.verify(token, getJwtSecret(), { audience: AUDIENCE }) as { inv: string }).inv || null
+  } catch {
+    return null
+  }
+}
+
 /** The signed-in demo invite for a route handler or server component, or null. */
 export async function currentDemoInvite() {
   const { cookies } = await import('next/headers')

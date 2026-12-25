@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
+import { early, pageInviteId } from '@/lib/hydrocore/shellData'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeFlowsheet } from '@/lib/hydrocore/flowsheet'
 import { sanitizeSettings } from '@/lib/hydrocore/settings'
@@ -11,9 +12,12 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'PFD & P&ID · HydroCore', robots: { index: false, follow: false } }
 
 export default async function DrawingPage({ params }: { params: { id: string } }) {
+  const id = pageInviteId()
+  if (!id) redirect('/hydrocore/demo')
+  const drawingRead = early(prisma.demoDrawing.findFirst({ where: { id: params.id, inviteId: id } }))
   const invite = await currentDemoInvite()
   if (!invite) redirect('/hydrocore/demo')
-  const dr = await prisma.demoDrawing.findFirst({ where: { id: params.id, inviteId: invite.id } })
+  const dr = await drawingRead
   if (!dr) redirect('/hydrocore/demo/tools/pfd-pid')
   const kind: DrawingKind = dr.kind === 'pid' ? 'pid' : 'pfd'
   const [projects, pfds, linked] = await Promise.all([
