@@ -10,8 +10,9 @@ const textLength = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/
 export const isThinEvent = (description: string) => textLength(description || '') < MIN_EVENT_DESCRIPTION_CHARS
 export const isThinCategory = (publishedCount: number) => publishedCount < MIN_CATEGORY_ARTICLES
 
-// Facility pages are short data sheets; they stay useful to visitors but out of the index.
-export const FACILITY_PAGES_INDEXED = false
+// Facility pages are short data sheets. They were out of the index from 13 to 26 December 2026;
+// people do find them in Google by plant and company name, so they are indexed again.
+export const FACILITY_PAGES_INDEXED = true
 
 export const NOINDEX = { index: false, follow: true } as const
 
