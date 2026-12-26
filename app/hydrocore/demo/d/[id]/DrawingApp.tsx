@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../../hc-light.css'
@@ -340,8 +341,8 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
   return (
     <div data-hc-root className={`flex h-screen flex-col bg-[#0b1220] text-slate-200 ${settings.theme === 'light' ? 'hc-light' : ''}`}>
       <header className="flex h-11 shrink-0 items-center gap-1.5 border-b border-[#1f2b45] pl-2 pr-2">
-        <Link href={LIST} onClick={leave} title="All drawings" aria-label="All drawings" className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#93D419] hover:brightness-110">
-          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0b1220" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6M10 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-10V3" /></svg>
+        <Link href={LIST} onClick={leave} title="All drawings" aria-label="All drawings" className="mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-md hover:bg-white/10">
+          <Image src="/logo1.png" alt="" width={28} height={28} priority className="h-7 w-7 object-contain" />
         </Link>
         <FileMenu name={name} auto={auto} onAuto={setAuto} onSave={() => { void store() }} onSaveAs={saveAs} onDownload={download} onOpenFile={(f) => { void openFile(f) }} asking={asking} onAsk={setAsking} onClose={() => { void close() }} />
         <input

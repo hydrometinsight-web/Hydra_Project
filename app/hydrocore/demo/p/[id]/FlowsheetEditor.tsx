@@ -1,6 +1,7 @@
 'use client'
 
 import { openDrawing } from '@/lib/hydrocore/tabs'
+import Image from 'next/image'
 import Link from 'next/link'
 import '../../hc-light.css'
 import { ToolVersion } from '../../ui'
@@ -192,9 +193,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
       {/* Header */}
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[#1f2b45] px-4">
         <Link href="/hydrocore/demo" className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#93D419]">
-            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0b1220" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6M10 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-10V3" /></svg>
-          </span>
+          <Image src="/logo1.png" alt="" width={32} height={32} priority className="h-8 w-8 object-contain" />
           <span className="hidden font-extrabold text-white sm:inline">HydroCore</span>
         </Link>
         <ToolVersion slug="mass-balance" />
