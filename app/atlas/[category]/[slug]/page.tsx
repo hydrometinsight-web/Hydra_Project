@@ -9,7 +9,8 @@ import world from 'world-atlas/countries-110m.json'
 import { prisma } from '@/lib/prisma'
 import { FACILITY_PAGES_INDEXED, NOINDEX } from '@/lib/thinContent'
 import { SITE_URL } from '@/lib/site'
-import { getFacilities, getFacility, formatCapacity, STATUS, COMPANY_TYPE, PROCESS, categoryById, facilityHref } from '@/lib/atlas'
+import Profile from './Profile'
+import { getFacilities, getFacility, getProfile, formatCapacity, STATUS, COMPANY_TYPE, PROCESS, categoryById, facilityHref } from '@/lib/atlas'
 
 export const revalidate = 600
 
@@ -25,13 +26,14 @@ function load(params: { category: string; slug: string }) {
 export function generateMetadata({ params }: { params: { category: string; slug: string } }): Metadata {
   const f = load(params)
   if (!f) return { title: 'Facility not found' }
-  const title = `${f.name} – ${f.company}`
-  const description = `${STATUS[f.status].label} ${categoryById(f.category).label.toLowerCase()} facility in ${f.city}, ${f.country}. ${f.summary}`.slice(0, 300)
+  const profile = getProfile(f.slug)
+  const title = profile?.seoTitle ?? `${f.name} – ${f.company}`
+  const description = profile?.seoDescription ?? `${STATUS[f.status].label} ${categoryById(f.category).label.toLowerCase()} facility in ${f.city}, ${f.country}. ${f.summary}`.slice(0, 300)
   return {
-    title,
+    title: profile ? { absolute: title } : title,
     description,
     alternates: { canonical: facilityHref(f) },
-    ...(FACILITY_PAGES_INDEXED ? {} : { robots: NOINDEX }),
+    ...(FACILITY_PAGES_INDEXED || profile ? {} : { robots: NOINDEX }),
     openGraph: { title, description, url: `${SITE_URL}${facilityHref(f)}`, type: 'article' },
   }
 }
@@ -78,6 +80,7 @@ export default async function FacilityPage({ params }: { params: { category: str
   const news = await relatedNews(f.newsKeywords)
   const siblings = getFacilities(f.category).filter((o) => o.slug !== f.slug && (o.parent || o.company) === (f.parent || f.company))
   const cap = formatCapacity(f)
+  const profile = getProfile(f.slug)
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -142,15 +145,17 @@ export default async function FacilityPage({ params }: { params: { category: str
               ))}
             </dl>
 
-            <h2 className="mt-8 text-lg font-bold text-gray-900">Sources</h2>
-            <ul className="mt-2 space-y-1.5 text-sm">
-              {f.sources.map((s) => (
-                <li key={s.url}>
+            {profile && <Profile p={profile} />}
+
+            <h2 className="mt-10 text-lg font-bold text-gray-900">Sources</h2>
+            <ol className={`mt-2 space-y-1.5 text-sm ${profile ? 'list-decimal pl-5' : ''}`}>
+              {f.sources.map((s, i) => (
+                <li key={s.url} id={`source-${i + 1}`} className="scroll-mt-24">
                   <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-lime-700 hover:underline">{s.title}</a>
                   {s.date ? <span className="text-gray-500"> · {s.date}</span> : null}
                 </li>
               ))}
-            </ul>
+            </ol>
             {f.website && (
               <p className="mt-4 text-sm">
                 Company website:{' '}
@@ -174,6 +179,17 @@ export default async function FacilityPage({ params }: { params: { category: str
                       <Link href={`/haber/${n.slug}`} className="text-sm font-medium text-gray-900 hover:text-lime-700">{n.title}</Link>
                       <div className="text-xs text-gray-500">{format(n.createdAt, 'd MMM yyyy', { locale: enUS })}</div>
                     </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {profile && (
+              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-gray-900">Read next</h2>
+                <ul className="mt-3 space-y-2 text-sm">
+                  {profile.related.map((r) => (
+                    <li key={r.href}><Link href={r.href} className="text-gray-900 hover:text-lime-700">{r.label}</Link></li>
                   ))}
                 </ul>
               </div>

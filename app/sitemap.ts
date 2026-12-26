@@ -2,7 +2,7 @@ import { hubTopics } from '@/lib/topics'
 import { SITE_URL } from '@/lib/site'
 import { MetadataRoute } from 'next'
 import { prisma } from '@/lib/prisma'
-import { getFacilities, CATEGORIES, facilityHref } from '@/lib/atlas'
+import { getFacilities, getProfile, CATEGORIES, facilityHref } from '@/lib/atlas'
 import { FACILITY_PAGES_INDEXED, NON_EDITORIAL_CATEGORY_SLUGS, isThinCategory, isThinEvent } from '@/lib/thinContent'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -64,7 +64,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly' as const,
       priority: 0.8,
     })),
-    ...(FACILITY_PAGES_INDEXED ? getFacilities() : []).map((f) => ({
+    ...getFacilities().filter((f) => FACILITY_PAGES_INDEXED || getProfile(f.slug)).map((f) => ({
       url: `${baseUrl}${facilityHref(f)}`,
       lastModified: new Date(f.lastVerified),
       changeFrequency: 'monthly' as const,

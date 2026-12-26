@@ -2,12 +2,16 @@ import { FACILITIES as BATTERY } from './facilities'
 import { REE_FACILITIES } from './rare-earths'
 import { HPAL_FACILITIES } from './hpal'
 import { CATEGORIES, STATUS } from './categories'
+import { PROFILES } from './profiles'
 import type { Facility, FacilityCategoryId } from './types'
 
 const FACILITIES: Facility[] = [...BATTERY, ...REE_FACILITIES, ...HPAL_FACILITIES]
 
 export * from './types'
 export * from './categories'
+export type { FacilityProfile, Para } from './profiles'
+
+export const getProfile = (slug: string) => PROFILES[slug]
 
 // Data access goes through these functions so the source can move from the
 // static file to the database (with an admin editor) without touching pages.
