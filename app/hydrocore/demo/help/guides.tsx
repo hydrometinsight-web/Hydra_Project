@@ -1,0 +1,20 @@
+'use client'
+
+import dynamic from 'next/dynamic'
+
+/** Guides by tool. Each body has sections with ids "guide-<name>". */
+export const GUIDES: Record<string, { title: string; Body: React.ComponentType }> = {
+  'ree-separation': { title: 'How to use REE separation', Body: dynamic(() => import('./ReeGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
+}
+
+/** Scrolls to a section; the text loads on first use, so it waits until the section exists. Returns a cancel function. */
+export function showSection(root: () => ParentNode | null | undefined, name: string) {
+  if (!name) return () => {}
+  let tries = 0
+  const t = window.setInterval(() => {
+    const el = root()?.querySelector(`#guide-${CSS.escape(name)}`)
+    if (el) el.scrollIntoView({ block: 'start' })
+    if (el || ++tries > 40) window.clearInterval(t)
+  }, 100)
+  return () => window.clearInterval(t)
+}

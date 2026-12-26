@@ -38,7 +38,7 @@ export default function ReeGuide() {
             <>Set the <B>purity</B> you need for each product.</>,
             <>Read <B>Stages to install</B>, then try other rows in &ldquo;Fewer stages or less reagent&rdquo;.</>,
           ]} />
-          <p>Inputs are saved as you type, so you can close this guide and open it again at any time.</p>
+          <p>Inputs are saved as you type, so you can close this guide and open it again at any time. To read it beside the tool or on a second screen, open it in a separate window with the arrow next to &ldquo;How to use&rdquo;.</p>
           <Cascade />
         </Sec>
 
