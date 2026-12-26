@@ -20,7 +20,7 @@ export async function GET() {
   return NextResponse.json({ drawings })
 }
 
-// body: { kind: 'pfd' | 'pid', name?, from?: 'blank' | 'project' | 'pfd', projectId?, pfdId?, client?, drawn? }
+// body: { kind: 'pfd' | 'pid', name?, from?: 'blank' | 'project' | 'pfd' | 'data', projectId?, pfdId?, data?, client?, drawn? }
 export async function POST(req: NextRequest) {
   const invite = await currentDemoInvite()
   if (!invite) return NextResponse.json({ error: 'Sign in with your invite code.' }, { status: 401 })
@@ -33,6 +33,19 @@ export async function POST(req: NextRequest) {
   let projectId: string | null = null
   let extras: { customs?: CustomSym[]; logo?: string } = {}
   let name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, 80)
+
+  // Save as, and a drawing file from the user's computer: the whole document comes with the request
+  if (body.from === 'data') {
+    if (JSON.stringify(body.data ?? null).length > 900_000) return NextResponse.json({ error: 'This drawing is too large to save.' }, { status: 413 })
+    const doc = sanitizeDoc(body.data, kind)
+    if (!doc) return NextResponse.json({ error: 'This is not a HydroCore drawing.' }, { status: 400 })
+    const own = typeof body.projectId === 'string' ? await prisma.demoProject.findFirst({ where: { id: body.projectId, inviteId: invite.id }, select: { id: true } }) : null
+    const d = await prisma.demoDrawing.create({
+      data: { inviteId: invite.id, name: name || (kind === 'pfd' ? 'Untitled PFD' : 'Untitled P&ID'), kind, projectId: own?.id ?? null, data: doc as unknown as Prisma.InputJsonValue },
+      select: { id: true },
+    })
+    return NextResponse.json({ id: d.id }, { status: 201 })
+  }
 
   if (body.from === 'project' && typeof body.projectId === 'string') {
     const project = await prisma.demoProject.findFirst({ where: { id: body.projectId, inviteId: invite.id } })

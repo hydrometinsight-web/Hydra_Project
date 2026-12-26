@@ -1,5 +1,6 @@
 'use client'
 
+import { openDrawing } from '@/lib/hydrocore/tabs'
 import Link from 'next/link'
 import '../../hc-light.css'
 import { ToolVersion } from '../../ui'
@@ -217,7 +218,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           onClick={async () => {
             const r = await fetch('/api/hydrocore/drawings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'pfd', from: 'project', projectId: id }) }).catch(() => null)
             const j = r && r.ok ? await r.json().catch(() => null) : null
-            if (j?.id) window.location.assign(`/hydrocore/demo/d/${j.id}`)
+            if (j?.id) openDrawing(j.id)
             else window.alert('Could not create the PFD.')
           }}
           className="ml-auto hidden h-8 rounded-md border border-[#93D419]/50 px-3 text-xs font-semibold text-[#93D419] hover:bg-[#93D419]/10 lg:block"

@@ -1,3 +1,4 @@
+import { tabFor } from '@/lib/hydrocore/tabs'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { early, pageInvite, pageInviteId, shellData } from '@/lib/hydrocore/shellData'
@@ -154,7 +155,7 @@ function RecentWork({ items }: { items: Recent[] }) {
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((r) => (
             <li key={r.id}>
-              <Link href={r.href} className="flex items-center gap-3 rounded-2xl border border-[#1f2b45] bg-[#111c33] px-4 py-3.5 hover:border-[#93D419]">
+              <Link href={r.href} {...tabFor(r.href)} className="flex items-center gap-3 rounded-2xl border border-[#1f2b45] bg-[#111c33] px-4 py-3.5 hover:border-[#93D419]">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0b1220] text-[#93D419]" aria-hidden="true">
                   {r.kind === 'Flowsheet' ? (
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h5v4H4zM15 14h5v4h-5zM9 8h4v8h2" /></svg>

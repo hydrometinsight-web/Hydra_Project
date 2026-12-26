@@ -16,7 +16,7 @@ const ALIGN: [AlignTo, string][] = [['left', 'Align left'], ['centre', 'Align ce
 function B({ icon, on, off, onClick, title, danger, accent, children }: { icon?: IconName; on?: boolean; off?: boolean; onClick: () => void; title: string; danger?: boolean; accent?: boolean; children?: React.ReactNode }) {
   return (
     <button type="button" title={title} aria-label={children ? undefined : title} aria-pressed={on} disabled={off} onClick={onClick}
-      className={`flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md font-semibold disabled:opacity-40 ${children ? 'px-2' : 'w-7 justify-center'} ${on ? 'bg-[#93D419] text-[#0b1220]' : accent ? 'border border-[#93D419]/60 text-[#93D419] hover:bg-[#93D419]/10' : danger ? 'text-red-300 hover:bg-red-500/10' : 'text-slate-300 hover:bg-white/10'}`}>
+      className={`flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg font-semibold disabled:opacity-40 ${children ? 'px-2' : 'w-7 justify-center'} ${on ? 'bg-[#93D419] text-[#0b1220]' : accent ? 'border border-[#93D419]/60 text-[#93D419] hover:bg-[#93D419]/10' : danger ? 'text-red-300 hover:bg-red-500/10' : 'text-slate-300 hover:bg-white/10'}`}>
       {icon && <Icon n={icon} />}{children}
     </button>
   )
@@ -51,10 +51,10 @@ export default function Toolbar(p: ToolbarProps) {
     window.addEventListener('pointerdown', off, true); window.addEventListener('keydown', off)
     return () => { window.removeEventListener('pointerdown', off, true); window.removeEventListener('keydown', off) }
   }, [menu])
-  const Item = ({ run, children, note }: { run: () => void; children: React.ReactNode; note?: string }) => <button type="button" onClick={() => { setMenu(''); run() }} className="block w-full rounded-md px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-white/10">{children}{note && <span className="block text-[10.5px] text-slate-400">{note}</span>}</button>
+  const Item = ({ run, children, note }: { run: () => void; children: React.ReactNode; note?: string }) => <button type="button" onClick={() => { setMenu(''); run() }} className="block w-full rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-white/10">{children}{note && <span className="block text-[10.5px] text-slate-400">{note}</span>}</button>
   const drop = 'absolute right-0 top-8 z-30 w-60 rounded-lg border border-[#2a3a5c] bg-[#111c33] p-1 shadow-xl'
   const T = ({ t, icon, name, title }: { t: Tool; icon: IconName; name: string; title: string }) => <B icon={icon} on={p.tool === t} onClick={() => p.onTool(t)} title={title}>{name}</B>
-  const field = 'h-7 rounded-md border border-[#1f2b45] bg-[#0b1220] px-1.5 text-xs text-slate-200'
+  const field = 'h-7 rounded-lg border border-[#1f2b45] bg-[#0b1220] px-1.5 text-xs text-slate-200'
   return (
     <div className="border-b border-[#1f2b45] bg-[#111c33] text-xs">
       <div data-row="tools" className="flex h-10 items-center gap-0.5 px-2">
@@ -75,7 +75,7 @@ export default function Toolbar(p: ToolbarProps) {
         <span className="w-10 shrink-0 text-center font-mono text-slate-300">{Math.round(p.zoom * 100)}%</span>
         <B onClick={() => p.onZoom(1.15)} title="Zoom in"><span className="text-sm leading-none">+</span></B>
         <div className="relative" data-menu><B icon="fit" on={menu === 'fit'} onClick={() => setMenu(menu === 'fit' ? '' : 'fit')} title="Fit to the window">Fit ▾</B>
-          {menu === 'fit' && <div className={drop}><Item run={p.onFit} note="The whole paper with its frame">Fit sheet</Item><Item run={p.onFitWidth} note="Larger; scroll to see the rest">Fit width</Item><button type="button" disabled={p.empty} onClick={() => { setMenu(''); p.onFitDrawing() }} className="block w-full rounded-md px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-white/10 disabled:opacity-40">Fit drawing<span className="block text-[10.5px] text-slate-400">Only the part that is drawn, as large as possible</span></button></div>}</div>
+          {menu === 'fit' && <div className={drop}><Item run={p.onFit} note="The whole paper with its frame">Fit sheet</Item><Item run={p.onFitWidth} note="Larger; scroll to see the rest">Fit width</Item><button type="button" disabled={p.empty} onClick={() => { setMenu(''); p.onFitDrawing() }} className="block w-full rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-white/10 disabled:opacity-40">Fit drawing<span className="block text-[10.5px] text-slate-400">Only the part that is drawn, as large as possible</span></button></div>}</div>
         <Sep />
         <div className="relative" data-menu><B icon="export" on={menu === 'export'} onClick={() => setMenu(menu === 'export' ? '' : 'export')} title="Export the sheet">Export ▾</B>
           {menu === 'export' && <div className={drop}><Item run={p.onPdf}>Print / PDF ({p.paper})</Item><Item run={p.onDxf}>DXF for AutoCAD and other CAD</Item><Item run={p.onSvg}>SVG (vector)</Item><Item run={p.onPng}>PNG image</Item></div>}</div>
@@ -85,7 +85,7 @@ export default function Toolbar(p: ToolbarProps) {
         {p.tool === 'line' ? <><Lead>Line type</Lead>{LINE_KINDS.filter((k) => p.kind === 'pid' || !k.pid).map((k) => { const s = LINE_STYLE[k.id]; return (
           <B key={k.id} on={p.lineKind === k.id} onClick={() => p.onLineKind(k.id)} title={k.label}><svg aria-hidden="true" width={24} height={8} className="shrink-0"><path d="M1 4H23" stroke="currentColor" strokeWidth={s.w} strokeDasharray={s.dash} />{s.mark && <path d={{ pneu: 'M9 7L11 1M13 7L15 1', data: 'M10 4a2 2 0 1 0 4 0 2 2 0 1 0-4 0', cap: 'M9.5 1.5l5 5M14.5 1.5l-5 5' }[s.mark]} fill="none" stroke="currentColor" strokeWidth={1.2} />}</svg>{LINE_NAME[k.id]}</B>) })}</>
         : p.tool === 'mark' ? <><Lead>Shape</Lead>{MARKS.map(([m, l, ic]) => <B key={m} icon={ic} on={p.markType === m} onClick={() => p.onMarkType(m)} title={l}>{l}</B>)}<Sep /><Lead>Colour</Lead>
-          {(['red', 'blue', 'ink'] as const).map((c) => <button key={c} type="button" title={{ red: 'Red', blue: 'Blue', ink: 'Black' }[c]} aria-label={{ red: 'Red', blue: 'Blue', ink: 'Black' }[c]} aria-pressed={p.markColor === c} onClick={() => p.onMarkColor(c)} className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${p.markColor === c ? 'bg-[#93D419]' : 'hover:bg-white/10'}`}><span className="h-4 w-4 rounded-full border-2 border-white" style={{ background: MARK_COLOR[c] }} /></button>)}</>
+          {(['red', 'blue', 'ink'] as const).map((c) => <button key={c} type="button" title={{ red: 'Red', blue: 'Blue', ink: 'Black' }[c]} aria-label={{ red: 'Red', blue: 'Blue', ink: 'Black' }[c]} aria-pressed={p.markColor === c} onClick={() => p.onMarkColor(c)} className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${p.markColor === c ? 'bg-[#93D419]' : 'hover:bg-white/10'}`}><span className="h-4 w-4 rounded-full border-2 border-white" style={{ background: MARK_COLOR[c] }} /></button>)}</>
         : p.count > 0 ? <><Lead>{p.title}</Lead>
           {p.items > 0 && <><B icon="rotate" onClick={p.onRotate} title="Rotate 90° (R)">Rotate</B><B icon="mirror" off={!p.canMirror} onClick={p.onMirror} title="Mirror (M)">Mirror</B></>}
           {p.canSize && <><Sep /><Lead>Size</Lead><B onClick={() => p.onScale(-0.1)} title="Smaller"><span className="text-sm leading-none">−</span></B><B onClick={() => p.onScale(0.1)} title="Larger"><span className="text-sm leading-none">+</span></B></>}

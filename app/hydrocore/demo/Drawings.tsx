@@ -1,9 +1,10 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import DetailsFields, { field } from './calc/DetailsFields'
 import { StartScreen, primary } from './calc/StartScreen'
+import { openDrawing } from '@/lib/hydrocore/tabs'
 import type { CalcInfo, Details } from '@/lib/hydrocore/calcInfo'
 
 type P = { id: string; name: string }
@@ -21,7 +22,10 @@ export default function Drawings({ drawings, projects, details }: { drawings: D[
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
-  async function create(e: React.FormEvent) {
+  // Drawings are edited in other tabs, so names and times are read again when this one comes back
+  useEffect(() => { window.name = 'hc-drawings'; const f = () => router.refresh(); window.addEventListener('focus', f); return () => window.removeEventListener('focus', f) }, [router])
+
+  async function create(e: React.FormEvent, close: () => void) {
     e.preventDefault()
     if (busy) return
     setBusy(true); setErr('')
@@ -31,8 +35,9 @@ export default function Drawings({ drawings, projects, details }: { drawings: D[
     }).catch(() => null)
     const j = r ? await r.json().catch(() => ({})) : {}
     if (!r || !r.ok || !j.id) { setErr(j.error || 'Could not create the drawing.'); setBusy(false); return }
-    router.push(`/hydrocore/demo/d/${j.id}`)
-    router.refresh() // drop the cached list, or going back would not show the new entry
+    openDrawing(j.id)
+    setBusy(false); close()
+    router.refresh()
   }
   const fromOptions: { id: 'blank' | 'project' | 'pfd'; label: string; off?: boolean }[] = [
     { id: 'blank', label: 'Blank sheet' },
@@ -50,8 +55,8 @@ export default function Drawings({ drawings, projects, details }: { drawings: D[
         const linked = x.projectId && projects.find((p) => p.id === x.projectId)
         return { id: x.id, name: x.name, sub: linked ? `Linked to ${linked.name}` : undefined, href: `/hydrocore/demo/d/${x.id}`, api: `/api/hydrocore/drawings/${x.id}`, at: x.updatedAt, tag: { text: x.kind === 'pid' ? 'P&ID' : 'PFD', blue: x.kind === 'pid' } }
       })}
-      form={
-        <form onSubmit={create} className="grid gap-5">
+      form={(close) => (
+        <form onSubmit={(e) => create(e, close)} className="grid gap-5">
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Drawing type">
             {(['pfd', 'pid'] as const).map((k) => (
               <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => { setKind(k); if (k === 'pfd' && from === 'pfd') setFrom(projects.length ? 'project' : 'blank') }}
@@ -86,7 +91,7 @@ export default function Drawings({ drawings, projects, details }: { drawings: D[
           <button type="submit" disabled={busy} className={primary}>{busy ? 'Opening…' : kind === 'pfd' ? 'Create PFD' : 'Create P&ID'}</button>
           <p className="text-xs leading-relaxed text-slate-400">Symbols follow ISO 10628 and ISA-5.1 in simplified form. Export to SVG, PNG or an A3 PDF.</p>
         </form>
-      }
+      )}
     />
   )
 }

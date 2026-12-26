@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import Modal from './Modal'
+import { tabFor } from '@/lib/hydrocore/tabs'
 
 export type SavedItem = { id: string; name: string; sub?: string; href: string; api: string; at: string; tag?: { text: string; blue?: boolean } }
 
@@ -15,7 +16,7 @@ type Form = React.ReactNode | ((close: () => void) => React.ReactNode)
  */
 export function StartScreen({ title, newLabel, form, listTitle, empty, items }: { title: string; newLabel: string; form: Form; listTitle: string; empty: React.ReactNode; items: SavedItem[] }) {
   const [open, setOpen] = useState(false)
-  useEffect(() => { if (!items.length) setOpen(true) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!items.length || window.location.hash === '#new') setOpen(true) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const close = useCallback(() => setOpen(false), [])
   return (
     <>
@@ -52,7 +53,7 @@ function SavedList({ items }: { items: SavedItem[] }) {
       <ul className="mt-3 divide-y divide-[#1f2b45]">
         {items.map((i) => (
           <li key={i.id} className="flex items-center gap-2">
-            <Link href={i.href} className="group flex min-w-0 flex-1 items-center gap-3 py-3">
+            <Link href={i.href} {...tabFor(i.href)} className="group flex min-w-0 flex-1 items-center gap-3 py-3">
               {i.tag && <span className={`w-10 shrink-0 text-xs font-semibold ${i.tag.blue ? 'text-[#38bdf8]' : 'text-[#93D419]'}`}>{i.tag.text}</span>}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-white group-hover:text-[#93D419]">{i.name}</span>

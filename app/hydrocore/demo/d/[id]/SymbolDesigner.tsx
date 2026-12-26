@@ -179,7 +179,7 @@ export default function SymbolDesigner({ edit, onClose, onSave }: { edit?: Custo
       <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={edit ? 'Edit symbol' : 'Draw a symbol'} className="flex max-h-full w-full max-w-[1120px] flex-col overflow-hidden rounded-2xl border border-[#2a3a5c] bg-[#111c33] text-slate-200 shadow-2xl focus:outline-none">
         <div className="flex items-center gap-3 border-b border-[#1f2b45] px-5 py-3">
           <h2 className="text-base font-bold text-white">{edit ? 'Edit symbol' : 'Draw a symbol'}</h2>
-          {leave && <span role="alert" className="ml-auto flex items-center gap-2 text-sm text-amber-300">Close without saving?<button type="button" onClick={onClose} className="rounded-md border border-red-400/40 px-2 py-1 text-xs font-semibold text-red-300 hover:bg-red-500/10">Discard</button><button type="button" onClick={() => setLeave(false)} className="rounded-md px-2 py-1 text-xs font-semibold text-slate-200 hover:bg-white/5">Keep drawing</button></span>}
+          {leave && <span role="alert" className="ml-auto flex items-center gap-2 text-sm text-amber-300">Close without saving?<button type="button" onClick={onClose} className="rounded-lg border border-red-400/40 px-2 py-1 text-xs font-semibold text-red-300 hover:bg-red-500/10">Discard</button><button type="button" onClick={() => setLeave(false)} className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-200 hover:bg-white/5">Keep drawing</button></span>}
           <button type="button" onClick={close} aria-label="Close" className={`${leave ? '' : 'ml-auto '}h-9 w-9 rounded-lg text-lg text-slate-300 hover:bg-white/5`}>×</button>
         </div>
         <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 md:grid-cols-[1fr_250px]">
@@ -213,10 +213,10 @@ export default function SymbolDesigner({ edit, onClose, onSave }: { edit?: Custo
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!ss.dash} onChange={(e) => style((s) => (e.target.checked ? { ...s, dash: true } : without(s, 'dash')))} className="accent-[#93D419]" />Dashed</label>
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!ss.thin} onChange={(e) => style((s) => (e.target.checked ? { ...s, thin: true } : without(s, 'thin')))} className="accent-[#93D419]" />Thin</label>
                   <label className="flex items-center gap-1.5">Fill<select value={ss.fill ?? ''} onChange={(e) => style((s) => (e.target.value ? { ...s, fill: e.target.value as 'paper' | 'ink' } : without(s, 'fill')))} className={`${inputCls} !w-24`}><option value="">None</option><option value="paper">White</option><option value="ink">Black</option></select></label>
-                  <button type="button" onClick={() => { if (pick) { commit({ ...work, shapes: [ss, ...work.shapes.filter((_, i) => i !== pick.i)] }); setPick({ k: 's', i: 0 }) } }} className="rounded-md border border-[#1f2b45] px-2 py-1.5 font-semibold hover:bg-white/5">Send to back</button>
+                  <button type="button" onClick={() => { if (pick) { commit({ ...work, shapes: [ss, ...work.shapes.filter((_, i) => i !== pick.i)] }); setPick({ k: 's', i: 0 }) } }} className="rounded-lg border border-[#1f2b45] px-2 py-1.5 font-semibold hover:bg-white/5">Send to back</button>
                 </>}
-                <button type="button" onClick={() => { commit({ ...work, shapes: [...work.shapes, map(ss, (p) => ({ x: p.x + 10, y: p.y + 10 }))] }); setPick({ k: 's', i: work.shapes.length }) }} className="rounded-md border border-[#1f2b45] px-2 py-1.5 font-semibold hover:bg-white/5">Duplicate</button>
-                <button type="button" onClick={remove} className="rounded-md border border-red-400/40 px-2 py-1.5 font-semibold text-red-300 hover:bg-red-500/10">Delete</button>
+                <button type="button" onClick={() => { commit({ ...work, shapes: [...work.shapes, map(ss, (p) => ({ x: p.x + 10, y: p.y + 10 }))] }); setPick({ k: 's', i: work.shapes.length }) }} className="rounded-lg border border-[#1f2b45] px-2 py-1.5 font-semibold hover:bg-white/5">Duplicate</button>
+                <button type="button" onClick={remove} className="rounded-lg border border-red-400/40 px-2 py-1.5 font-semibold text-red-300 hover:bg-red-500/10">Delete</button>
               </>}
             </div>
           </div>

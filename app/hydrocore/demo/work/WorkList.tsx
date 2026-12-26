@@ -1,5 +1,6 @@
 'use client'
 
+import { tabFor } from '@/lib/hydrocore/tabs'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -27,7 +28,7 @@ export default function WorkList({ items }: { items: Item[] }) {
       <ul className="divide-y divide-[#1f2b45] overflow-hidden rounded-2xl border border-[#1f2b45] bg-[#111c33]">
         {items.map((i) => (
           <li key={i.id} className="flex items-center gap-2 pr-3 hover:bg-white/5">
-            <Link href={i.href} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4">
+            <Link href={i.href} {...tabFor(i.href)} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4">
               <span className={`w-40 shrink-0 text-xs font-semibold ${i.type === 'Flowsheet' ? 'text-[#93D419]' : i.type === 'PFD' || i.type === 'P&ID' ? 'text-[#38bdf8]' : 'text-slate-300'}`}>{i.type}</span>
               <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{i.name}</span>
               <span className="text-xs text-slate-400">{ready ? fmt(i.at) : ''}</span>

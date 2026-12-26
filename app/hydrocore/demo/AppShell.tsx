@@ -9,6 +9,7 @@ import { pageInvite, shellData } from '@/lib/hydrocore/shellData'
 import { sanitizeSettings, initials } from '@/lib/hydrocore/settings'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import './hc-light.css'
+import { tabFor } from '@/lib/hydrocore/tabs'
 
 // Tools in the order of the Home cards
 const MENU_TOOLS = ['mass-balance', 'pfd-pid', 'slurry', 'acid', 'ccd', 'neutralisation', 'sx-staging', 'ree-separation', 'electrowinning'].flatMap((s) => {
@@ -94,7 +95,7 @@ export default async function AppShell({ label, projects, active, compact = fals
               <p className="pl-11 pr-3 pt-1 text-xs leading-relaxed text-slate-400">Your saved work will show here.</p>
             ) : (
               recent.map((r) => (
-                <Link key={r.id} href={r.href} className="group block rounded-lg py-1.5 pl-11 pr-3 hover:bg-white/5">
+                <Link key={r.id} href={r.href} {...tabFor(r.href)} className="group block rounded-lg py-1.5 pl-11 pr-3 hover:bg-white/5">
                   <span className="block truncate text-[13px] text-slate-200 group-hover:text-white">{r.name}</span>
                   <span className="block text-[11px] text-slate-400">{r.kind} · {ago(r.at)}</span>
                 </Link>
