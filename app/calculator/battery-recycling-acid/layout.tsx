@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import ToolSchema from '@/components/seo/ToolSchema'
 
 const title = 'Battery Recycling Acid Consumption Calculator'
 const description =
@@ -12,5 +13,10 @@ export const metadata: Metadata = {
 }
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return children
+  return (
+    <>
+      <ToolSchema name={title} description={description} path="/calculator/battery-recycling-acid" />
+      {children}
+    </>
+  )
 }
