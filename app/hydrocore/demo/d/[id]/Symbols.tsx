@@ -1,6 +1,8 @@
 // SVG shapes for the PFD / P&ID symbol library, drawn in each symbol's local box (see SYMBOLS in drawingModel).
 // Black line work on white paper, so exports and prints look like ordinary engineering drawings.
 
+import { SYM, type Shape } from '@/lib/hydrocore/drawingModel'
+
 export const INK = '#111827'
 // Not plain #fff: the light theme remaps svg [fill="#fff"] to dark ink, which would hide the symbols.
 export const PAPER = '#fffffe'
@@ -12,7 +14,7 @@ export function splitTag(tag: string) {
   return m ? [m[1].toUpperCase(), m[2]] : [tag, '']
 }
 
-export function SymbolShape({ id, tag = '' }: { id: string; tag?: string }) {
+export function SymbolShape({ id, tag = '', mirror }: { id: string; tag?: string; mirror?: boolean }) {
   const p = { fill: PAPER, stroke: INK, strokeWidth: sw, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
   const n = { fill: 'none', stroke: INK, strokeWidth: sw, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
   const thin = { ...n, strokeWidth: 1.2 }
@@ -398,7 +400,22 @@ export function SymbolShape({ id, tag = '' }: { id: string; tag?: string }) {
       )
     case 'text':
       return <rect x={0} y={0} width={120} height={20} fill="transparent" />
-    default:
-      return <rect x={0} y={0} width={30} height={30} {...p} />
+    default: {
+      const own = SYM[id]
+      return own?.shapes ? <OwnShapes shapes={own.shapes} mirror={mirror} /> : <rect x={0} y={0} width={30} height={30} {...p} />
+    }
   }
+}
+
+/** Line work of a symbol drawn by the user. Text stays readable when the symbol is mirrored. */
+export function OwnShapes({ shapes, mirror }: { shapes: Shape[]; mirror?: boolean }) {
+  return <g>{shapes.map((s, i) => <OwnShape key={i} s={s} mirror={mirror} />)}</g>
+}
+export function OwnShape({ s, mirror }: { s: Shape; mirror?: boolean }) {
+  const st = { fill: s.fill === 'ink' ? INK : s.fill === 'paper' ? PAPER : 'none', stroke: INK, strokeWidth: s.thin ? 1.2 : sw, strokeDasharray: s.dash ? '4 3' : undefined, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
+  if (s.t === 'rect') return <rect x={s.x} y={s.y} width={s.w} height={s.h} {...st} />
+  if (s.t === 'poly') return <path d={s.pts.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('') + (s.closed ? 'Z' : '')} {...st} />
+  if (s.t === 'curve') return <path d={`M${s.pts[0].x} ${s.pts[0].y}Q${s.pts[1].x} ${s.pts[1].y} ${s.pts[2].x} ${s.pts[2].y}`} {...st} />
+  if (s.t === 'text') return <text x={s.x} y={s.y} textAnchor="middle" fontSize={s.size} fontWeight={700} fill={INK} fontFamily="Arial, sans-serif" transform={mirror ? `matrix(-1 0 0 1 ${2 * s.x} 0)` : undefined}>{s.text}</text>
+  return <ellipse cx={s.x + s.w / 2} cy={s.y + s.h / 2} rx={s.w / 2} ry={s.h / 2} {...st} />
 }

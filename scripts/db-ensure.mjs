@@ -86,6 +86,13 @@ const statements = [
     CONSTRAINT "DemoDrawing_pkey" PRIMARY KEY ("id")
   )`,
   'CREATE INDEX IF NOT EXISTS "DemoDrawing_inviteId_updatedAt_idx" ON "DemoDrawing"("inviteId", "updatedAt")',
+  // HydroCore drawing library: own symbols, blocks and logo (Dec 2026)
+  `CREATE TABLE IF NOT EXISTS "DemoLibrary" (
+    "inviteId" TEXT NOT NULL,
+    "data" JSONB NOT NULL,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "DemoLibrary_pkey" PRIMARY KEY ("inviteId")
+  )`,
   // HydroCore saved calculations (Dec 2026)
   `CREATE TABLE IF NOT EXISTS "DemoCalc" (
     "id" TEXT NOT NULL,

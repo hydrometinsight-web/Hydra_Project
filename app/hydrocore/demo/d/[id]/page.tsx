@@ -5,8 +5,8 @@ import { early, pageInviteId } from '@/lib/hydrocore/shellData'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeFlowsheet } from '@/lib/hydrocore/flowsheet'
 import { sanitizeSettings } from '@/lib/hydrocore/settings'
-import { emptyDoc, sanitizeDoc, type DrawingKind } from '@/lib/hydrocore/drawingModel'
-import DrawingApp from './DrawingApp'
+import { emptyDoc, sanitizeDoc, sanitizeLibrary, type DrawingKind } from '@/lib/hydrocore/drawingModel'
+import DrawingLoader from './DrawingLoader'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'PFD & P&ID · HydroCore', robots: { index: false, follow: false } }
@@ -20,13 +20,14 @@ export default async function DrawingPage({ params }: { params: { id: string } }
   const dr = await drawingRead
   if (!dr) redirect('/hydrocore/demo/tools/pfd-pid')
   const kind: DrawingKind = dr.kind === 'pid' ? 'pid' : 'pfd'
-  const [projects, pfds, linked] = await Promise.all([
+  const [projects, pfds, linked, lib] = await Promise.all([
     prisma.demoProject.findMany({ where: { inviteId: invite.id }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true } }),
     prisma.demoDrawing.findMany({ where: { inviteId: invite.id, kind: 'pfd', NOT: { id: dr.id } }, orderBy: { updatedAt: 'desc' }, select: { id: true, name: true } }),
     dr.projectId ? prisma.demoProject.findFirst({ where: { id: dr.projectId, inviteId: invite.id } }) : Promise.resolve(null),
+    prisma.demoLibrary.findUnique({ where: { inviteId: invite.id } }),
   ])
   return (
-    <DrawingApp
+    <DrawingLoader
       id={dr.id}
       kind={kind}
       initialName={dr.name}
@@ -35,6 +36,7 @@ export default async function DrawingPage({ params }: { params: { id: string } }
       linkedFlowsheet={linked ? sanitizeFlowsheet(linked.data) : null}
       projects={projects}
       pfds={pfds}
+      library={sanitizeLibrary(lib?.data)}
       settings={sanitizeSettings(invite.settings)}
     />
   )

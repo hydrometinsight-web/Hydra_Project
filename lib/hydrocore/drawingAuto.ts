@@ -1,9 +1,6 @@
 // Builds a PFD sheet from a HydroCore flowsheet, and a P&ID starting point from a PFD.
 import { EQUIPMENT, UNIT_TYPES, type Flowsheet, type Unit } from './flowsheet'
-import {
-  SYM, SHEET_W, SHEET_H, FRAME, TB_H, dId, emptyDrawing, nextTag, portXY, routeLine,
-  type DItem, type DLine, type Drawing, type Pt,
-} from './drawingModel'
+import { SYM, FRAME, TB_H, dId, emptyDrawing, nextTag, portXY, routeLine, type DItem, type DLine, type Drawing, type Pt, sheetDims } from './drawingModel'
 
 /** Which PFD symbol stands for a flowsheet unit. */
 export function symbolFor(u: Unit): string {
@@ -50,7 +47,9 @@ export function orthoRoute(a: Pt, b: Pt): Pt[] {
 
 /** PFD from the flowsheet: one symbol per unit, process lines for each stream, numbered stream diamonds. */
 export function pfdFromFlowsheet(fs: Flowsheet, prev?: Drawing): Drawing {
-  const d: Drawing = { ...emptyDrawing('pfd'), ...(prev ? { title: prev.title, table: prev.table ?? true } : {}) }
+  const keepOf = prev ? { ...(prev.size ? { size: prev.size } : {}), ...(prev.revs ? { revs: prev.revs } : {}) } : {}
+  const d: Drawing = { ...emptyDrawing('pfd'), ...(prev ? { title: prev.title, table: prev.table ?? true } : {}), ...keepOf }
+  const { w: SHEET_W, h: SHEET_H } = sheetDims(prev)
   if (fs.units.length === 0) return d
   // fit the flowsheet layout into the drawing area above the stream table
   const minX = Math.min(...fs.units.map((u) => u.x)), minY = Math.min(...fs.units.map((u) => u.y))
@@ -120,7 +119,8 @@ export function pfdFromFlowsheet(fs: Flowsheet, prev?: Drawing): Drawing {
 
 /** P&ID starting point: the PFD's equipment and process lines, without stream numbers, ready for valves and instruments. */
 export function pidFromPfd(pfd: Drawing, prev?: Drawing): Drawing {
-  const d = { ...emptyDrawing('pid'), ...(prev ? { title: prev.title } : {}), table: false }
+  const size = prev?.size ?? pfd.size
+  const d: Drawing = { ...emptyDrawing('pid'), ...(prev ? { title: prev.title, ...(prev.revs ? { revs: prev.revs } : {}) } : {}), ...(size ? { size } : {}), table: false }
   const keep = pfd.items.filter((i) => i.sym !== 'stream_no')
   const ids = new Set(keep.map((i) => i.id))
   const lines = pfd.lines

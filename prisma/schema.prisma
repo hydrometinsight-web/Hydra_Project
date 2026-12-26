@@ -230,6 +230,13 @@ model DemoDrawing {
   @@index([inviteId, updatedAt])
 }
 
+// HydroCore drawing library (Dec 2026): a user's own symbols, blocks and logo, one row per invite
+model DemoLibrary {
+  inviteId  String   @id
+  data      Json
+  updatedAt DateTime @updatedAt
+}
+
 // HydroCore saved calculations (Dec 2026): one row per calculation, inputs in data
 model DemoCalc {
   id        String   @id @default(cuid())

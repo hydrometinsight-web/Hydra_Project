@@ -5,13 +5,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../../hc-light.css'
 import { ToolVersion } from '../../ui'
 import { sanitizeFlowsheet, solveBalance, type Flowsheet } from '@/lib/hydrocore/flowsheet'
-import { MAX_SHEETS, SHEET_W, FRAME, dId, emptyDrawing, nextNumber, sanitizeDoc, type DItem, type Drawing, type DrawingDoc, type DrawingKind } from '@/lib/hydrocore/drawingModel'
+import { EMPTY_LIBRARY, FRAME, MAX_SHEETS, MAX_SYMBOLS, SYM, dId, emptyDrawing, isCustomId, nextNumber, registerCustom, sanitizeDoc, sheetDims, type CustomSym, type DItem, type Drawing, type DrawingDoc, type DrawingKind, type Library } from '@/lib/hydrocore/drawingModel'
+import { oneItem, reattach, type Sel } from '@/lib/hydrocore/drawingOps'
 import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
 import DrawingEditor, { type SheetInfo } from './DrawingEditor'
+import type { PanelTab } from './ListsPanel'
+
+const newSymId = () => dId('c').replace(/[^a-z0-9_]/g, '')
+/** The symbols a document needs, taken from the ones this tab knows. */
+const customsOf = (doc: DrawingDoc): CustomSym[] => Array.from(new Set(doc.sheets.flatMap((s) => s.items.map((i) => i.sym)))).flatMap((id) => { const s = isCustomId(id) ? SYM[id] : undefined; return s?.shapes ? [{ ...s, shapes: s.shapes, portNames: s.portNames ?? [] }] : [] })
+/** Registers the drawing's own symbols and the library. A symbol changed since the drawing was made stays as drawn, under a new id. */
+function openDoc(doc: DrawingDoc, lib: Library): DrawingDoc {
+  registerCustom(lib.symbols)
+  registerCustom(lib.blocks.flatMap((b) => b.clip.customs ?? []).filter((c) => !lib.symbols.some((s) => s.id === c.id)))
+  const swap = new Map<string, string>()
+  for (const c of doc.customs ?? []) {
+    const l = lib.symbols.find((x) => x.id === c.id)
+    if (l && JSON.stringify(l) !== JSON.stringify(c)) { const id = newSymId(); swap.set(c.id, id); registerCustom([{ ...c, id }]) } else if (!l) registerCustom([c])
+  }
+  return swap.size ? { ...doc, sheets: doc.sheets.map((s) => ({ ...s, items: s.items.map((i) => (swap.has(i.sym) ? { ...i, sym: swap.get(i.sym)! } : i)) })) } : doc
+}
 
 type Ref = { id: string; name: string }
 
-export default function DrawingApp({ id, kind, initialName, initial, projectId: pid0, linkedFlowsheet, projects, pfds, settings = DEFAULT_SETTINGS }: {
+export default function DrawingApp({ id, kind, initialName, initial, projectId: pid0, linkedFlowsheet, projects, pfds, library: library0 = EMPTY_LIBRARY, settings = DEFAULT_SETTINGS }: {
   id: string
   kind: DrawingKind
   initialName: string
@@ -20,11 +37,14 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
   linkedFlowsheet: Flowsheet | null
   projects: Ref[]
   pfds: Ref[]
+  library?: Library
   settings?: HcSettings
 }) {
-  const [doc, setDoc] = useState<DrawingDoc>(initial)
+  const [doc, setDoc] = useState<DrawingDoc>(() => openDoc(initial, library0))
+  const [library, setLibrary] = useState<Library>(library0)
+  const [panel, setPanel] = useState<PanelTab | null>(null)
   const [active, setActive] = useState(initial.sheets[0].id)
-  const [focus, setFocus] = useState<{ sheet: string; tag: string; n: number } | null>(null)
+  const [focus, setFocus] = useState<{ sheet: string; sel: Sel; n: number } | null>(null)
   const sheet = doc.sheets.find((x) => x.id === active) ?? doc.sheets[0]
   const sheetIdx = doc.sheets.indexOf(sheet)
   const [name, setName] = useState(initialName)
@@ -44,7 +64,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     const t = setTimeout(async () => {
       setSave('saving')
       const r = await fetch(`/api/hydrocore/drawings/${id}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, data: doc }),
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, data: { ...doc, customs: customsOf(doc) } }),
       }).catch(() => null)
       setSave(r && r.ok ? 'saved' : 'error')
     }, 1000)
@@ -70,7 +90,9 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     const r = await fetch(`/api/hydrocore/drawings/${pfdId}`).catch(() => null)
     if (!r || !r.ok) return null
     const j = await r.json()
-    return sanitizeDoc(j.drawing?.data, 'pfd')?.sheets[0] ?? null
+    const got = sanitizeDoc(j.drawing?.data, 'pfd')
+    registerCustom((got?.customs ?? []).filter((c) => !SYM[c.id]))
+    return got?.sheets[0] ?? null
   }, [])
 
   const linkedName = projects.find((p) => p.id === projectId)?.name
@@ -83,9 +105,40 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     id: x.id, name: x.name, offpage: x.items.filter((i) => i.sym === 'offpage').map((i) => ({ tag: i.tag, toSheet: i.toSheet })),
   })), [doc])
   const go = useCallback((sid: string, tag?: string) => {
+    const it = tag ? doc.sheets.find((x) => x.id === sid)?.items.find((i) => i.sym === 'offpage' && i.tag === tag) : undefined
     setActive(sid)
-    setFocus(tag ? { sheet: sid, tag, n: Date.now() } : null)
-  }, [])
+    setFocus(it ? { sheet: sid, sel: oneItem(it.id), n: Date.now() } : null)
+  }, [doc])
+  const show = useCallback((sid: string, sel: Sel) => { setActive(sid); setFocus({ sheet: sid, sel, n: Date.now() }) }, [])
+  const patchItem = (sid: string, id: string, p: Partial<DItem>) => setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((x) => (x.id === sid ? { ...x, items: x.items.map((i) => (i.id === id ? { ...i, ...p } : i)) } : x)) }))
+
+  // ---- the user's library ----
+  const saveLibrary = async (next: Library): Promise<string | null> => {
+    const r = await fetch('/api/hydrocore/library', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) }).catch(() => null)
+    if (!r || !r.ok) { const j = r ? await r.json().catch(() => ({})) : {}; return j.error || 'Could not save. Check your connection and try again.' }
+    setLibrary(next)
+    return null
+  }
+  const saveSymbol = async (c: CustomSym): Promise<string | null> => {
+    const old = library.symbols.some((s) => s.id === c.id)
+    if (!old && library.symbols.length >= MAX_SYMBOLS) return `You can keep up to ${MAX_SYMBOLS} symbols. Delete one first.`
+    const err = await saveLibrary({ ...library, symbols: old ? library.symbols.map((s) => (s.id === c.id ? c : s)) : [...library.symbols, c] })
+    if (err) return err
+    registerCustom([c])
+    // Lines follow the nozzles of the changed symbol; an end whose nozzle is gone becomes free
+    if (old) setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((s) => {
+      const ids = new Set(s.items.filter((i) => i.sym === c.id).map((i) => i.id))
+      if (!ids.size) return s
+      const gone = (e?: { item: string; port: number }) => !!e && ids.has(e.item) && e.port >= c.ports.length
+      const lines = s.lines.map((l) => { const x = { ...l }; if (gone(x.from)) delete x.from; if (gone(x.to)) delete x.to; return x })
+      return { ...s, lines: reattach(lines, s.items, ids, lines) }
+    }) }))
+    return null
+  }
+  const setLogo = (logo?: string) => {
+    setDoc((cur) => { const { logo: _l, ...r } = cur; return logo ? { ...r, logo } : r })
+    if (logo && logo !== library.logo) void saveLibrary({ ...library, logo })
+  }
   const addSheet = () => {
     if (doc.sheets.length >= MAX_SHEETS) return
     const base = sheet.title
@@ -94,7 +147,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     for (let k = n; doc.sheets.some((x) => x.name === name); k++) name = `Sheet ${k + 1}`
     const sid = dId('s')
     const nd = emptyDrawing(kind)
-    setDoc((cur) => ({ ...cur, sheets: [...cur.sheets, { ...nd, table: false, title: { ...base, title: name, number: nextNumber(base.number, cur.sheets.map((x) => x.title.number)) }, id: sid, name }] }))
+    setDoc((cur) => ({ ...cur, sheets: [...cur.sheets, { ...nd, table: false, ...(sheet.size ? { size: sheet.size } : {}), title: { ...base, title: name, number: nextNumber(base.number, cur.sheets.map((x) => x.title.number)) }, id: sid, name }] }))
     go(sid)
     setEditing(sid)
   }
@@ -125,10 +178,10 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     const target = doc.sheets.find((x) => x.id === it.toSheet)
     if (!target || target.items.some((i) => i.sym === 'offpage' && i.tag === it.tag)) return
     const incoming = sheet.lines.some((l) => l.to?.item === it.id)
-    const x = incoming ? FRAME + 40 : SHEET_W - FRAME - 40 - 76
+    const x = incoming ? FRAME + 40 : sheetDims(target).w - FRAME - 40 - 76
     const pair: DItem = { id: dId('i'), sym: 'offpage', x, y: it.y, rot: it.rot, tag: it.tag, toSheet: sheet.id, ...(it.text ? { text: it.text } : {}) }
     setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((x) => (x.id === target.id ? { ...x, items: [...x.items, pair] } : x)) }))
-    go(target.id, it.tag)
+    show(target.id, oneItem(pair.id))
   }
   const [editing, setEditing] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
@@ -175,7 +228,16 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
         sheetNo={`${sheetIdx + 1} of ${doc.sheets.length}`}
         onGoSheet={go}
         onPair={pairConnector}
-        focusTag={focus && focus.sheet === sheet.id ? focus.tag : undefined}
+        focus={focus && focus.sheet === sheet.id ? focus : undefined}
+        doc={doc}
+        library={library}
+        onLibrary={saveLibrary}
+        onSymbol={saveSymbol}
+        onPatchItem={patchItem}
+        onShow={show}
+        onLogo={setLogo}
+        panel={panel}
+        onPanel={setPanel}
         linked={fs && result ? { fs, result } : null}
         projectId={projectId}
         projects={projects}

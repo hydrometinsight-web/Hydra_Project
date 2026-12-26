@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeFlowsheet } from '@/lib/hydrocore/flowsheet'
-import { emptyDrawing, sanitizeDoc, type Drawing, type DrawingKind } from '@/lib/hydrocore/drawingModel'
+import { docFrom, emptyDrawing, sanitizeDoc, type CustomSym, type Drawing, type DrawingKind } from '@/lib/hydrocore/drawingModel'
 import { pfdFromFlowsheet, pidFromPfd } from '@/lib/hydrocore/drawingAuto'
 
 export const dynamic = 'force-dynamic'
@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
 
   let data: Drawing = emptyDrawing(kind)
   let projectId: string | null = null
+  let extras: { customs?: CustomSym[]; logo?: string } = {}
   let name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, 80)
 
   if (body.from === 'project' && typeof body.projectId === 'string') {
@@ -44,7 +45,9 @@ export async function POST(req: NextRequest) {
   } else if (body.from === 'pfd' && typeof body.pfdId === 'string') {
     const src = await prisma.demoDrawing.findFirst({ where: { id: body.pfdId, inviteId: invite.id } })
     if (!src) return NextResponse.json({ error: 'PFD not found.' }, { status: 404 })
-    const pfd = sanitizeDoc(src.data, 'pfd')?.sheets[0] ?? emptyDrawing('pfd')
+    const doc = sanitizeDoc(src.data, 'pfd')
+    const pfd = doc?.sheets[0] ?? emptyDrawing('pfd')
+    extras = { ...(doc?.customs ? { customs: doc.customs } : {}), ...(doc?.logo ? { logo: doc.logo } : {}) }
     data = kind === 'pid' ? pidFromPfd(pfd) : pfd
     projectId = src.projectId
     if (!name) name = `${src.name.replace(/ · PFD$/, '')} · P&ID`
@@ -55,7 +58,7 @@ export async function POST(req: NextRequest) {
   data = { ...data, title: { ...data.title, date: data.title.date || today, client: text(body.client) || data.title.client, drawn: text(body.drawn) || data.title.drawn } }
 
   const d = await prisma.demoDrawing.create({
-    data: { inviteId: invite.id, name: name.slice(0, 80), kind, projectId, data: data as unknown as Prisma.InputJsonValue },
+    data: { inviteId: invite.id, name: name.slice(0, 80), kind, projectId, data: { ...docFrom(data), ...extras } as unknown as Prisma.InputJsonValue },
     select: { id: true },
   })
   return NextResponse.json({ id: d.id }, { status: 201 })

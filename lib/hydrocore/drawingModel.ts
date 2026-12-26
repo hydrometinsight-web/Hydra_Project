@@ -5,6 +5,13 @@
 
 export const SHEET_W = 1680 // A3 landscape, 4 units per mm
 export const SHEET_H = 1188
+export type PaperSize = 'A4' | 'A3' | 'A2' | 'A1'
+/** Landscape sheets, 4 units per mm. */
+export const PAPERS: Record<PaperSize, { w: number; h: number; mm: [number, number] }> = {
+  A4: { w: 1188, h: 840, mm: [297, 210] }, A3: { w: SHEET_W, h: SHEET_H, mm: [420, 297] },
+  A2: { w: 2376, h: 1680, mm: [594, 420] }, A1: { w: 3364, h: 2376, mm: [841, 594] },
+}
+export const sheetDims = (d?: { size?: PaperSize }) => PAPERS[d?.size ?? 'A3']
 export const FRAME = 24 // drawing frame inset
 export const TB_W = 400 // title block
 export const TB_H = 120
@@ -25,7 +32,19 @@ export type SymDef = {
   prefix?: string // tag prefix used when the symbol is placed, e.g. P for pumps
   pid?: true // only offered on P&IDs
   inside?: true // tag is drawn inside the symbol (instrument bubbles, connectors)
+  shapes?: Shape[] // drawn by the user in the symbol editor
+  portNames?: string[]
 }
+
+/** Line work of a user's own symbol, in the symbol's local units. */
+type ShapeStyle = { dash?: true; fill?: 'paper' | 'ink'; thin?: true }
+export type Shape = ShapeStyle & (
+  | { t: 'poly'; pts: Pt[]; closed?: true }
+  | { t: 'curve'; pts: [Pt, Pt, Pt] } // start, control, end
+  | { t: 'rect' | 'ellipse'; x: number; y: number; w: number; h: number }
+  | { t: 'text'; x: number; y: number; text: string; size: number }
+)
+export type CustomSym = { id: string; label: string; cat: SymCat; w: number; h: number; ports: [number, number][]; portNames: string[]; prefix?: string; shapes: Shape[] }
 
 const S = (id: string, label: string, cat: SymCat, w: number, h: number, ports: [number, number][], extra: Partial<SymDef> = {}): SymDef => ({ id, label, cat, w, h, ports, ...extra })
 
@@ -145,6 +164,10 @@ export const SYMBOLS: SymDef[] = [
 export const SYM: Record<string, SymDef> = Object.fromEntries(SYMBOLS.map((s) => [s.id, s]))
 export const SYM_CATS: SymCat[] = ['Vessels & tanks', 'Separation', 'Size reduction & handling', 'Hydromet units', 'Pumps & machines', 'Heat transfer', 'Valves', 'Instruments', 'Fittings', 'Annotation']
 
+/** Makes the user's own symbols known to this browser tab. Never called on the server, where users share the process. */
+export function registerCustom(list: CustomSym[] | undefined) { for (const c of list ?? []) SYM[c.id] = { ...c } }
+export const isCustomId = (id: string) => /^c_[a-z0-9]{4,20}$/.test(id)
+
 /** Palette tab labels and the standard each group is drawn after (simplified). */
 export const CAT_TAB: Record<SymCat, { short: string; std: string }> = {
   'Vessels & tanks': { short: 'Vessels', std: 'ISO 10628-2 · vessels, tanks, columns' },
@@ -171,10 +194,24 @@ export const LINE_KINDS: { id: LineKind; label: string; pid?: true }[] = [
 ]
 
 /** `toSheet`: for off-page connectors, the id of the sheet the flow continues on (paired by the same tag). */
-export type DItem = { id: string; sym: string; x: number; y: number; rot: Rot; tag: string; text?: string; link?: string; toSheet?: string }
-export type DLine = { id: string; kind: LineKind; pts: Pt[]; from?: { item: string; port: number }; to?: { item: string; port: number }; label?: string; arrow?: boolean }
+/** Data shown in the equipment, valve and instrument lists. */
+export const PROP_KEYS = ['size', 'capacity', 'material', 'conditions', 'service', 'remark'] as const
+export type PropKey = (typeof PROP_KEYS)[number]
+export type Props = Partial<Record<PropKey, string>>
+/** Parts of a line number: 100-PL-1001-SS316-H */
+export type LineNo = { dn: string; fluid: string; seq: string; mat: string; ins: string }
+export const lineNoText = (n: LineNo) => [n.dn, n.fluid, n.seq, n.mat, n.ins].filter(Boolean).join('-')
+
+export type DItem = { id: string; sym: string; x: number; y: number; rot: Rot; tag: string; text?: string; link?: string; toSheet?: string; mirror?: true; g?: string; props?: Props }
+export type MarkType = 'line' | 'arrow' | 'rect' | 'ellipse' | 'cloud' | 'pen' | 'delta'
+export type MarkColor = 'ink' | 'red' | 'blue'
+/** Free drawing and revision marks on top of the sheet. Shapes use two corner points, a pen stroke uses many. */
+export type DMark = { id: string; t: MarkType; pts: Pt[]; color: MarkColor; dash?: true; text?: string; g?: string }
+export type Revision = { rev: string; date: string; text: string; by: string; chk: string; app: string }
+export const MAX_REVS = 8
+export type DLine = { id: string; kind: LineKind; pts: Pt[]; from?: { item: string; port: number }; to?: { item: string; port: number }; label?: string; arrow?: boolean; no?: LineNo; g?: string }
 export type TitleBlock = { title: string; number: string; rev: string; date: string; drawn: string; checked: string; client: string }
-export type Drawing = { v: 1; items: DItem[]; lines: DLine[]; title: TitleBlock; table?: boolean }
+export type Drawing = { v: 1; items: DItem[]; lines: DLine[]; title: TitleBlock; table?: boolean; marks?: DMark[]; revs?: Revision[]; size?: PaperSize }
 
 export const emptyTitle = (kind: DrawingKind): TitleBlock => ({
   title: kind === 'pfd' ? 'Process flow diagram' : 'Piping and instrumentation diagram',
@@ -184,7 +221,8 @@ export const emptyDrawing = (kind: DrawingKind): Drawing => ({ v: 1, items: [], 
 
 /** A drawing can hold several sheets (process areas), linked by off-page connectors. */
 export type Sheet = Drawing & { id: string; name: string }
-export type DrawingDoc = { v: 2; sheets: Sheet[] }
+/** `customs` holds the user symbols this drawing uses, so it stays complete when the library changes. */
+export type DrawingDoc = { v: 2; sheets: Sheet[]; customs?: CustomSym[]; logo?: string }
 export const MAX_SHEETS = 12
 export const emptyDoc = (kind: DrawingKind): DrawingDoc => ({ v: 2, sheets: [{ ...emptyDrawing(kind), id: 's1', name: 'Sheet 1' }] })
 export const docFrom = (d: Drawing, name = 'Sheet 1'): DrawingDoc => ({ v: 2, sheets: [{ ...d, id: 's1', name }] })
@@ -211,7 +249,7 @@ export function portXY(it: DItem, i: number): Pt {
 export function rotPt(it: DItem, px: number, py: number): Pt {
   const s = SYM[it.sym]
   const cx = s.w / 2, cy = s.h / 2
-  const dx = px - cx, dy = py - cy
+  const dx = (px - cx) * (it.mirror ? -1 : 1), dy = py - cy
   const [rx, ry] = it.rot === 90 ? [-dy, dx] : it.rot === 180 ? [-dx, -dy] : it.rot === 270 ? [dy, -dx] : [dx, dy]
   return { x: Math.round(it.x + cx + rx), y: Math.round(it.y + cy + ry) }
 }
@@ -226,6 +264,7 @@ export function portDir(it: DItem, i: number): Pt {
   let d: Pt = m === dl ? { x: -1, y: 0 } : m === dr ? { x: 1, y: 0 } : m === dt ? { x: 0, y: -1 } : { x: 0, y: 1 }
   // a port inside the box (e.g. centre) has no preferred side
   if (m > Math.min(s.w, s.h) / 3) d = { x: 0, y: 0 }
+  if (it.mirror) d = { x: -d.x, y: d.y }
   const r = it.rot
   return r === 90 ? { x: -d.y, y: d.x } : r === 180 ? { x: -d.x, y: -d.y } : r === 270 ? { x: d.y, y: -d.x } : d
 }
@@ -295,36 +334,78 @@ export function nextTag(items: DItem[], prefix: string) {
 // ---------- sanitising (API and load) ----------
 const str = (v: unknown, n: number, d = '') => (typeof v === 'string' ? v.slice(0, n) : d)
 const num = (v: unknown, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)))
+const dec = (v: unknown, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, Number(v) || 0)) * 10) / 10
+const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+const arr = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n) : [])
+/** Only small embedded PNG or JPEG pictures; anything else is dropped. */
+export const MAX_LOGO = 90_000
+export const cleanLogo = (v: unknown) => (typeof v === 'string' && v.length <= MAX_LOGO && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : undefined)
+
+export function sanitizeCustom(raw: unknown): CustomSym | undefined {
+  const r = obj(raw), id = str(r.id, 30)
+  if (!isCustomId(id)) return undefined
+  const w = dec(r.w, 4, 400), h = dec(r.h, 4, 400)
+  const pt = (v: unknown): Pt => { const p = obj(v); return { x: dec(p.x, -50, 450), y: dec(p.y, -50, 450) } }
+  const shapes: Shape[] = arr(r.shapes, 200).flatMap((s0): Shape[] => {
+    const s = obj(s0)
+    const st: ShapeStyle = { ...(s.dash ? { dash: true as const } : {}), ...(s.fill === 'paper' || s.fill === 'ink' ? { fill: s.fill as 'paper' | 'ink' } : {}), ...(s.thin ? { thin: true as const } : {}) }
+    if (s.t === 'poly') { const pts = arr(s.pts, 200).map(pt); return pts.length > 1 ? [{ t: 'poly', pts, ...(s.closed ? { closed: true as const } : {}), ...st }] : [] }
+    if (s.t === 'curve') { const p = arr(s.pts, 3).map(pt); return p.length === 3 ? [{ t: 'curve', pts: [p[0], p[1], p[2]], ...st }] : [] }
+    if (s.t === 'rect' || s.t === 'ellipse') return [{ t: s.t, x: dec(s.x, -50, 450), y: dec(s.y, -50, 450), w: dec(s.w, 0, 450), h: dec(s.h, 0, 450), ...st }]
+    if (s.t === 'text' && str(s.text, 20)) return [{ t: 'text', x: dec(s.x, -50, 450), y: dec(s.y, -50, 450), text: str(s.text, 20), size: dec(s.size, 5, 40) }]
+    return []
+  })
+  if (!shapes.length) return undefined
+  const cat = SYM_CATS.includes(r.cat as SymCat) && r.cat !== 'Annotation' ? (r.cat as SymCat) : 'Vessels & tanks'
+  const ports = arr(r.ports, 20).map((p): [number, number] => { const q = arr(p, 2); return [dec(q[0], 0, w), dec(q[1], 0, h)] })
+  const prefix = str(r.prefix, 6).replace(/[^A-Za-z]/g, '').toUpperCase()
+  return { id, label: str(r.label, 50).trim() || 'My symbol', cat, w, h, ports, portNames: ports.map((_, i) => str(arr(r.portNames, 20)[i], 24)), shapes, ...(prefix ? { prefix } : {}) }
+}
+const uniqueCustoms = (raw: unknown, max: number) => {
+  const m = new Map<string, CustomSym>()
+  for (const c of arr(raw, max)) { const s = sanitizeCustom(c); if (s) m.set(s.id, s) }
+  return Array.from(m.values())
+}
+
 const ROTS: Rot[] = [0, 90, 180, 270]
 const KINDS = new Set(LINE_KINDS.map((k) => k.id))
 
-export function sanitizeDrawing(raw: unknown, kind: DrawingKind): Drawing | undefined {
+const FAR = PAPERS.A1
+export const MAX_ITEMS = 600
+
+export function sanitizeDrawing(raw: unknown, kind: DrawingKind, customs: CustomSym[] = []): Drawing | undefined {
+  const own = new Set(customs.map((c) => c.id))
   if (!raw || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>
-  const items: DItem[] = (Array.isArray(r.items) ? r.items : []).slice(0, 400).flatMap((i0) => {
+  const grp = (g: unknown) => (typeof g === 'string' && g ? { g: str(g, 40) } : {})
+  const propsOf = (v: unknown) => { const o = obj(v); const e = PROP_KEYS.flatMap((k) => (str(o[k], 80) ? [[k, str(o[k], 80)]] : [])); return e.length ? { props: Object.fromEntries(e) as Props } : {} }
+  const items: DItem[] = (Array.isArray(r.items) ? r.items : []).slice(0, MAX_ITEMS).flatMap((i0) => {
     const i = i0 as Record<string, unknown>
     const sym = str(i.sym, 30)
-    if (!SYM[sym]) return []
+    // An own property check, so names such as "constructor" are not taken for symbols
+    if (isCustomId(sym) ? !own.has(sym) : !Object.prototype.hasOwnProperty.call(SYM, sym)) return []
     const rot = ROTS.includes(Number(i.rot) as Rot) ? (Number(i.rot) as Rot) : 0
     return [{
       id: str(i.id, 40) || dId('i'), sym, rot,
-      x: num(i.x, -200, SHEET_W + 200), y: num(i.y, -200, SHEET_H + 200),
+      x: num(i.x, -200, FAR.w + 200), y: num(i.y, -200, FAR.h + 200),
       tag: str(i.tag, 40),
       ...(typeof i.text === 'string' && i.text ? { text: str(i.text, 300) } : {}),
       ...(typeof i.link === 'string' && i.link ? { link: str(i.link, 40) } : {}),
       ...(sym === 'offpage' && typeof i.toSheet === 'string' && i.toSheet ? { toSheet: str(i.toSheet, 40) } : {}),
+      ...(i.mirror ? { mirror: true as const } : {}), ...grp(i.g), ...propsOf(i.props),
     }]
   })
   const ids = new Set(items.map((i) => i.id))
   const end = (e: unknown) => {
     const o = e as { item?: unknown; port?: unknown } | undefined
-    return o && typeof o.item === 'string' && ids.has(o.item) ? { item: o.item, port: num(o.port, 0, 9) } : undefined
+    return o && typeof o.item === 'string' && ids.has(o.item) ? { item: o.item, port: num(o.port, 0, 19) } : undefined
   }
-  const lines: DLine[] = (Array.isArray(r.lines) ? r.lines : []).slice(0, 600).flatMap((l0) => {
+  const lineNo = (v: unknown) => { if (!v || typeof v !== 'object') return {}; const o = obj(v), c = (x: unknown, n: number) => str(x, n).replace(/[^\w./]/g, ''); return { no: { dn: c(o.dn, 6), fluid: c(o.fluid, 6), seq: c(o.seq, 8), mat: c(o.mat, 10), ins: c(o.ins, 6) } } }
+  const lines: DLine[] = (Array.isArray(r.lines) ? r.lines : []).slice(0, 900).flatMap((l0) => {
     const l = l0 as Record<string, unknown>
     const pts = (Array.isArray(l.pts) ? l.pts : []).slice(0, 40).map((p0) => {
       const p = p0 as Record<string, unknown>
-      return { x: num(p.x, -200, SHEET_W + 200), y: num(p.y, -200, SHEET_H + 200) }
+      return { x: num(p.x, -200, FAR.w + 200), y: num(p.y, -200, FAR.h + 200) }
     })
     if (pts.length < 2) return []
     const from = end(l.from), to = end(l.to)
@@ -332,7 +413,7 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind): Drawing | unde
       id: str(l.id, 40) || dId('l'), kind: (KINDS.has(l.kind as LineKind) ? l.kind : 'process') as LineKind, pts,
       ...(from ? { from } : {}), ...(to ? { to } : {}),
       ...(typeof l.label === 'string' && l.label ? { label: str(l.label, 60) } : {}),
-      ...(l.arrow ? { arrow: true } : {}),
+      ...(l.arrow ? { arrow: true } : {}), ...grp(l.g), ...lineNo(l.no),
     }]
   })
   const t = (r.title || {}) as Record<string, unknown>
@@ -341,7 +422,16 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind): Drawing | unde
     title: str(t.title, 80, d.title), number: str(t.number, 30, d.number), rev: str(t.rev, 6, d.rev), date: str(t.date, 20),
     drawn: str(t.drawn, 40), checked: str(t.checked, 40), client: str(t.client, 60),
   }
-  return { v: 1, items, lines, title, ...(r.table !== undefined ? { table: !!r.table } : { table: kind === 'pfd' }) }
+  const marks: DMark[] = arr(r.marks, 300).flatMap((m0) => {
+    const m = obj(m0)
+    const t = (['line', 'arrow', 'rect', 'ellipse', 'cloud', 'pen', 'delta'] as MarkType[]).find((x) => x === m.t)
+    const pts = arr(m.pts, 400).map((p0) => { const p = obj(p0); return { x: num(p.x, -200, FAR.w + 200), y: num(p.y, -200, FAR.h + 200) } })
+    if (!t || pts.length < (t === 'delta' ? 1 : 2)) return []
+    return [{ id: str(m.id, 40) || dId('m'), t, pts, color: m.color === 'ink' || m.color === 'blue' ? m.color : 'red', ...(m.dash ? { dash: true as const } : {}), ...(str(m.text, 6) ? { text: str(m.text, 6) } : {}), ...grp(m.g) }]
+  })
+  const revs: Revision[] = arr(r.revs, MAX_REVS).map((v0) => { const v = obj(v0); return { rev: str(v.rev, 6), date: str(v.date, 20), text: str(v.text, 60), by: str(v.by, 12), chk: str(v.chk, 12), app: str(v.app, 12) } })
+  const size = (Object.keys(PAPERS) as PaperSize[]).find((k) => k === r.size)
+  return { v: 1, items, lines, title, ...(marks.length ? { marks } : {}), ...(revs.length ? { revs } : {}), ...(size && size !== 'A3' ? { size } : {}), ...(r.table !== undefined ? { table: !!r.table } : { table: kind === 'pfd' }) }
 }
 
 /** Accepts a stored v2 document or an older single-sheet drawing. */
@@ -352,10 +442,12 @@ export function sanitizeDoc(raw: unknown, kind: DrawingKind): DrawingDoc | undef
     const d = sanitizeDrawing(raw, kind)
     return d ? docFrom(d) : undefined
   }
+  const customs = uniqueCustoms(r.customs, 60)
+  const logo = cleanLogo(r.logo)
   const seen = new Set<string>()
   const sheets: Sheet[] = r.sheets.slice(0, MAX_SHEETS).flatMap((s0, i) => {
     const s = (s0 || {}) as Record<string, unknown>
-    const d = sanitizeDrawing(s, kind)
+    const d = sanitizeDrawing(s, kind, customs)
     if (!d) return []
     let id = str(s.id, 40) || `s${i + 1}`
     if (seen.has(id)) id = dId('s')
@@ -366,7 +458,29 @@ export function sanitizeDoc(raw: unknown, kind: DrawingKind): DrawingDoc | undef
   // Drop connector links to sheets that no longer exist, or to the connector's own sheet
   for (const sh of sheets) sh.items = sh.items.map((it) => (it.toSheet && (!seen.has(it.toSheet) || it.toSheet === sh.id) ? { ...it, toSheet: undefined } : it))
     .map((it) => { if (it.toSheet === undefined) delete it.toSheet; return it })
-  return { v: 2, sheets }
+  const used = new Set(sheets.flatMap((x) => x.items.map((i) => i.sym)))
+  const kept = customs.filter((c) => used.has(c.id))
+  return { v: 2, sheets, ...(kept.length ? { customs: kept } : {}), ...(logo ? { logo } : {}) }
+}
+
+// ---------- the user's library: own symbols, own blocks and logo ----------
+/** A group of items, lines and marks that can be pasted. Coordinates are relative to its top left corner. */
+export type Clip = { items: DItem[]; lines: DLine[]; marks: DMark[]; customs?: CustomSym[] }
+export type Block = { id: string; name: string; kind: DrawingKind; clip: Clip }
+export type Library = { symbols: CustomSym[]; blocks: Block[]; logo?: string }
+export const MAX_SYMBOLS = 60, MAX_BLOCKS = 40
+export const EMPTY_LIBRARY: Library = { symbols: [], blocks: [] }
+
+export function sanitizeLibrary(raw: unknown): Library {
+  const r = obj(raw), logo = cleanLogo(r.logo)
+  const blocks = arr(r.blocks, MAX_BLOCKS).flatMap((b0, n): Block[] => {
+    const b = obj(b0), c = obj(b.clip), kind: DrawingKind = b.kind === 'pid' ? 'pid' : 'pfd'
+    const customs = uniqueCustoms(c.customs, 20)
+    const d = sanitizeDrawing(c, kind, customs)
+    if (!d || !(d.items.length + d.lines.length)) return []
+    return [{ id: str(b.id, 30) || `b_${n}`, name: str(b.name, 50).trim() || 'My block', kind, clip: { items: d.items, lines: d.lines, marks: d.marks ?? [], ...(customs.length ? { customs } : {}) } }]
+  })
+  return { symbols: uniqueCustoms(r.symbols, MAX_SYMBOLS), blocks, ...(logo ? { logo } : {}) }
 }
 
 export function sanitizeDrawings(raw: unknown): { pfd?: Drawing; pid?: Drawing } | undefined {
