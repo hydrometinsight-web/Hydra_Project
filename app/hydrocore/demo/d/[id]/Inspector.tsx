@@ -39,7 +39,7 @@ function Many(p: P) {
       {p.sel.items.length > 0 && <Btn wide onClick={() => p.onResize(1, 1)}>Reset the size of all</Btn>}
       <form className="space-y-1.5 border-t border-[#1f2b45] pt-3" onSubmit={async (e) => { e.preventDefault(); if (!name.trim()) { setMsg('Give the block a name.'); return } const err = await p.onSaveBlock(name.trim()); setMsg(err ?? 'Saved. Find it under Blocks.'); if (!err) setName('') }}>
         <Field label="Save as block"><input value={name} onChange={(e) => setName(e.target.value.slice(0, 50))} placeholder="Block name" className={inputCls} /></Field>
-        <button type="submit" className="h-8 w-full rounded-lg border border-[#1f2b45] text-xs font-semibold text-slate-200 hover:bg-white/5">Save block</button>
+        <button type="submit" className="h-8 w-full rounded-md border border-[#1f2b45] text-xs font-semibold text-slate-200 hover:bg-white/5">Save block</button>
         {msg && <p role="status" className="text-[11px] text-slate-300">{msg}</p>}
       </form>
     </div>
@@ -158,7 +158,7 @@ function SheetPane(p: P) {
       <Field label="Paper size"><select value={d.size ?? 'A3'} onChange={(e) => p.onSize(e.target.value as PaperSize)} className={inputCls}>{(Object.keys(PAPERS) as PaperSize[]).map((k) => <option key={k} value={k}>{k} landscape, {PAPERS[k].mm[0]} × {PAPERS[k].mm[1]} mm</option>)}</select></Field>
       <div className="space-y-1.5 border-t border-[#1f2b45] pt-3">
         <div className="text-[11px] font-semibold text-slate-400">Logo in the title block, on every sheet</div>
-        {p.logo && <div className="flex h-16 items-center justify-center rounded-lg bg-white p-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={p.logo} alt="Logo" className="max-h-full max-w-full object-contain" /></div>}
+        {p.logo && <div className="flex h-16 items-center justify-center rounded-md bg-white p-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={p.logo} alt="Logo" className="max-h-full max-w-full object-contain" /></div>}
         <div className="flex gap-1.5"><Btn onClick={() => file.current?.click()}>{p.logo ? 'Change' : 'Add logo'}</Btn>{p.logo ? <Btn onClick={() => p.onLogo(undefined)}>Remove</Btn> : p.savedLogo ? <Btn onClick={() => p.onLogo(p.savedLogo)}>Use last logo</Btn> : null}</div>
         <input ref={file} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" aria-label="Logo file" className="hidden" onChange={(e) => { void logo(e.target.files); e.target.value = '' }} />
         {msg && <p role="alert" className="text-[11px] text-amber-300">{msg}</p>}

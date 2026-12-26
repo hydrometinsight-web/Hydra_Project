@@ -42,7 +42,7 @@ export default function ListsPanel({ doc, kind, tab, onTab, onClose, onShow, onI
         {all.map((l) => <ToolBtn key={l.id} on={tab === l.id} onClick={() => onTab(l.id)}>{l.title} {l.rows.length}</ToolBtn>)}
         <ToolBtn on={tab === 'check'} onClick={() => onTab('check')}>Check{issues.length ? ` ${issues.length}` : ''}</ToolBtn>
         <span className="ml-auto" /><ToolBtn accent onClick={excel} title="All lists and the check in one workbook">Export to Excel</ToolBtn>
-        <button type="button" onClick={onClose} aria-label="Close the lists" className="h-7 w-7 rounded-lg text-base text-slate-300 hover:bg-white/10">×</button>
+        <button type="button" onClick={onClose} aria-label="Close the lists" className="h-7 w-7 rounded-md text-base text-slate-300 hover:bg-white/10">×</button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto" style={thinScroll}>
         {cur ? (

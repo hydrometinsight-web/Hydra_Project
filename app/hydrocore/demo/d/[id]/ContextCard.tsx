@@ -32,9 +32,9 @@ export default function ContextCard({ at, title, sub, kind, item, line, same, ac
       className="fixed z-40 overflow-y-auto rounded-xl border border-[#2a3a5c] bg-[#111c33] text-xs shadow-2xl"
       onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT')) { e.preventDefault(); onClose() } e.stopPropagation() }}>
       <div className="flex items-start gap-2 px-3 pb-2 pt-2.5"><div className="min-w-0 flex-1"><div className="truncate text-[13px] font-bold text-white">{title}</div>{sub && <div className="truncate text-[11px] text-slate-400">{sub}</div>}</div>
-        <button type="button" aria-label="Close" onClick={onClose} className="h-6 w-6 shrink-0 rounded-lg text-base leading-none text-slate-300 hover:bg-white/10">×</button></div>
+        <button type="button" aria-label="Close" onClick={onClose} className="h-6 w-6 shrink-0 rounded-md text-base leading-none text-slate-300 hover:bg-white/10">×</button></div>
       {btns.length > 0 && <div className="flex gap-1 border-y border-[#1f2b45] px-2 py-1.5">{btns.map((a) => (
-        <button key={a.label} type="button" disabled={a.off} onClick={() => go(a)} title={`${a.label}${a.keys ? ` (${a.keys})` : ''}`} className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-1.5 text-[10px] font-semibold disabled:opacity-40 ${a.danger ? 'text-red-300 hover:bg-red-500/10' : 'text-slate-200 hover:bg-white/10'}`}><Icon n={a.icon!} />{a.label}</button>))}</div>}
+        <button key={a.label} type="button" disabled={a.off} onClick={() => go(a)} title={`${a.label}${a.keys ? ` (${a.keys})` : ''}`} className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-md py-1.5 text-[10px] font-semibold disabled:opacity-40 ${a.danger ? 'text-red-300 hover:bg-red-500/10' : 'text-slate-200 hover:bg-white/10'}`}><Icon n={a.icon!} />{a.label}</button>))}</div>}
       {form && <div className="space-y-2.5 px-3 py-2.5">
         <TagFields item={item!} onItem={onItem} first={first} />
         {data && <div className="grid grid-cols-2 gap-2"><DataFields item={item!} onItem={onItem} /></div>}
@@ -46,7 +46,7 @@ export default function ContextCard({ at, title, sub, kind, item, line, same, ac
         <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!line.arrow} onChange={(e) => onLine({ arrow: e.target.checked || undefined })} className="accent-[#93D419]" /> Flow arrow at the end</label>
       </div>}
       {rows.length > 0 && <div className="border-t border-[#1f2b45] p-1">{rows.map((a) => (
-        <button key={a.label} type="button" disabled={a.off} onClick={() => go(a)} className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-slate-200 hover:bg-white/10 disabled:opacity-40"><span>{a.label}</span>{a.keys && <span className="text-[10.5px] text-slate-400">{a.keys}</span>}</button>))}</div>}
+        <button key={a.label} type="button" disabled={a.off} onClick={() => go(a)} className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-slate-200 hover:bg-white/10 disabled:opacity-40"><span>{a.label}</span>{a.keys && <span className="text-[10.5px] text-slate-400">{a.keys}</span>}</button>))}</div>}
       {(form || line) && <div className="border-t border-[#1f2b45] p-2"><Btn wide accent onClick={onClose}>Done</Btn></div>}
     </div>
   )

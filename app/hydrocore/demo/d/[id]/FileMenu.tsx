@@ -20,14 +20,14 @@ export default function FileMenu({ name, auto, onAuto, onSave, onSaveAs, onDownl
     window.addEventListener('pointerdown', off, true); window.addEventListener('keydown', off)
     return () => { window.removeEventListener('pointerdown', off, true); window.removeEventListener('keydown', off) }
   }, [open])
-  const row = 'flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-white/10'
+  const row = 'flex w-full items-center justify-between rounded-md px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-white/10'
   const Item = ({ run, keys, children }: { run: () => void; keys?: string; children: React.ReactNode }) => <button type="button" className={row} onClick={() => { setOpen(false); run() }}><span>{children}</span>{keys && <span className="text-[10.5px] text-slate-400">{keys}</span>}</button>
   const line = <div className="my-1 border-t border-[#1f2b45]" />
   return (
     <div data-filemenu className="relative shrink-0">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`h-8 rounded-lg px-2.5 text-xs font-semibold ${open ? 'bg-[#1a2744] text-white' : 'text-slate-200 hover:bg-white/10'}`}>File ▾</button>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`h-8 rounded-md px-2.5 text-xs font-semibold ${open ? 'bg-[#1a2744] text-white' : 'text-slate-200 hover:bg-white/10'}`}>File ▾</button>
       {open && (
-        <div className="absolute left-0 top-9 z-50 w-60 rounded-lg border border-[#2a3a5c] bg-[#111c33] p-1 shadow-2xl">
+        <div className="absolute left-0 top-9 z-50 w-60 rounded-md border border-[#2a3a5c] bg-[#111c33] p-1 shadow-2xl">
           <a className={row} href="/hydrocore/demo/tools/pfd-pid#new" target="hc-drawings" onClick={() => setOpen(false)}>New drawing…</a>
           <a className={row} href="/hydrocore/demo/tools/pfd-pid" target="hc-drawings" onClick={() => setOpen(false)}>Open a saved drawing…</a>
           {line}
@@ -60,7 +60,7 @@ function SaveAs({ name, auto, onSaveAs, onClose }: { name: string; auto: boolean
         <Field label="Name"><input autoFocus value={v} onFocus={(e) => e.target.select()} onChange={(e) => setV(e.target.value.slice(0, 80))} className={inputCls} /></Field>
         <p className="text-[11px] leading-relaxed text-slate-400">{auto ? 'You continue in the new drawing. The original stays as it is now.' : 'You continue in the new drawing. The original stays as you last saved it.'}</p>
         {err && <p role="alert" className="text-xs text-red-300">{err}</p>}
-        <div className="flex gap-2"><Btn onClick={onClose} disabled={busy}>Cancel</Btn><button type="submit" disabled={busy} className="h-8 flex-1 rounded-lg bg-[#93D419] px-2.5 text-xs font-semibold text-[#0b1220] hover:brightness-110 disabled:opacity-40">{busy ? 'Saving…' : 'Save as new'}</button></div>
+        <div className="flex gap-2"><Btn onClick={onClose} disabled={busy}>Cancel</Btn><button type="submit" disabled={busy} className="h-8 flex-1 rounded-md bg-[#93D419] px-2.5 text-xs font-semibold text-[#0b1220] hover:brightness-110 disabled:opacity-40">{busy ? 'Saving…' : 'Save as new'}</button></div>
       </form>
     </div>
   )

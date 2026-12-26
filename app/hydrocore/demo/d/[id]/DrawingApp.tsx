@@ -10,7 +10,6 @@ import { oneItem, reattach, type Sel } from '@/lib/hydrocore/drawingOps'
 import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
 import { drawingTabName, openDrawing } from '@/lib/hydrocore/tabs'
 import FileMenu from './FileMenu'
-import FullScreen from './FullScreen'
 import DrawingEditor, { type SheetInfo } from './DrawingEditor'
 import type { PanelTab } from './ListsPanel'
 
@@ -340,43 +339,37 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
   )
 
   return (
-    <div data-hc-root className={`hc-desk h-screen bg-[#0b1220] text-slate-200 ${settings.theme === 'light' ? 'hc-light' : ''}`}>
-    <div className="hc-window flex h-full flex-col bg-[#0b1220]">
-      <header className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-[#1f2b45] px-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Link href="/hydrocore/demo" onClick={leave} title="HydroCore home" aria-label="HydroCore home" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#93D419]">
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0b1220" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6M10 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-10V3" /></svg>
-          </Link>
-          <FileMenu name={name} auto={auto} onAuto={setAuto} onSave={() => { void store() }} onSaveAs={saveAs} onDownload={download} onOpenFile={(f) => { void openFile(f) }} asking={asking} onAsk={setAsking} onClose={() => { void close() }} />
-          <ToolVersion slug="pfd-pid" />
-        </div>
-        <div className="flex min-w-0 flex-col items-center">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${kind === 'pfd' ? 'bg-[#1d3a12] text-[#93D419]' : 'bg-[#0c2a3a] text-sky-300'}`}>{kind === 'pfd' ? 'PFD' : 'P&ID'}</span>
-            <input
-              aria-label="Drawing name" title="Click to rename"
-              value={name}
-              onChange={(e) => setName(e.target.value.slice(0, 80))}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur() }}
-              style={{ width: `calc(${Math.max(8, Math.min(44, name.length)) * 0.92}ch + 1.25rem)` }}
-              className="h-7 min-w-0 max-w-full truncate rounded-lg border border-transparent bg-transparent px-2 text-center text-sm font-semibold text-white hover:border-[#1f2b45] focus:border-[#93D419] focus:outline-none"
-            />
-          </div>
-          <span className="max-w-full truncate text-[11px] leading-4 text-slate-400" aria-live="polite">
-            {elsewhere ? 'Open in another tab' : save === 'saving' ? 'Saving…' : save === 'dirty' ? 'Unsaved changes' : save === 'error' ? <span className="text-red-300">{saveErr}</span> : <span title={savedAt ? `Saved at ${savedAt}` : undefined}>All changes saved</span>}
+    <div data-hc-root className={`flex h-screen flex-col bg-[#0b1220] text-slate-200 ${settings.theme === 'light' ? 'hc-light' : ''}`}>
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[#1f2b45] px-4">
+        <Link href="/hydrocore/demo" onClick={leave} className="flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#93D419]">
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0b1220" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6M10 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-10V3" /></svg>
           </span>
-        </div>
-        <div className="flex min-w-0 items-center justify-end gap-3">
-          {kind === 'pfd' && (
-            <span className="hidden truncate text-xs text-slate-400 md:inline">
-              {projectId && linkedName ? (
-                <>Stream table from <Link href={`/hydrocore/demo/p/${projectId}`} onClick={leave} className="text-slate-300 underline decoration-slate-600 hover:text-white">{linkedName}</Link> · <button type="button" onClick={() => onLinkProject(null)} className="hover:text-white">unlink</button></>
-              ) : 'Not linked to a flowsheet'}
-            </span>
-          )}
-          <FullScreen />
-          <button type="button" onClick={() => { void store() }} disabled={elsewhere || save === 'saving' || save === 'saved'} title="Save (Ctrl+S)" className="h-8 shrink-0 rounded-lg bg-[#93D419] px-3.5 text-xs font-bold text-[#0b1220] hover:brightness-110 disabled:bg-[#1a2744] disabled:text-slate-400">Save</button>
-        </div>
+          <span className="hidden font-extrabold text-white sm:inline">HydroCore</span>
+        </Link>
+        <ToolVersion slug="pfd-pid" />
+        <span className="text-[#1f2b45]">/</span>
+        <Link href="/hydrocore/demo/tools/pfd-pid" onClick={leave} className="text-sm text-slate-400 hover:text-white">PFD &amp; P&amp;ID</Link>
+        <span className="text-[#1f2b45]">/</span>
+        <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${kind === 'pfd' ? 'bg-[#1d3a12] text-[#93D419]' : 'bg-[#0c2a3a] text-sky-300'}`}>{kind === 'pfd' ? 'PFD' : 'P&ID'}</span>
+        <FileMenu name={name} auto={auto} onAuto={setAuto} onSave={() => { void store() }} onSaveAs={saveAs} onDownload={download} onOpenFile={(f) => { void openFile(f) }} asking={asking} onAsk={setAsking} onClose={() => { void close() }} />
+        <input
+          aria-label="Drawing name"
+          value={name}
+          onChange={(e) => setName(e.target.value.slice(0, 80))}
+          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-white hover:border-[#1f2b45] focus:border-[#93D419] focus:outline-none sm:max-w-md"
+        />
+        {kind === 'pfd' && (
+          <span className="ml-auto hidden truncate text-xs text-slate-500 md:inline">
+            {projectId && linkedName ? (
+              <>Stream table from <Link href={`/hydrocore/demo/p/${projectId}`} className="text-slate-300 underline decoration-slate-600 hover:text-white">{linkedName}</Link> · <button type="button" onClick={() => onLinkProject(null)} className="hover:text-white">unlink</button></>
+            ) : 'Not linked to a flowsheet'}
+          </span>
+        )}
+        <span className={`${kind === 'pfd' ? '' : 'ml-auto '}text-xs text-slate-500`} aria-live="polite">
+          {elsewhere ? 'Open in another tab' : save === 'saving' ? 'Saving…' : save === 'dirty' ? 'Unsaved changes' : save === 'error' ? <span className="text-red-300">{saveErr}</span> : <span title={savedAt ? `Saved at ${savedAt}` : undefined}>All changes saved</span>}
+        </span>
+        <button type="button" onClick={() => { void store() }} disabled={elsewhere || save === 'saving' || save === 'saved'} title="Save (Ctrl+S)" className="h-8 shrink-0 rounded-md bg-[#93D419] px-3.5 text-xs font-bold text-[#0b1220] hover:brightness-110 disabled:bg-[#1a2744] disabled:text-slate-400">Save</button>
       </header>
       {closing && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
@@ -384,14 +377,14 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
             <div className="text-sm font-bold text-white">Save the changes to “{name}”?</div>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{save === 'error' ? saveErr : 'Changes you do not save are lost.'}</p>
             <div className="mt-4 flex gap-2 text-xs font-semibold">
-              <button type="button" onClick={gone} className="h-8 rounded-lg border border-[#1f2b45] px-3 text-red-300 hover:bg-red-500/10">Do not save</button>
-              <button type="button" onClick={() => setClosing(false)} className="ml-auto h-8 rounded-lg border border-[#1f2b45] px-3 text-slate-200 hover:bg-white/5">Cancel</button>
-              <button type="button" autoFocus onClick={async () => { if (await store()) gone() }} className="h-8 rounded-lg bg-[#93D419] px-3 text-[#0b1220] hover:brightness-110">Save and close</button>
+              <button type="button" onClick={gone} className="h-8 rounded-md border border-[#1f2b45] px-3 text-red-300 hover:bg-red-500/10">Do not save</button>
+              <button type="button" onClick={() => setClosing(false)} className="ml-auto h-8 rounded-md border border-[#1f2b45] px-3 text-slate-200 hover:bg-white/5">Cancel</button>
+              <button type="button" autoFocus onClick={async () => { if (await store()) gone() }} className="h-8 rounded-md bg-[#93D419] px-3 text-[#0b1220] hover:brightness-110">Save and close</button>
             </div>
           </div>
         </div>
       )}
-      {elsewhere && <div role="alert" className="flex items-center gap-3 border-b border-[#1f2b45] bg-[#3b2a0f] px-4 py-2 text-xs text-amber-200">This drawing was opened in another tab, so changes here are no longer saved.<button type="button" onClick={() => window.location.reload()} className="rounded-lg border border-amber-300/50 px-2.5 py-1 font-semibold hover:bg-white/10">Continue in this tab</button></div>}
+      {elsewhere && <div role="alert" className="flex items-center gap-3 border-b border-[#1f2b45] bg-[#3b2a0f] px-4 py-2 text-xs text-amber-200">This drawing was opened in another tab, so changes here are no longer saved.<button type="button" onClick={() => window.location.reload()} className="rounded-md border border-amber-300/50 px-2.5 py-1 font-semibold hover:bg-white/10">Continue in this tab</button></div>}
       {notice && <div role="status" className="flex items-center gap-3 border-b border-[#1f2b45] bg-[#1a2744] px-4 py-2 text-xs text-slate-200">{notice}<button type="button" aria-label="Close message" onClick={() => setNotice('')} className="ml-auto text-base leading-none">×</button></div>}
       <p className="border-b border-[#1f2b45] bg-[#1a2744] px-4 py-2 text-xs text-slate-300 lg:hidden">The drawing editor needs a wider screen. Open it on a laptop or desktop for the symbol library and properties.</p>
       <DrawingEditor
@@ -425,10 +418,10 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
         author={settings.name || ''}
       />
       {tabMenu && (() => {
-        const i = doc.sheets.findIndex((x) => x.id === tabMenu.id), item = 'block w-full rounded-lg px-3 py-1.5 text-left text-slate-200 hover:bg-white/10 disabled:opacity-40'
+        const i = doc.sheets.findIndex((x) => x.id === tabMenu.id), item = 'block w-full rounded-md px-3 py-1.5 text-left text-slate-200 hover:bg-white/10 disabled:opacity-40'
         if (i < 0) return null
         return (
-          <div data-tabmenu style={{ left: tabMenu.left, bottom: tabMenu.bottom }} className="fixed z-40 w-44 rounded-lg border border-[#2a3a5c] bg-[#111c33] p-1 text-xs shadow-2xl">
+          <div data-tabmenu style={{ left: tabMenu.left, bottom: tabMenu.bottom }} className="fixed z-40 w-44 rounded-md border border-[#2a3a5c] bg-[#111c33] p-1 text-xs shadow-2xl">
             <button type="button" className={item} onClick={() => { setEditing(tabMenu.id); setTabMenu(null) }}>Rename</button>
             <button type="button" className={item} disabled={i === 0} onClick={() => moveSheet(tabMenu.id, -1)}>Move left</button>
             <button type="button" className={item} disabled={i === doc.sheets.length - 1} onClick={() => moveSheet(tabMenu.id, 1)}>Move right</button>
@@ -438,7 +431,6 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
           </div>
         )
       })()}
-    </div>
     </div>
   )
 }
