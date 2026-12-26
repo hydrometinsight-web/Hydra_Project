@@ -88,3 +88,6 @@
 .hc-light .hc-tab:hover::before { background: #ffffff; }
 .hc-light .hc-tab[data-on] { color: #0b1220; }
 .hc-light .hc-tab[data-on]::before { border-color: #7ab512; background: linear-gradient(#93D419, #a6e02f); }
+
+/* The pale lime logo needs more depth on a light page. */
+.hc-light img[src*="logo1"] { filter: brightness(.62) saturate(1.7); }
