@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import { Btn, Field, inputCls } from './ui'
 
 /** File menu and the Save as window. */
-export default function FileMenu({ name, auto, onAuto, onSave, onSaveAs, onDownload, onOpenFile, asking, onAsk }: {
+export default function FileMenu({ name, auto, onAuto, onSave, onSaveAs, onDownload, onOpenFile, asking, onAsk, onClose }: {
   name: string; auto: boolean; onAuto: (on: boolean) => void
   onSave: () => void; onSaveAs: (name: string) => Promise<string | null>
   onDownload: () => void; onOpenFile: (f: File) => void
   /** The Save as window, also opened with Ctrl+Shift+S. */
   asking: boolean; onAsk: (on: boolean) => void
+  onClose: () => void
 }) {
   const [open, setOpen] = useState(false)
   const file = useRef<HTMLInputElement>(null)
@@ -36,6 +37,8 @@ export default function FileMenu({ name, auto, onAuto, onSave, onSaveAs, onDownl
           {line}
           <Item run={onDownload}>Download a copy to this computer</Item>
           <Item run={() => file.current?.click()}>Open a file from this computer…</Item>
+          {line}
+          <Item run={onClose}>Close this drawing</Item>
         </div>
       )}
       <input ref={file} type="file" accept=".hydrocore,application/json" aria-label="Drawing file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onOpenFile(f) }} />

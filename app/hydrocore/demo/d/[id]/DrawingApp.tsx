@@ -10,7 +10,7 @@ import { oneItem, reattach, type Sel } from '@/lib/hydrocore/drawingOps'
 import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
 import { drawingTabName, openDrawing } from '@/lib/hydrocore/tabs'
 import FileMenu from './FileMenu'
-import WindowButtons from './WindowButtons'
+import FullScreen from './FullScreen'
 import DrawingEditor, { type SheetInfo } from './DrawingEditor'
 import type { PanelTab } from './ListsPanel'
 
@@ -112,7 +112,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     return () => window.removeEventListener('beforeunload', f)
   }, [])
   const leave = (e: React.MouseEvent) => { if (!auto && done.current !== rev.current && !away.current && !window.confirm('This drawing has unsaved changes. Leave without saving?')) e.preventDefault() }
-  // Red button. A tab the browser will not close goes back to the list.
+  // File, Close. A tab the browser will not close goes back to the list.
   const [closing, setClosing] = useState(false)
   const gone = () => { done.current = rev.current; window.close(); setTimeout(() => window.location.assign(LIST), 250) }
   const close = async () => {
@@ -128,7 +128,8 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     ch.postMessage({ id, me })
     return () => ch.close()
   }, [id])
-  useEffect(() => { document.title = `${name || 'Drawing'} · HydroCore` }, [name])
+  // The installed app writes its own name in front of the title
+  useEffect(() => { document.title = window.matchMedia('(display-mode: browser)').matches ? `${name || 'Drawing'} · HydroCore` : name || 'Drawing' }, [name])
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 8000); return () => clearTimeout(t) }, [notice])
 
   const create = async (body: object): Promise<{ id?: string; error?: string }> => {
@@ -343,11 +344,10 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     <div className="hc-window flex h-full flex-col bg-[#0b1220]">
       <header className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-[#1f2b45] px-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <WindowButtons onClose={() => { void close() }} onList={() => { window.open(LIST, 'hc-drawings') }} />
-          <Link href="/hydrocore/demo" onClick={leave} title="HydroCore home" aria-label="HydroCore home" className="ml-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#93D419]">
+          <Link href="/hydrocore/demo" onClick={leave} title="HydroCore home" aria-label="HydroCore home" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#93D419]">
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0b1220" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6M10 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-10V3" /></svg>
           </Link>
-          <FileMenu name={name} auto={auto} onAuto={setAuto} onSave={() => { void store() }} onSaveAs={saveAs} onDownload={download} onOpenFile={(f) => { void openFile(f) }} asking={asking} onAsk={setAsking} />
+          <FileMenu name={name} auto={auto} onAuto={setAuto} onSave={() => { void store() }} onSaveAs={saveAs} onDownload={download} onOpenFile={(f) => { void openFile(f) }} asking={asking} onAsk={setAsking} onClose={() => { void close() }} />
           <ToolVersion slug="pfd-pid" />
         </div>
         <div className="flex min-w-0 flex-col items-center">
@@ -374,6 +374,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
               ) : 'Not linked to a flowsheet'}
             </span>
           )}
+          <FullScreen />
           <button type="button" onClick={() => { void store() }} disabled={elsewhere || save === 'saving' || save === 'saved'} title="Save (Ctrl+S)" className="h-8 shrink-0 rounded-lg bg-[#93D419] px-3.5 text-xs font-bold text-[#0b1220] hover:brightness-110 disabled:bg-[#1a2744] disabled:text-slate-400">Save</button>
         </div>
       </header>
