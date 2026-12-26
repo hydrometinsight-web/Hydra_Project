@@ -1,20 +1,20 @@
 /* HydroCore light theme: remaps the dark palette classes when .hc-light is on the app root. */
-.hc-light { color-scheme: light; background-color: #f4f6fa; color: #0f172a; }
-.hc-light .bg-\[\#0b1220\] { background-color: #f4f6fa; }
-.hc-light .bg-\[\#0b1220\]\/95 { background-color: rgba(244,246,250,.95); }
-.hc-light .bg-\[\#0b1220\]\/80 { background-color: rgba(244,246,250,.85); }
-.hc-light .bg-\[\#0b1220\]\/60 { background-color: #f8fafc; }
-.hc-light .bg-\[\#111c33\] { background-color: #ffffff; }
-.hc-light .bg-\[\#111c33\]\/95 { background-color: rgba(255,255,255,.96); }
-.hc-light .bg-\[\#0f1a2e\] { background-color: #ffffff; }
-.hc-light .bg-\[\#0d1628\] { background-color: #f8fafc; }
-.hc-light .bg-\[\#111b2e\] { background-color: #ffffff; }
-.hc-light .bg-\[\#132036\] { background-color: #f8fafc; }
-.hc-light .bg-\[\#16233d\] { background-color: #f1f5f9; }
-.hc-light .bg-\[\#1a2744\] { background-color: #e8eef7; }
+.hc-light { color-scheme: light; background-color: #e8ebf0; color: #0f172a; }
+.hc-light .bg-\[\#0b1220\] { background-color: #e8ebf0; }
+.hc-light .bg-\[\#0b1220\]\/95 { background-color: rgba(232,235,240,.95); }
+.hc-light .bg-\[\#0b1220\]\/80 { background-color: rgba(232,235,240,.85); }
+.hc-light .bg-\[\#0b1220\]\/60 { background-color: #eff1f5; }
+.hc-light .bg-\[\#111c33\] { background-color: #f8f9fb; }
+.hc-light .bg-\[\#111c33\]\/95 { background-color: rgba(248,249,251,.96); }
+.hc-light .bg-\[\#0f1a2e\] { background-color: #f8f9fb; }
+.hc-light .bg-\[\#0d1628\] { background-color: #eff1f5; }
+.hc-light .bg-\[\#111b2e\] { background-color: #f8f9fb; }
+.hc-light .bg-\[\#132036\] { background-color: #eff1f5; }
+.hc-light .bg-\[\#16233d\] { background-color: #e4e8ee; }
+.hc-light .bg-\[\#1a2744\] { background-color: #dbe2ed; }
 .hc-light .bg-\[\#1d3a12\] { background-color: #e9f7d4; }
 .hc-light .bg-\[\#3b2a0f\] { background-color: #fdf0d5; }
-.hc-light .bg-\[\#1f2b45\] { background-color: #dbe2ec; }
+.hc-light .bg-\[\#1f2b45\] { background-color: #ccd4df; }
 .hc-light .bg-white\/5 { background-color: rgba(15,23,42,.04); }
 .hc-light .bg-\[\#93D419\]\/5 { background-color: rgba(101,163,13,.07); }
 .hc-light .bg-\[\#93D419\]\/10 { background-color: rgba(101,163,13,.1); }
@@ -34,15 +34,15 @@
 .hc-light .text-amber-300 { color: #b45309; }
 .hc-light .text-amber-200 { color: #92400e; }
 .hc-light .text-\[\#1f2b45\] { color: #cbd5e1; }
-.hc-light .border-\[\#1f2b45\] { border-color: #dbe2ec; }
-.hc-light .border-\[\#1f2b45\]\/60 { border-color: #e2e8f0; }
-.hc-light .border-\[\#23314d\] { border-color: #dbe2ec; }
-.hc-light .border-\[\#2a3a57\] { border-color: #d5dde8; }
-.hc-light .border-\[\#2a3a5c\] { border-color: #cfd8e5; }
+.hc-light .border-\[\#1f2b45\] { border-color: #ccd4df; }
+.hc-light .border-\[\#1f2b45\]\/60 { border-color: #d5dce6; }
+.hc-light .border-\[\#23314d\] { border-color: #ccd4df; }
+.hc-light .border-\[\#2a3a57\] { border-color: #c8d1dd; }
+.hc-light .border-\[\#2a3a5c\] { border-color: #c2ccd9; }
 .hc-light .border-\[\#2c4a1c\] { border-color: #b9de85; }
 .hc-light .border-slate-700 { border-color: #cbd5e1; }
 .hc-light .border-slate-600 { border-color: #cbd5e1; }
-.hc-light .divide-\[\#1f2b45\] > :not([hidden]) ~ :not([hidden]) { border-color: #dbe2ec; }
+.hc-light .divide-\[\#1f2b45\] > :not([hidden]) ~ :not([hidden]) { border-color: #ccd4df; }
 .hc-light .hover\:bg-white\/5:hover { background-color: rgba(15,23,42,.05); }
 .hc-light .hover\:bg-white\/10:hover { background-color: rgba(15,23,42,.08); }
 .hc-light .hover\:text-white:hover { color: #0f172a; }
@@ -84,7 +84,7 @@
 .hc-tab[data-on] { z-index: 2; color: #0b1220; }
 .hc-tab[data-on]::before { border-color: #7ab512; background: linear-gradient(#93D419, #a6e02f); }
 .hc-light .hc-tab { color: #334155; }
-.hc-light .hc-tab::before { border-color: #c3cedd; background: linear-gradient(#e8edf5, #f8fafc); }
+.hc-light .hc-tab::before { border-color: #c3cedd; background: linear-gradient(#e8edf5, #eff1f5); }
 .hc-light .hc-tab:hover::before { background: #ffffff; }
 .hc-light .hc-tab[data-on] { color: #0b1220; }
 .hc-light .hc-tab[data-on]::before { border-color: #7ab512; background: linear-gradient(#93D419, #a6e02f); }
@@ -93,3 +93,4 @@
 .hc-light img[src*="logo1"] { content: url('/logo-navy.png'); }
 /* The drawing tool has a near-white colour of its own, which would vanish here. */
 .hc-light [style*="color:#e2e8f0"], .hc-light [style*="color: rgb(226, 232, 240)"] { color: #475569 !important; }
+.hc-light .disabled\:text-slate-400:disabled { color: #475569; }
