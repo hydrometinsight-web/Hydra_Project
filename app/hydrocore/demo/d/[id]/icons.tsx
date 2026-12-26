@@ -1,0 +1,53 @@
+// Small line icons for the drawing area, on a 16 px grid in the text colour.
+const D = {
+  select: 'M3 2l9 6.5-4 .7 2.3 4.2-1.7.9L6.3 10 3.5 13z',
+  hand: 'M5 8V3.8a1 1 0 0 1 2 0V7M7 7V2.8a1 1 0 0 1 2 0V7M9 7V3.5a1 1 0 0 1 2 0V8M11 8V5.5a1 1 0 0 1 2 0V10a4 4 0 0 1-4 4H8a4 4 0 0 1-3.3-1.8L2.6 9.2a1 1 0 0 1 1.6-1.1L5 9',
+  line: 'M2 12h6V4h6M11.5 1.8L14 4l-2.5 2.2',
+  text: 'M3 4V3h10v1M8 3v10M6 13h4',
+  draw: 'M2.5 13.5l.8-3L11 2.8l2.2 2.2-7.7 7.7zM9.5 4.3l2.2 2.2',
+  undo: 'M6 3L3 6l3 3M3 6h6.5a3.5 3.5 0 0 1 0 7H6',
+  redo: 'M10 3l3 3-3 3M13 6H6.5a3.5 3.5 0 0 0 0 7H10',
+  lists: 'M2.5 3.5h11v9h-11zM2.5 6.5h11M2.5 9.5h11M6 3.5v9',
+  check: 'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8M5.2 8.2l2 2 3.7-4',
+  fit: 'M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3',
+  export: 'M8 2v8M5 7l3 3 3-3M2.5 11v2.5h11V11',
+  rotate: 'M12.8 6A5.2 5.2 0 1 0 13.2 9M13.2 2.5V6H9.7',
+  mirror: 'M8 2v12M6 4.5v7L2 11.5zM10 4.5v7l4 0z',
+  copy: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3',
+  bin: 'M3 4.5h10M6.5 4.5v-2h3v2M4.2 4.5l.6 9h6.4l.6-9M6.8 7v4M9.2 7v4',
+  group: 'M2.5 2.5h6v6h-6zM7.5 7.5h6v6h-6z',
+  ungroup: 'M2.5 2.5h4.5v4.5H2.5zM9 9h4.5v4.5H9z',
+  left: 'M2.5 2v12M5 4h8v3H5zM5 9h5v3H5z',
+  centre: 'M8 2v2M8 7v2M8 12v2M4 4h8v3H4zM5.5 9h5v3h-5z',
+  right: 'M13.5 2v12M3 4h8v3H3zM6 9h5v3H6z',
+  top: 'M2 2.5h12M4 5h3v8H4zM9 5h3v5H9z',
+  middle: 'M2 8h2M7 8h2M12 8h2M4 4h3v8H4zM9 5.5h3v5H9z',
+  bottom: 'M2 13.5h12M4 3h3v8H4zM9 6h3v5H9z',
+  spreadH: 'M2 2v12M14 2v12M6 5h4v6H6z',
+  spreadV: 'M2 2h12M2 14h12M5 6h6v4H5z',
+  route: 'M2.5 3.5h5v9h6M5.5 1.5l-3 2 3 2',
+  form: 'M2.5 2.5h11v11h-11zM5 6h6M5 9h6',
+  pin: 'M6 2h4l-.5 4.5L12 9H4l2.5-2.5zM8 9v5',
+  // symbol groups
+  vessels: 'M3.5 2v9.5a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2V2M3.5 6h9',
+  separation: 'M2 3h12L9.5 8.5v5h-3v-5z',
+  solids: 'M2 5.5h12v5H2zM4 5.5v5M12 5.5v5M8 2.5v3M8 10.5v3',
+  hydromet: 'M2 4v8.5h12V4M6 4v8.5M10 4v8.5M2 7h12',
+  pumps: 'M8 3.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M8 3.5h6M5 12l-1.5 2h9L11 12',
+  heat: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M1 8h4l1.5-3 3 6L11 8h4',
+  valves: 'M2 5v7l6-3.5zM14 5v7L8 8.5zM8 8.5V4M5.5 4h5',
+  instruments: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M2.5 8h11',
+  fittings: 'M2 3.5l5 2v5l-5 2zM7 8h7M11 5v6',
+  notes: 'M2 4.5h8.5L14 8l-3.5 3.5H2z',
+  blocks: 'M2.5 2.5h4.5v4.5H2.5zM9 9h4.5v4.5H9zM7 4.7h4.3V9',
+  search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M10.3 10.3L14 14',
+  // marks
+  arrow: 'M2.5 13.5l10-10M7.5 3h5.5v5.5', mline: 'M2.5 13.5l11-11', rect: 'M2.5 4h11v8h-11z', ellipse: 'M8 4a6 4 0 1 0 0 8 6 4 0 0 0 0-8',
+  pen: 'M2 11c2-6 4-7 4.5-4s1.5 4 3 1 2.5-3 4.5-1',
+  cloud: 'M4.5 12.5a2.6 2.6 0 0 1-.6-5A2.7 2.7 0 0 1 7 4.3a2.9 2.9 0 0 1 4.6 1.5 2.6 2.6 0 0 1 .6 5.2 2.6 2.6 0 0 1-3.7 1.3 2.8 2.8 0 0 1-4 .2z',
+  delta: 'M8 2.5l6 11H2z',
+} as const
+export type IconName = keyof typeof D
+export function Icon({ n, s = 15 }: { n: IconName; s?: number }) {
+  return <svg aria-hidden="true" width={s} height={s} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.35} strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><path d={D[n]} /></svg>
+}

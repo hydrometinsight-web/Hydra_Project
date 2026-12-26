@@ -1,6 +1,6 @@
 // Editing operations, lists, checks and ready-made blocks for PFD and P&ID sheets. Pure functions.
 import {
-  SYM, FRAME, TB_H, TB_W, MAX_ITEMS, dId, itemBox, nextTag, portDir, portXY, routeLine, sheetDims,
+  SYM, FRAME, TB_H, TB_W, MAX_ITEMS, canSize, canStretch, clampSize, dId, itemBox, nextTag, portDir, portXY, routeLine, sheetDims, sized,
   type Block, type Clip, type CustomSym, type DItem, type DLine, type DMark, type Drawing, type DrawingDoc, type DrawingKind, type LineKind, type PropKey, type Pt, type Rot, type Sheet, type SymCat,
 } from './drawingModel'
 
@@ -103,6 +103,73 @@ export function turnItems(d: Drawing, ids: string[], f: (i: DItem) => DItem): Dr
 }
 export const rotated = (i: DItem): DItem => ({ ...i, rot: ((i.rot + 90) % 360) as Rot })
 export const mirrored = (i: DItem): DItem => { const { mirror, ...r } = i; return mirror ? r : { ...i, mirror: true } }
+
+// ---------- size ----------
+/** Handle positions on a selection box: 0, 0.5 or 1 across and down. */
+export type Handle = { u: 0 | 0.5 | 1; v: 0 | 0.5 | 1 }
+export const handlesFor = (stretch: boolean): Handle[] => ([0, 0.5, 1] as const).flatMap((v) => ([0, 0.5, 1] as const).map((u) => ({ u, v }))).filter((h) => (h.u !== 0.5 || h.v !== 0.5) && (stretch || (h.u !== 0.5 && h.v !== 0.5)))
+/** Drags one handle of an item to p. The opposite side stays where it is; corners keep the proportions unless `free`. */
+export function resizeItem(it: DItem, h: Handle, p: Pt, free = false): DItem {
+  const b = itemBox(it), swap = it.rot === 90 || it.rot === 270, grid = (v: number) => Math.round(v / 5) * 5
+  const ax = h.u === 0 ? b.x + b.w : b.x, ay = h.v === 0 ? b.y + b.h : b.y // the fixed side
+  const corner = h.u !== 0.5 && h.v !== 0.5, sx = it.sx ?? 1, sy = it.sy ?? 1
+  let fx = h.u === 0.5 ? 1 : Math.max(1, h.u === 0 ? ax - grid(p.x) : grid(p.x) - ax) / b.w, fy = h.v === 0.5 ? 1 : Math.max(1, h.v === 0 ? ay - grid(p.y) : grid(p.y) - ay) / b.h
+  if (!corner || (free && canStretch(it.sym))) {
+    const step = (f: number, k: number) => Math.round(f * k * 20) / 20 / k
+    if (h.u !== 0.5) fx = step(fx, swap ? sy : sx)
+    if (h.v !== 0.5) fy = step(fy, swap ? sx : sy)
+  } else {
+    // Whole steps of 5 %, and a common factor that keeps both sides inside the limits
+    const big = Math.max(sx, sy), small = Math.min(sx, sy)
+    const f = Math.max(0.5 / small, Math.min(4 / big, (Math.round(Math.max(fx, fy) * big * 20) / 20) / big))
+    fx = fy = f
+  }
+  const kx = clampSize(sx * (swap ? fy : fx)), ky = clampSize(sy * (swap ? fx : fy))
+  const w = (b.w * (swap ? ky / sy : kx / sx)), ht = (b.h * (swap ? kx / sx : ky / sy))
+  const x0 = h.u === 0.5 ? b.cx - w / 2 : h.u === 0 ? ax - w : ax, y0 = h.v === 0.5 ? b.cy - ht / 2 : h.v === 0 ? ay - ht : ay
+  return sized(it, kx, ky, { x: x0 + w / 2, y: y0 + ht / 2 })
+}
+/** Sets the size of items around their own centres. Lines follow the nozzles. */
+export const sizeItems = (d: Drawing, ids: string[], sx: number, sy = sx): Drawing => turnItems(d, ids, (i) => sized(i, sx, sy))
+/** Scales a whole selection from one corner: distances as well as symbols. */
+export function scaleSel(d: Drawing, s: Sel, a: Pt, f: number): Drawing {
+  const it = new Set(s.items), ln = new Set(s.lines), at = (p: Pt) => ({ x: Math.round(a.x + (p.x - a.x) * f), y: Math.round(a.y + (p.y - a.y) * f) })
+  const items = d.items.map((i) => { if (!it.has(i.id)) return i; const b = itemBox(i), c = at({ x: b.cx, y: b.cy }); return canSize(i.sym) ? sized(i, (i.sx ?? 1) * f, (i.sy ?? 1) * f, c) : { ...i, x: Math.round(c.x - b.w / 2), y: Math.round(c.y - b.h / 2) } })
+  const base = d.lines.map((l) => { const e = [l.from, l.to]; return ln.has(l.id) || e.every((x) => x && it.has(x.item)) ? { ...l, pts: l.pts.map(at) } : l })
+  return { ...d, items, lines: reattach(base, items, it, base), ...(d.marks ? { marks: d.marks.map((m) => (s.marks.includes(m.id) ? { ...m, pts: m.pts.map(at) } : m)) } : {}) }
+}
+
+// ---------- tags that keep clear of lines ----------
+export type TagSpot = { x: number; y: number; anchor: 'start' | 'middle' | 'end' }
+/** The usual place: above valves and fittings, below everything else. A tag moved by hand is measured from here. */
+export function usualSpot(i: DItem): TagSpot { const b = itemBox(i), c = SYM[i.sym].cat; return { x: b.cx, y: c === 'Valves' || c === 'Fittings' ? b.y - 5 : b.y + b.h + 15, anchor: 'middle' } }
+/** Where the tag (and the description under it) goes: the usual place, or the nearest one that no line runs through. */
+export function tagSpots(d: Drawing): Map<string, TagSpot> {
+  const out = new Map<string, TagSpot>()
+  const segs = d.lines.flatMap((l) => l.pts.slice(1).map((p, i) => ({ x0: Math.min(p.x, l.pts[i].x), x1: Math.max(p.x, l.pts[i].x), y0: Math.min(p.y, l.pts[i].y), y1: Math.max(p.y, l.pts[i].y) })))
+  const boxes = d.items.filter((i) => i.sym !== 'text' && i.sym !== 'node').map((i) => ({ id: i.id, b: itemBox(i) }))
+  for (const i of d.items) {
+    const s = SYM[i.sym]
+    if (s.inside || i.sym === 'text' || i.sym === 'node' || !(i.tag || i.text)) continue
+    const b = itemBox(i), valve = s.cat === 'Valves' || s.cat === 'Fittings', size = valve ? 9.5 : 11.5
+    const base = usualSpot(i)
+    if (i.tx !== undefined || i.ty !== undefined) { out.set(i.id, { ...base, x: base.x + (i.tx ?? 0), y: base.y + (i.ty ?? 0) }); continue }
+    const note = !valve && i.text ? i.text.slice(0, 40).length * 5.4 : 0, w = Math.max(i.tag.length * size * 0.62, note), h = i.tag && note ? size + 13 : size
+    const low = b.y + b.h + 15, high = b.y - 5 - (h - size), mid = b.cy + size * 0.35 - (h - size) / 2
+    const tries: TagSpot[] = valve
+      ? [base, { x: b.x + b.w + 5, y: b.y + size, anchor: 'start' }, { x: b.x - 5, y: b.y + size, anchor: 'end' }, { x: b.cx, y: b.y + b.h + size + 4, anchor: 'middle' }]
+      : [base, { x: b.cx - 6, y: low, anchor: 'end' }, { x: b.cx + 6, y: low, anchor: 'start' }, { x: b.cx, y: high, anchor: 'middle' }, { x: b.x + b.w + 6, y: mid, anchor: 'start' }, { x: b.x - 6, y: mid, anchor: 'end' }]
+    // How many lines and symbols a place touches
+    const hits = (t: TagSpot) => {
+      const x0 = t.anchor === 'middle' ? t.x - w / 2 : t.anchor === 'end' ? t.x - w : t.x, x1 = x0 + w, y0 = t.y - size, y1 = y0 + h + 2
+      return segs.filter((q) => q.x0 < x1 + 1 && q.x1 > x0 - 1 && q.y0 < y1 && q.y1 > y0).length + boxes.filter((q) => q.id !== i.id && q.b.x < x1 && q.b.x + q.b.w > x0 && q.b.y < y1 && q.b.y + q.b.h > y0).length
+    }
+    let best = base, least = Infinity
+    for (const t of tries) { const n = hits(t); if (n < least) { best = t; least = n } if (!n) break }
+    out.set(i.id, best)
+  }
+  return out
+}
 
 export type AlignTo = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom' | 'spreadH' | 'spreadV'
 export function alignItems(d: Drawing, ids: string[], to: AlignTo): Drawing {
@@ -226,7 +293,7 @@ export function lists(sheets: Sheet[]): List[] {
   const name = (i: DItem) => SYM[i.sym].label
   const end = (s: Sheet, e?: DLine['from']) => { const i = e && s.items.find((x) => x.id === e.item); return i ? i.tag || SYM[i.sym].label : '' }
   return [
-    { id: 'equipment', title: 'Equipment', ...item('equipment', [['Tag', (i) => i.tag, 'tag'], ['Description', (i) => i.text ?? '', 'text'], ['Type', name, null], ['Size', pr('size'), 'size'], ['Capacity', pr('capacity'), 'capacity'], ['Material', pr('material'), 'material'], ['Design conditions', pr('conditions'), 'conditions'], ['Remark', pr('remark'), 'remark']]) },
+    { id: 'equipment', title: 'Equipment', ...item('equipment', [['Tag', (i) => i.tag, 'tag'], ['Description', (i) => i.text ?? '', 'text'], ['Type', name, null], ['Dimensions', pr('size'), 'size'], ['Capacity', pr('capacity'), 'capacity'], ['Material', pr('material'), 'material'], ['Design conditions', pr('conditions'), 'conditions'], ['Remark', pr('remark'), 'remark']]) },
     { id: 'lines', title: 'Lines', head: ['Line number', 'Type', 'From', 'To', 'DN', 'Fluid', 'Material', 'Insulation', 'Drawing'],
       rows: sheets.flatMap((s) => s.lines.filter((l) => l.kind === 'process' || l.kind === 'secondary' || l.kind === 'utility').map((l): ListRow => ({ id: l.id, sheet: s.id, kind: 'line', cells: [l.label ?? '', { process: 'Process', secondary: 'Secondary', utility: 'Utility' }[l.kind as 'process'], end(s, l.from), end(s, l.to), l.no?.dn ?? '', l.no?.fluid ?? '', l.no?.mat ?? '', l.no?.ins ?? '', s.title.number || s.name], edit: Array(9).fill(null) }))).sort(byTag) },
     { id: 'valves', title: 'Valves', ...item('valves', [['Tag', (i) => i.tag, 'tag'], ['Type', name, null], ['Size', pr('size'), 'size'], ['Material', pr('material'), 'material'], ['Service', pr('service'), 'service'], ['Remark', pr('remark'), 'remark']]) },

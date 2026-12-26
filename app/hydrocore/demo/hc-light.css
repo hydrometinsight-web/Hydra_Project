@@ -14,6 +14,7 @@
 .hc-light .bg-\[\#1a2744\] { background-color: #e8eef7; }
 .hc-light .bg-\[\#1d3a12\] { background-color: #e9f7d4; }
 .hc-light .bg-\[\#3b2a0f\] { background-color: #fdf0d5; }
+.hc-light .bg-\[\#1f2b45\] { background-color: #dbe2ec; }
 .hc-light .bg-white\/5 { background-color: rgba(15,23,42,.04); }
 .hc-light .bg-\[\#93D419\]\/5 { background-color: rgba(101,163,13,.07); }
 .hc-light .bg-\[\#93D419\]\/10 { background-color: rgba(101,163,13,.1); }
@@ -75,3 +76,15 @@
 .hc-light svg [fill="#0c2236"] { fill: #e0f2fe; }
 .hc-light svg [fill="#15260e"] { fill: #ecfccb; }
 .hc-light .hc-circuit [stroke="#475569"] { stroke: #94a3b8; }
+
+/* Sheet tabs under the drawing: they hang from the sheet, wide at the top and narrower at the bottom. */
+.hc-tab { position: relative; z-index: 0; margin-right: -7px; padding: 0 20px; height: 32px; color: #cbd5e1; }
+.hc-tab::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 1px solid #2f4168; border-top: 0; border-radius: 0 0 9px 9px; background: linear-gradient(#16223d, #1f2e50); transform-origin: top; transform: perspective(44px) rotateX(-14deg); }
+.hc-tab:hover::before { background: linear-gradient(#1c2b4c, #293b64); }
+.hc-tab[data-on] { z-index: 2; color: #0b1220; }
+.hc-tab[data-on]::before { border-color: #7ab512; background: linear-gradient(#93D419, #a6e02f); }
+.hc-light .hc-tab { color: #334155; }
+.hc-light .hc-tab::before { border-color: #c3cedd; background: linear-gradient(#e8edf5, #f8fafc); }
+.hc-light .hc-tab:hover::before { background: #ffffff; }
+.hc-light .hc-tab[data-on] { color: #0b1220; }
+.hc-light .hc-tab[data-on]::before { border-color: #7ab512; background: linear-gradient(#93D419, #a6e02f); }

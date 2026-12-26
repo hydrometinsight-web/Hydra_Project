@@ -172,6 +172,11 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
       return { ...cur, sheets: a }
     })
   }
+  /** Drops one tab on another: it takes that place. */
+  const placeSheet = (from: string, to: string) => {
+    if (from === to) return
+    setDoc((cur) => { const m = cur.sheets.find((x) => x.id === from), i = cur.sheets.findIndex((x) => x.id === to); if (!m || i < 0) return cur; const a = cur.sheets.filter((x) => x.id !== from); a.splice(i, 0, m); return { ...cur, sheets: a } })
+  }
   /** Create the matching connector on the target sheet, at the opposite edge, and link it back. */
   const pairConnector = (it: DItem) => {
     if (!it.toSheet) return
@@ -185,6 +190,49 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
   }
   const [editing, setEditing] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
+  const [tabMenu, setTabMenu] = useState<{ id: string; left: number; bottom: number } | null>(null)
+  const openTabMenu = (id: string, tab: Element) => { setConfirmDel(null); const r = tab.getBoundingClientRect(); setTabMenu({ id, left: Math.max(8, Math.min(window.innerWidth - 184, r.left + 8)), bottom: window.innerHeight - r.top + 4 }) }
+  useEffect(() => {
+    if (!tabMenu) return
+    const off = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element).closest?.('[data-tabmenu]')) setTabMenu(null) }
+    window.addEventListener('pointerdown', off, true); window.addEventListener('keydown', off)
+    return () => { window.removeEventListener('pointerdown', off, true); window.removeEventListener('keydown', off) }
+  }, [tabMenu])
+
+  // Shown at the bottom of the drawing area, from its left edge
+  const tabs = (
+      <nav aria-label="Sheets" className="flex min-w-0 shrink overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+        <div className="flex items-start pl-1 pr-3">
+        {doc.sheets.map((x, i) => {
+          const on = x.id === sheet.id
+          const links = x.items.filter((it) => it.sym === 'offpage' && it.toSheet).length
+          return (
+            <div key={x.id} data-on={on || undefined} className="hc-tab flex shrink-0 items-center gap-1.5 text-xs"
+              draggable={editing !== x.id} onDragStart={(e) => { e.dataTransfer.setData('text/hc-sheet', x.id); e.dataTransfer.effectAllowed = 'move' }}
+              onDragOver={(e) => { if (e.dataTransfer.types.includes('text/hc-sheet')) e.preventDefault() }}
+              onDrop={(e) => { const from = e.dataTransfer.getData('text/hc-sheet'); if (from) { e.preventDefault(); placeSheet(from, x.id) } }}
+              onContextMenu={(e) => { e.preventDefault(); go(x.id); openTabMenu(x.id, e.currentTarget) }}>
+              {editing === x.id ? (
+                <input
+                  autoFocus defaultValue={x.name} aria-label="Sheet name" onFocus={(e) => e.target.select()}
+                  onBlur={(e) => { renameSheet(x.id, e.target.value); setEditing(null) }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEditing(null) }}
+                  className="h-6 w-36 rounded border border-[#1f2b45] bg-[#0b1220] px-1.5 text-xs text-white focus:outline-none"
+                />
+              ) : (
+                <button type="button" aria-current={on ? 'page' : undefined} onClick={() => go(x.id)} onDoubleClick={() => setEditing(x.id)} title="Click to open, double-click to rename, drag to reorder" className="flex h-full max-w-[200px] items-center gap-1.5 font-semibold">
+                  <span className="truncate">{x.name}</span>
+                  {links > 0 && <span title={`${links} linked off-page connector${links > 1 ? 's' : ''}`} className="font-mono text-[10px] opacity-75">⇄{links}</span>}
+                </button>
+              )}
+              {on && editing !== x.id && <button type="button" aria-label={`Options for ${x.name}`} aria-expanded={tabMenu?.id === x.id} data-tabmenu onClick={(e) => (tabMenu ? setTabMenu(null) : openTabMenu(x.id, e.currentTarget.parentElement!))} className="-mr-2 flex h-6 w-5 items-center justify-center rounded text-[10px] hover:bg-black/10">▾</button>}
+            </div>
+          )
+        })}
+        <button type="button" onClick={addSheet} disabled={doc.sheets.length >= MAX_SHEETS} title="Add a sheet for another process area" className="ml-3 flex h-8 shrink-0 items-center gap-1 px-2 text-xs font-semibold text-slate-300 hover:text-[#93D419] disabled:opacity-40">+ Sheet</button>
+        </div>
+      </nav>
+  )
 
   return (
     <div data-hc-root className={`flex h-screen flex-col bg-[#0b1220] text-slate-200 ${settings.theme === 'light' ? 'hc-light' : ''}`}>
@@ -221,6 +269,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
       <DrawingEditor
         kind={kind}
         key={sheet.id}
+        tabs={tabs}
         drawing={sheet}
         onChange={onSheetChange}
         sheets={sheetInfo}
@@ -247,47 +296,20 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
         fmt={{ num, flowOut: U.flowOut, massOut: U.massOut, flowUnit: U.flowUnit, massUnit: U.massUnit }}
         author={settings.name || ''}
       />
-      <nav aria-label="Sheets" className="flex h-10 shrink-0 items-stretch gap-1 overflow-x-auto border-t border-[#1f2b45] bg-[#0b1220] px-2" style={{ scrollbarWidth: 'thin' }}>
-        {doc.sheets.map((x, i) => {
-          const on = x.id === sheet.id
-          const links = x.items.filter((it) => it.sym === 'offpage' && it.toSheet).length
-          return (
-            <div key={x.id} className={`group flex shrink-0 items-center gap-1 border-x border-b-2 px-2 text-xs ${on ? 'border-x-[#1f2b45] border-b-[#93D419] bg-[#1a2744] text-white' : 'border-x-transparent border-b-transparent text-slate-400 hover:text-white'}`}>
-              {editing === x.id ? (
-                <input
-                  autoFocus defaultValue={x.name} aria-label="Sheet name"
-                  onBlur={(e) => { renameSheet(x.id, e.target.value); setEditing(null) }}
-                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEditing(null) }}
-                  className="h-6 w-36 rounded border border-[#93D419] bg-[#0b1220] px-1.5 text-xs text-white focus:outline-none"
-                />
-              ) : (
-                <button type="button" onClick={() => go(x.id)} onDoubleClick={() => setEditing(x.id)} title="Click to open · double-click to rename" className="flex h-full items-center gap-1.5 font-semibold">
-                  <span className="font-mono text-[10px] text-slate-500">{i + 1}</span>{x.name}
-                  {links > 0 && <span title={`${links} linked off-page connector${links > 1 ? 's' : ''}`} className="rounded bg-[#0c2a3a] px-1 font-mono text-[9px] text-sky-300">⇄{links}</span>}
-                </button>
-              )}
-              {on && editing !== x.id && (
-                confirmDel === x.id ? (
-                  <span className="ml-1 flex items-center gap-1 text-[11px]">
-                    Delete?
-                    <button type="button" onClick={() => { deleteSheet(x.id); setConfirmDel(null) }} className="rounded px-1 font-bold text-red-300 hover:bg-red-500/10">Yes</button>
-                    <button type="button" onClick={() => setConfirmDel(null)} className="rounded px-1 hover:bg-white/5">No</button>
-                  </span>
-                ) : (
-                  <span className="ml-1 flex items-center opacity-70 group-hover:opacity-100">
-                    <button type="button" aria-label="Move sheet left" disabled={i === 0} onClick={() => moveSheet(x.id, -1)} className="px-0.5 disabled:opacity-30">‹</button>
-                    <button type="button" aria-label="Move sheet right" disabled={i === doc.sheets.length - 1} onClick={() => moveSheet(x.id, 1)} className="px-0.5 disabled:opacity-30">›</button>
-                    <button type="button" aria-label="Rename sheet" onClick={() => setEditing(x.id)} className="px-1">✎</button>
-                    {doc.sheets.length > 1 && <button type="button" aria-label="Delete sheet" onClick={() => setConfirmDel(x.id)} className="px-1 hover:text-red-300">×</button>}
-                  </span>
-                )
-              )}
-            </div>
-          )
-        })}
-        <button type="button" onClick={addSheet} disabled={doc.sheets.length >= MAX_SHEETS} title="Add a sheet for another process area" className="flex shrink-0 items-center gap-1 px-3 text-xs font-semibold text-slate-400 hover:text-[#93D419] disabled:opacity-40">+ Sheet</button>
-        <span className="ml-auto hidden shrink-0 items-center pr-2 text-[11px] text-slate-500 xl:flex">Link areas with off-page connectors: set “Flow continues on sheet” in the properties panel.</span>
-      </nav>
+      {tabMenu && (() => {
+        const i = doc.sheets.findIndex((x) => x.id === tabMenu.id), item = 'block w-full rounded-md px-3 py-1.5 text-left text-slate-200 hover:bg-white/10 disabled:opacity-40'
+        if (i < 0) return null
+        return (
+          <div data-tabmenu style={{ left: tabMenu.left, bottom: tabMenu.bottom }} className="fixed z-40 w-44 rounded-lg border border-[#2a3a5c] bg-[#111c33] p-1 text-xs shadow-2xl">
+            <button type="button" className={item} onClick={() => { setEditing(tabMenu.id); setTabMenu(null) }}>Rename</button>
+            <button type="button" className={item} disabled={i === 0} onClick={() => moveSheet(tabMenu.id, -1)}>Move left</button>
+            <button type="button" className={item} disabled={i === doc.sheets.length - 1} onClick={() => moveSheet(tabMenu.id, 1)}>Move right</button>
+            {confirmDel === tabMenu.id
+              ? <div className="flex items-center gap-2 px-3 py-1.5 text-slate-200">Delete this sheet?<button type="button" onClick={() => { deleteSheet(tabMenu.id); setConfirmDel(null); setTabMenu(null) }} className="font-bold text-red-300">Yes</button><button type="button" onClick={() => setConfirmDel(null)}>No</button></div>
+              : <button type="button" className={item} disabled={doc.sheets.length < 2} onClick={() => setConfirmDel(tabMenu.id)}>Delete</button>}
+          </div>
+        )
+      })()}
     </div>
   )
 }

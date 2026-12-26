@@ -1,7 +1,8 @@
 // SVG shapes for the PFD / P&ID symbol library, drawn in each symbol's local box (see SYMBOLS in drawingModel).
 // Black line work on white paper, so exports and prints look like ordinary engineering drawings.
 
-import { SYM, type Shape } from '@/lib/hydrocore/drawingModel'
+import { Children, cloneElement, isValidElement, type ReactNode } from 'react'
+import { SYM, dims, type DItem, type Shape } from '@/lib/hydrocore/drawingModel'
 
 export const INK = '#111827'
 // Not plain #fff: the light theme remaps svg [fill="#fff"] to dark ink, which would hide the symbols.
@@ -418,4 +419,44 @@ export function OwnShape({ s, mirror }: { s: Shape; mirror?: boolean }) {
   if (s.t === 'curve') return <path d={`M${s.pts[0].x} ${s.pts[0].y}Q${s.pts[1].x} ${s.pts[1].y} ${s.pts[2].x} ${s.pts[2].y}`} {...st} />
   if (s.t === 'text') return <text x={s.x} y={s.y} textAnchor="middle" fontSize={s.size} fontWeight={700} fill={INK} fontFamily="Arial, sans-serif" transform={mirror ? `matrix(-1 0 0 1 ${2 * s.x} 0)` : undefined}>{s.text}</text>
   return <ellipse cx={s.x + s.w / 2} cy={s.y + s.h / 2} rx={s.w / 2} ry={s.h / 2} {...st} />
+}
+
+// ---------- symbols at another size ----------
+/** Scales path data. Every command used by the symbols is linear in x and y, and arcs are never turned. */
+export function scalePath(d: string, kx: number, ky: number) {
+  const r = (v: number) => String(Math.round(v * 100) / 100)
+  return (d.match(/[A-Za-z][^A-Za-z]*/g) ?? []).map((part) => {
+    const c = part[0], v = (part.slice(1).match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) ?? []).map(Number), C = c.toUpperCase()
+    const f = C === 'H' ? () => kx : C === 'V' ? () => ky : C === 'A' ? (i: number) => [kx, ky, 1, 1, 1, kx, ky][i % 7] : (i: number) => (i % 2 ? ky : kx)
+    return c + v.map((n, i) => r(n * f(i))).join(' ')
+  }).join('')
+}
+/** Moves the geometry of drawn elements to another size. Line widths stay, so all symbols on a sheet keep the same line weight. */
+function rescale(node: ReactNode, kx: number, ky: number): ReactNode {
+  return Children.map(node, (c) => {
+    if (!isValidElement(c)) return c
+    const e = c as React.ReactElement<Record<string, any>>, p = e.props
+    if (typeof e.type === 'function') return rescale((e.type as (q: unknown) => ReactNode)(p), kx, ky)
+    const n = (k: string, f: number) => (p[k] === undefined ? {} : { [k]: Number(p[k]) * f }), m = Math.min(kx, ky)
+    const turn = typeof p.transform === 'string' ? { transform: p.transform.replace(/rotate\(([-\d.]+) ([-\d.]+) ([-\d.]+)\)/, (_: string, a: string, x: string, y: string) => `rotate(${a} ${+x * kx} ${+y * ky})`).replace(/matrix\(-1 0 0 1 ([-\d.]+) 0\)/, (_: string, x: string) => `matrix(-1 0 0 1 ${+x * kx} 0)`) } : {}
+    switch (e.type) {
+      case 'path': return cloneElement(e, { d: scalePath(p.d, kx, ky), ...turn })
+      case 'rect': return cloneElement(e, { ...n('x', kx), ...n('width', kx), ...n('y', ky), ...n('height', ky), ...n('rx', m), ...n('ry', m), ...turn })
+      case 'line': return cloneElement(e, { ...n('x1', kx), ...n('x2', kx), ...n('y1', ky), ...n('y2', ky) })
+      case 'ellipse': return cloneElement(e, { ...n('cx', kx), ...n('rx', kx), ...n('cy', ky), ...n('ry', ky) })
+      case 'circle': { if (kx === ky) return cloneElement(e, { ...n('cx', kx), ...n('cy', ky), ...n('r', kx) }); const { r, ...q } = p; return <ellipse key={e.key} {...q} cx={p.cx * kx} cy={p.cy * ky} rx={r * kx} ry={r * ky} /> }
+      case 'text': return cloneElement(e, { ...n('x', kx), ...n('y', ky), fontSize: Math.round(Number(p.fontSize) * m * 10) / 10, ...turn })
+      default: return p.children === undefined ? e : cloneElement(e, {}, rescale(p.children, kx, ky))
+    }
+  })
+}
+/** A symbol as placed on the sheet: position, rotation, mirror image and size. */
+export function PlacedSymbol({ it }: { it: DItem }) {
+  const s = SYM[it.sym], { w, h } = dims(it), flip = it.mirror && !s.inside, kx = it.sx ?? 1, ky = it.sy ?? 1
+  const shape = s.inside ? { id: it.sym, tag: it.tag } : { id: it.sym, mirror: flip }
+  return (
+    <g transform={`translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${w / 2} ${h / 2})` : ''}${flip ? ` matrix(-1 0 0 1 ${w} 0)` : ''}`}>
+      {kx === 1 && ky === 1 ? <SymbolShape {...shape} /> : rescale(SymbolShape(shape), kx, ky)}
+    </g>
+  )
 }

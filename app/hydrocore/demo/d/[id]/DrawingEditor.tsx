@@ -6,32 +6,34 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { BalanceResult, Flowsheet } from '@/lib/hydrocore/flowsheet'
 import {
-  SYMBOLS, SYM, LINE_KINDS, FRAME, dId, emptyDrawing, isCustomId, itemBox, nextTag, portXY, registerCustom, routeLine, sheetDims,
+  SYMBOLS, SYM, FRAME, canSize, canStretch, dId, emptyDrawing, isCustomId, itemBox, nextTag, portXY, registerCustom, routeLine, sheetDims, sized,
   type Block, type Clip, type CustomSym, type DItem, type DLine, type DMark, type Drawing, type DrawingDoc, type DrawingKind, type Library, type LineKind, type MarkColor, type MarkType, type Pt,
 } from '@/lib/hydrocore/drawingModel'
 import {
-  NONE, alignItems, check, copySel, inBox, markBox, mirrored, moveSel, nextSeq, oneItem, pasteClip, reattach, removeSel, rerouteAll, rotated, selBox, selCount, seqsOf, setGroup, tagsOf, toggle, turnItems, withGroups, type Sel,
+  NONE, alignItems, check, copySel, handlesFor, inBox, markBox, mirrored, moveSel, nextSeq, oneItem, pasteClip, sizeItems, tagSpots, removeSel, rerouteAll, resizeItem, rotated, scaleSel, selBox, selCount, seqsOf, setGroup, tagsOf, toggle, turnItems, usualSpot, withGroups, type Handle, type Sel,
 } from '@/lib/hydrocore/drawingOps'
 import { pfdFromFlowsheet, pidFromPfd } from '@/lib/hydrocore/drawingAuto'
 import { thinOut } from '@/lib/hydrocore/svgGeom'
 import { toDxf } from '@/lib/hydrocore/dxf'
-import { SymbolShape, INK, PAPER } from './Symbols'
+import { PlacedSymbol, INK, PAPER } from './Symbols'
 import { Frame, LINE_STYLE, MarkView, RevTable, StreamTable, TitleBlockView, labelPos, lineMarks, pathOf, type Fmt } from './SheetParts'
 import { sheetEntities } from './domGeom'
 import Palette from './Palette'
 import Inspector, { type SheetInfo } from './Inspector'
 import ListsPanel, { type PanelTab } from './ListsPanel'
 import SymbolDesigner from './SymbolDesigner'
-import { ToolBtn } from './ui'
+import Toolbar, { type Tool } from './Toolbar'
+import ContextCard, { type Act } from './ContextCard'
 
 export type { SheetInfo }
-type Tool = 'select' | 'hand' | 'line' | 'text' | 'mark'
 type End = { item: string; port: number }
 type Drag =
   | { kind: 'move'; start: Pt; orig: Drawing; moved: boolean; sel: Sel; only: Sel }
   | { kind: 'box'; a: Pt; b: Pt; add: Sel }
   | { kind: 'vertex'; line: string; idx: number; orig: Drawing; moved: boolean }
   | { kind: 'corner'; mark: string; idx: number; orig: Drawing; moved: boolean }
+  | { kind: 'size'; h: Handle; start: Pt; at: Pt; orig: Drawing; moved: boolean; sel: Sel }
+  | { kind: 'tag'; item: string; start: Pt; tx: number; ty: number; orig: Drawing; moved: boolean; only: Sel }
   | { kind: 'mark'; m: DMark }
   | { kind: 'pan'; sx: number; sy: number; sl: number; st: number }
   | null
@@ -41,15 +43,20 @@ const GRID = 10
 const SNAP = 14
 const snap = (v: number, k = GRID) => Math.round(v / k) * k
 const SEL = '#2563eb'
-const MARKS: [MarkType, string][] = [['arrow', 'Arrow'], ['line', 'Line'], ['rect', 'Box'], ['ellipse', 'Ellipse'], ['pen', 'Freehand'], ['cloud', 'Revision cloud'], ['delta', 'Revision triangle']]
+const PAD = 16
+/** Small choices of this browser, such as panel sizes. They are a convenience, so a blocked storage is fine. */
+const recall = (k: string) => { try { return localStorage.getItem(`hc-draw-${k}`) } catch { return null } }
+const remember = (k: string, v: string) => { try { localStorage.setItem(`hc-draw-${k}`, v) } catch { /* not kept */ } }
 // Kept while the tab is open, so a copy can be pasted on another sheet or in another drawing
 let clipboard: Clip | null = null
 
 export type Linked = { fs: Flowsheet; result: BalanceResult } | null
 type Ref = { id: string; name: string }
 
-export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author, sheets, sheetId, sheetNo, onGoSheet, onPair, focus, doc, library, onLibrary, onSymbol, onPatchItem, onShow, onLogo, panel, onPanel }: {
+export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author, sheets, sheetId, sheetNo, onGoSheet, onPair, focus, doc, library, onLibrary, onSymbol, onPatchItem, onShow, onLogo, panel, onPanel, tabs }: {
   kind: DrawingKind
+  /** The sheet tabs, shown under the drawing. */
+  tabs?: React.ReactNode
   drawing: Drawing
   onChange: (d: Drawing) => void
   /** Flowsheet the PFD is linked to (stream table and generation), or null. */
@@ -91,7 +98,16 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   const [draft, setDraft] = useState<Draft>(null)
   const [zoom, setZoom] = useState(0.7)
   const [hoverPort, setHoverPort] = useState<Pt | null>(null)
-  const [menu, setMenu] = useState(false)
+  const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null)
+  const [pal, setPal] = useState({ open: false, pinned: false })
+  const [panelH, setPanelH] = useState(240)
+  const [dataOpen, setDataOpen] = useState(false)
+  useEffect(() => {
+    const pin = recall('pin'), on = pin ? pin === '1' : window.innerWidth >= 1700
+    if (on) setPal({ open: true, pinned: true })
+    const h = Number(recall('lists')); if (h >= 120) setPanelH(h)
+    setDataOpen(recall('data') === '1')
+  }, [])
   const [design, setDesign] = useState<{ edit?: CustomSym } | null>(null)
   const [note, setNote] = useState('')
   const [space, setSpace] = useState(false)
@@ -108,27 +124,68 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   const count = selCount(sel)
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(''), 5000); return () => clearTimeout(t) }, [note])
 
-  const set = useCallback((next: Drawing) => { past.current = [...past.current.slice(-60), dRef.current]; future.current = []; onChange(next) }, [onChange])
-  const keep = (orig: Drawing) => { past.current = [...past.current.slice(-60), orig]; future.current = [] }
-  const undo = () => { const p = past.current.pop(); if (p) { future.current.push(dRef.current); onChange(p) } }
+  // Typing in one field, or one pull on a slider, is a single undo step
+  const last = useRef({ key: '', t: 0 })
+  const set = useCallback((next: Drawing, key = '') => {
+    const now = Date.now(), same = !!key && last.current.key === key && now - last.current.t < 1500
+    last.current = { key, t: now }
+    if (!same) past.current = [...past.current.slice(-60), dRef.current]
+    future.current = []; onChange(next)
+  }, [onChange])
+  const keep = (orig: Drawing) => { last.current.key = ''; past.current = [...past.current.slice(-60), orig]; future.current = [] }
+  const undo = () => { last.current.key = ''; const p = past.current.pop(); if (p) { future.current.push(dRef.current); onChange(p) } }
   const redo = () => { const f = future.current.pop(); if (f) { past.current.push(dRef.current); onChange(f) } }
 
+  // ----- view. The sheet sits in the middle of the area when it is smaller than it.
+  const view = useRef<'sheet' | 'drawing' | ''>('sheet')
+  const origin = useCallback((z: number) => { const el = boxRef.current; return el ? { x: Math.max(PAD, (el.clientWidth - W * z) / 2), y: Math.max(PAD, (el.clientHeight - H * z) / 2) } : { x: PAD, y: PAD } }, [W, H])
+  const centreOn = useCallback((b: { x0: number; y0: number; x1: number; y1: number }, z: number) => {
+    const go = () => { const el = boxRef.current, o = origin(z); el?.scrollTo({ left: ((b.x0 + b.x1) / 2) * z + o.x - el.clientWidth / 2, top: ((b.y0 + b.y1) / 2) * z + o.y - el.clientHeight / 2 }) }
+    setZoom(z); setTimeout(go, 30)
+  }, [origin])
   const fit = useCallback(() => {
     const el = boxRef.current
-    if (el) setZoom(Math.max(0.15, Math.min(1.4, (el.clientWidth - 32) / W, (el.clientHeight - 32) / H)))
+    view.current = 'sheet'
+    if (el) setZoom(Math.max(0.15, Math.min(1.4, (el.clientWidth - 2 * PAD) / W, (el.clientHeight - 2 * PAD) / H)))
   }, [W, H])
+  const fitWidth = () => { const el = boxRef.current; if (el) { view.current = ''; centreOn({ x0: 0, x1: W, y0: 0, y1: 0 }, Math.max(0.15, Math.min(1.4, (el.offsetWidth - 2 * PAD - 12) / W))) } }
+  const fitDrawing = useCallback(() => {
+    const x = dRef.current, el = boxRef.current, b = selBox(x, { items: x.items.map((i) => i.id), lines: x.lines.map((l) => l.id), marks: (x.marks ?? []).map((m) => m.id) })
+    if (!b || !el) { fit(); return }
+    view.current = 'drawing'
+    // Room for the tags around the symbols
+    centreOn(b, Math.max(0.15, Math.min(2, el.clientWidth / (b.x1 - b.x0 + 120), el.clientHeight / (b.y1 - b.y0 + 90))))
+  }, [fit, centreOn])
   useEffect(() => { fit() }, [fit])
 
   /** Scrolls the sheet so that the objects are in the middle, zooming in when they would be too small to read. */
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
   const reveal = useCallback((s: Sel) => {
     const b = selBox(dRef.current, s), el = boxRef.current
     if (!b || !el) return
-    setZoom((z0) => {
-      const z = Math.min(Math.max(z0, 0.8), Math.max(0.3, Math.min(el.clientWidth / (b.x1 - b.x0 + 160), el.clientHeight / (b.y1 - b.y0 + 160))))
-      setTimeout(() => { el.scrollTo({ left: ((b.x0 + b.x1) / 2) * z + 16 - el.clientWidth / 2, top: ((b.y0 + b.y1) / 2) * z + 16 - el.clientHeight / 2 }) }, 30)
-      return z
+    view.current = ''
+    centreOn(b, Math.min(Math.max(zoomRef.current, 0.8), Math.max(0.3, Math.min(el.clientWidth / (b.x1 - b.x0 + 160), el.clientHeight / (b.y1 - b.y0 + 160)))))
+  }, [centreOn])
+  // When a panel opens or the window changes: a fitted sheet stays fitted, and a selected object stays in view
+  const selRef = useRef(sel)
+  selRef.current = sel
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let w = el.offsetWidth, h = el.offsetHeight
+    const ro = new ResizeObserver(() => {
+      const nw = el.offsetWidth, nh = el.offsetHeight, less = nh < h && nw === w
+      if (nw === w && nh === h) return
+      w = nw; h = nh
+      if (!less && view.current === 'sheet') { fit(); return }
+      if (!less && view.current === 'drawing') { fitDrawing(); return }
+      const b = selBox(dRef.current, selRef.current), z = zoomRef.current, o = origin(z)
+      if (b && (b.y1 * z + o.y > el.scrollTop + nh || b.y0 * z + o.y < el.scrollTop || b.x1 * z + o.x > el.scrollLeft + nw || b.x0 * z + o.x < el.scrollLeft)) centreOn(b, Math.min(z, Math.max(0.3, (nh - 40) / (b.y1 - b.y0 + 40))))
     })
-  }, [])
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [fit, fitDrawing, origin, centreOn])
   useEffect(() => {
     if (!focus) return
     const t = setTimeout(() => { setTool('select'); setSel(focus.sel); reveal(focus.sel) }, 60) // after the sheet has been fitted
@@ -143,24 +200,34 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const r = el.getBoundingClientRect(), cx = e.clientX - r.left, cy = e.clientY - r.top
+      view.current = ''; setCtx(null)
       setZoom((z) => {
         const nz = Math.max(0.15, Math.min(3, z * Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0012)))
         // keep the first anchor until the scroll has been applied, so fast wheel bursts stay on the same point
         const a = anchor.current
-        anchor.current = a ? { ...a, cx, cy } : { px: (el.scrollLeft + cx - 16) / z, py: (el.scrollTop + cy - 16) / z, cx, cy }
+        anchor.current = a ? { ...a, cx, cy } : { px: (el.scrollLeft + cx - origin(z).x) / z, py: (el.scrollTop + cy - origin(z).y) / z, cx, cy }
         return +nz.toFixed(3)
       })
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [origin])
+  const zoomBy = (f: number) => {
+    const el = boxRef.current, z = zoomRef.current, o = origin(z)
+    if (!el) return
+    view.current = ''
+    const cx = el.clientWidth / 2, cy = el.clientHeight / 2
+    anchor.current = { px: (el.scrollLeft + cx - o.x) / z, py: (el.scrollTop + cy - o.y) / z, cx, cy }
+    setZoom(+Math.max(0.15, Math.min(3, z * f)).toFixed(3))
+  }
   useLayoutEffect(() => {
     const a = anchor.current, el = boxRef.current
     if (!a || !el) return
-    el.scrollLeft = a.px * zoom + 16 - a.cx
-    el.scrollTop = a.py * zoom + 16 - a.cy
+    const o = origin(zoom)
+    el.scrollLeft = a.px * zoom + o.x - a.cx
+    el.scrollTop = a.py * zoom + o.y - a.cy
     anchor.current = null
-  }, [zoom])
+  }, [zoom, origin])
 
   const toSvg = (e: { clientX: number; clientY: number }): Pt => {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svgRef.current!.getScreenCTM()!.inverse())
@@ -177,7 +244,8 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   function visibleSpot(): Pt {
     const el = boxRef.current
     if (!el) return { x: 200, y: 200 }
-    return { x: (el.scrollLeft + el.clientWidth / 2) / zoom - 16, y: (el.scrollTop + el.clientHeight / 2) / zoom - 16 }
+    const o = origin(zoom)
+    return { x: (el.scrollLeft + el.clientWidth / 2 - o.x) / zoom, y: (el.scrollTop + el.clientHeight / 2 - o.y) / zoom }
   }
   /** A free place for something of this size, as near as possible to the middle of what is on the screen. */
   function freeSpot(w: number, h: number): Pt {
@@ -222,10 +290,17 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   }
   const duplicate = () => { const c = copySel(d, sel), b = selBox(d, sel); if (c && b) addClip(c, { x: Math.floor(b.x0 / 10) * 10 + 40, y: Math.floor(b.y0 / 10) * 10 + 40 }) }
   const remove = () => { if (count) { set(removeSel(d, sel)); setSel(NONE) } }
-  const patchItem = (id: string, patch: Partial<DItem>) => set({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) })
-  const patchLine = (id: string, patch: Partial<DLine>) => set({ ...d, lines: d.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) })
-  const patchMark = (id: string, patch: Partial<DMark>) => set({ ...d, marks: d.marks?.map((m) => (m.id === id ? { ...m, ...patch } : m)) })
+  const patchItem = (id: string, patch: Partial<DItem>, key?: string) => set({ ...d, items: d.items.map((i) => { if (i.id !== id) return i; const n = { ...i, ...patch }; if (n.tx === undefined) delete n.tx; if (n.ty === undefined) delete n.ty; return n }) }, key && `${id}:${key}`)
+  const patchLine = (id: string, patch: Partial<DLine>, key?: string) => set({ ...d, lines: d.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) }, key && `${id}:${key}`)
+  const patchMark = (id: string, patch: Partial<DMark>, key?: string) => set({ ...d, marks: d.marks?.map((m) => (m.id === id ? { ...m, ...patch } : m)) }, key && `${id}:${key}`)
   const turn = (f: (i: DItem) => DItem) => { if (sel.items.length) set(turnItems(d, sel.items, f)) }
+  /** Gives the selected symbols a size around their own centres. */
+  const resize = (sx: number, sy: number, key?: string) => { if (sel.items.length) set(sizeItems(d, sel.items, sx, sy), key && `${sel.items.join()}:${key}`) }
+  /** One step larger or smaller; a stretched symbol keeps its proportions. */
+  const scaleBy = (step: number) => turn((i) => { const sx = i.sx ?? 1, sy = i.sy ?? 1, big = Math.max(sx, sy), f = (Math.round((big + step) * 20) / 20) / big; return Math.min(sx, sy) * f < 0.499 || big * f > 4.001 ? i : sized(i, sx * f, sy * f) })
+  const sameType = (it: DItem) => d.items.filter((i) => i.sym === it.sym)
+  const resizeSame = () => { const it = d.items.find((i) => i.id === sel.items[0]); if (it) set(sizeItems(d, sameType(it).map((i) => i.id), it.sx ?? 1, it.sy ?? 1)) }
+  const straighten = () => { const l = d.lines.find((x) => x.id === sel.lines[0]); if (l) patchLine(l.id, { pts: routeLine(d.items, l.pts[0], l.from, l.pts[l.pts.length - 1], l.to) }) }
   const group = (on: boolean) => { if (count > (on ? 1 : 0)) { set(setGroup(d, sel, on)); setNote(on ? 'Grouped. Alt+click picks one object of a group.' : 'Ungrouped.') } }
   async function saveBlock(name: string) {
     const c = copySel(d, sel)
@@ -274,7 +349,8 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     }
     if (e.button !== 0) return
     ;(document.activeElement as HTMLElement | null)?.blur?.() // so typing in a field is saved and shortcuts work again
-    setMenu(false)
+    setCtx(null)
+    if (pal.open && !pal.pinned) setPal({ open: false, pinned: false })
     const p = toSvg(e)
     if (tool === 'line') { lineClick(p, e.shiftKey); return }
     if (tool === 'text') { place('text', { x: p.x + 60, y: p.y + 10 }); return }
@@ -284,8 +360,21 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
       setDrag({ kind: 'mark', m: { id: dId('m'), t: markType, pts: [q, q], color: markColor } }); hold(); return
     }
     const t = e.target as Element, attr = (k: string) => t.closest(`[data-${k}]`)?.getAttribute(`data-${k}`)
-    const vtx = attr('vertex'), cor = attr('corner'), it = attr('item'), ln = attr('line'), mk = attr('mark')
+    const siz = attr('size'), tg = attr('tag'), vtx = attr('vertex'), cor = attr('corner'), it = attr('item'), ln = attr('line'), mk = attr('mark')
     hold()
+    if (siz) {
+      const [u, v] = siz.split(':').map(Number) as [Handle['u'], Handle['v']], b = selBox(d, sel)
+      if (b) setDrag({ kind: 'size', h: { u, v }, start: p, at: { x: b.x0 + (b.x1 - b.x0) * u, y: b.y0 + (b.y1 - b.y0) * v }, orig: d, moved: false, sel })
+      return
+    }
+    if (tg && !e.shiftKey && !(count > 1 && sel.items.includes(tg))) {
+      const i = d.items.find((x) => x.id === tg), s = spots.get(tg)
+      if (i && s) {
+        // A tag that found its own place starts from there. Moved tags are centred, so half the text width is added.
+        const t = usualSpot(i), half = s.anchor === 'middle' ? 0 : ((e.target as Element).closest('[data-tag]') as SVGGElement).getBBox().width / 2 * (s.anchor === 'end' ? -1 : 1)
+        setSel(oneItem(tg)); setDrag({ kind: 'tag', item: tg, start: p, tx: i.tx ?? s.x + half - t.x, ty: i.ty ?? s.y - t.y, orig: d, moved: false, only: oneItem(tg) }); return
+      }
+    }
     if (vtx) { const [lid, idx] = vtx.split(':'); setDrag({ kind: 'vertex', line: lid, idx: Number(idx), orig: d, moved: false }); return }
     if (cor) { const [mid, idx] = cor.split(':'); setDrag({ kind: 'corner', mark: mid, idx: Number(idx), orig: d, moved: false }); return }
     if (it || ln || mk) {
@@ -333,7 +422,18 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
       onChange(moveSel(drag.orig, drag.sel, dx, dy))
       return
     }
+    if ((drag.kind === 'size' || drag.kind === 'tag') && !drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) * zoom < 3) return
     if (!drag.moved) { keep(drag.orig); setDrag({ ...drag, moved: true }) }
+    if (drag.kind === 'tag') { onChange({ ...drag.orig, items: drag.orig.items.map((i) => (i.id === drag.item ? { ...i, tx: Math.round(drag.tx + p.x - drag.start.x), ty: Math.round(drag.ty + p.y - drag.start.y) } : i)) }); return }
+    if (drag.kind === 'size') {
+      const q = { x: drag.at.x + p.x - drag.start.x, y: drag.at.y + p.y - drag.start.y }, ids = drag.sel.items
+      if (selCount(drag.sel) === 1) { onChange(turnItems(drag.orig, ids, (i) => resizeItem(i, drag.h, q, e.shiftKey))); return }
+      // Several objects: everything grows from the opposite corner, in steps of 5 %, while each symbol stays inside its limits
+      const b = selBox(drag.orig, drag.sel)!, a = { x: drag.h.u ? b.x0 : b.x1, y: drag.h.v ? b.y0 : b.y1 }, ks = drag.orig.items.filter((i) => ids.includes(i.id) && canSize(i.sym)).flatMap((i) => [i.sx ?? 1, i.sy ?? 1])
+      const f = Math.max(Math.max(0, drag.h.u ? q.x - a.x : a.x - q.x) / Math.max(1, b.x1 - b.x0), Math.max(0, drag.h.v ? q.y - a.y : a.y - q.y) / Math.max(1, b.y1 - b.y0)), lo = ks.length ? 0.5 / Math.min(...ks) : 0.2, hi = ks.length ? 4 / Math.max(...ks) : 5
+      onChange(scaleSel(drag.orig, drag.sel, a, Math.max(lo, Math.min(hi, Math.round(f * 20) / 20))))
+      return
+    }
     if (drag.kind === 'corner') { const q = { x: snap(p.x, 5), y: snap(p.y, 5) }; onChange({ ...drag.orig, marks: drag.orig.marks?.map((m) => (m.id === drag.mark ? { ...m, pts: m.pts.map((x, i) => (i === drag.idx ? q : x)) } : m)) }); return }
     const hit = portNear(p), np = hit ? hit.p : { x: snap(p.x), y: snap(p.y) }
     onChange({ ...drag.orig, lines: drag.orig.lines.map((l) => (l.id === drag.line ? { ...l, pts: l.pts.map((q, i) => (i === drag.idx ? np : q)) } : l)) })
@@ -349,7 +449,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
       }
     }
     // A click on one object of a larger selection picks that object
-    if (drag?.kind === 'move' && !drag.moved) setSel(drag.only)
+    if ((drag?.kind === 'move' || drag?.kind === 'tag') && !drag.moved) setSel(drag.only)
     if (drag?.kind === 'box' && Math.hypot(drag.b.x - drag.a.x, drag.b.y - drag.a.y) > 5) { const s = withGroups(d, inBox(d, drag.a, drag.b)), a = drag.add; setSel({ items: Array.from(new Set([...a.items, ...s.items])), lines: Array.from(new Set([...a.lines, ...s.lines])), marks: Array.from(new Set([...a.marks, ...s.marks])) }) }
     if (drag?.kind === 'mark') {
       const pen = drag.m.t === 'pen', m = pen ? { ...drag.m, pts: thinOut(drag.m.pts, 0.8).slice(0, 400).map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) })) } : drag.m, b = markBox(m)
@@ -358,6 +458,28 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     setDrag(null)
   }
 
+  /** Right-click: selects what is under the pointer and opens its properties and actions. */
+  function onMenu(e: React.MouseEvent) {
+    e.preventDefault()
+    if (draft) return
+    setDrag(null); setTool('select')
+    if (pal.open && !pal.pinned) setPal({ open: false, pinned: false })
+    const t = document.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element), at = (k: string) => t.closest(`[data-${k}]`)?.getAttribute(`data-${k}`)
+    const it = at('item'), ln = at('line'), mk = at('mark')
+    if (it || ln || mk) {
+      const hit: Sel = { items: it ? [it] : [], lines: !it && ln ? [ln] : [], marks: !it && !ln && mk ? [mk] : [] }
+      // One object of a group opens its own properties, unless the whole selection was right-clicked
+      if (!(count > 1 && (['items', 'lines', 'marks'] as const).every((k) => hit[k].every((x) => sel[k].includes(x))))) setSel(hit)
+    } else if (!at('size') && !at('vertex') && !at('corner')) setSel(NONE)
+    setCtx({ x: e.clientX, y: e.clientY })
+  }
+  useEffect(() => {
+    if (!ctx) return
+    const off = (e: PointerEvent) => { if (!(e.target as Element).closest?.('[data-ctx]')) setCtx(null) }
+    window.addEventListener('pointerdown', off, true)
+    return () => window.removeEventListener('pointerdown', off, true)
+  }, [ctx])
+
   // ----- keyboard
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -365,13 +487,13 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
       if (design || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'))) return
       const key = e.key.toLowerCase()
       if (e.ctrlKey || e.metaKey) {
-        const run: Record<string, () => void> = { z: () => (e.shiftKey ? redo() : undo()), y: redo, c: copy, x: () => { if (copy()) remove() }, v: paste, d: duplicate, g: () => group(!e.shiftKey), a: () => { setTool('select'); setSel({ items: d.items.map((i) => i.id), lines: d.lines.map((l) => l.id), marks: (d.marks ?? []).map((m) => m.id) }) } }
+        const run: Record<string, () => void> = { z: () => (e.shiftKey ? redo() : undo()), y: redo, c: copy, x: () => { if (copy()) remove() }, v: paste, d: duplicate, g: () => group(!e.shiftKey), a: () => all() }
         // Leave Ctrl+C to the browser when text on the page is selected
         if (run[key] && !(key === 'c' && !count)) { e.preventDefault(); run[key]() }
         return
       }
       if (e.key === ' ' && t.tagName !== 'BUTTON') { e.preventDefault(); setSpace(true) }
-      else if (e.key === 'Escape') { if (draft) setDraft(null); else if (tool !== 'select') setTool('select'); else setSel(NONE); setMenu(false) }
+      else if (e.key === 'Escape') { if (draft) setDraft(null); else if (tool !== 'select') setTool('select'); else if (ctx) setCtx(null); else if (pal.open && !pal.pinned) setPal({ open: false, pinned: false }); else setSel(NONE) }
       else if (e.key === 'Enter' && draft) finishLine()
       else if ((e.key === 'Delete' || e.key === 'Backspace') && count) { e.preventDefault(); remove() }
       else if (key === 'v') { setTool('select'); setDraft(null) }
@@ -381,6 +503,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
       else if (key === 'd') setTool('mark')
       else if (key === 'r') turn(rotated)
       else if (key === 'm') turn(mirrored)
+      else if (key === '+' || key === '-') scaleBy(key === '+' ? 0.1 : -0.1)
       else if (e.key.startsWith('Arrow') && count) {
         e.preventDefault()
         const g = e.shiftKey ? GRID * 5 : GRID
@@ -438,7 +561,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     document.body.appendChild(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 2000)
   }
-  function exportSvg() { download(new Blob([sheetSvg()], { type: 'image/svg+xml' }), `${fileBase()}.svg`); setMenu(false) }
+  function exportSvg() { download(new Blob([sheetSvg()], { type: 'image/svg+xml' }), `${fileBase()}.svg`) }
   function exportPng() {
     const img = new Image()
     const url = URL.createObjectURL(new Blob([sheetSvg()], { type: 'image/svg+xml' }))
@@ -452,16 +575,14 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
       c.toBlob((b) => b && download(b, `${fileBase()}.png`), 'image/png')
     }
     img.src = url
-    setMenu(false)
   }
-  function exportDxf() { if (svgRef.current) download(new Blob([toDxf(sheetEntities(svgRef.current), { w: W, h: H })], { type: 'application/dxf' }), `${fileBase()}.dxf`); setMenu(false) }
+  function exportDxf() { if (svgRef.current) download(new Blob([toDxf(sheetEntities(svgRef.current), { w: W, h: H })], { type: 'application/dxf' }), `${fileBase()}.dxf`) }
   function printPdf() {
     const w = window.open('', '_blank')
     if (!w) return
     w.document.write(`<!doctype html><html><head><title>${fileBase()}</title><style>@page{size:${mm[0]}mm ${mm[1]}mm;margin:0}html,body{margin:0}svg{width:${mm[0]}mm;height:${mm[1]}mm;display:block}</style></head><body>${sheetSvg()}</body></html>`)
     w.document.close()
     setTimeout(() => { w.focus(); w.print() }, 300)
-    setMenu(false)
   }
 
   // ----- derived
@@ -478,76 +599,59 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
       .sort((a, b) => (Number(a.no) || 0) - (Number(b.no) || 0) || a.no.localeCompare(b.no))
   }, [kind, d.table, d.items, linked])
   const findings = useMemo(() => check(doc, kind).filter((i) => i.level !== 'info').length, [doc, kind])
-  const palette = SYMBOLS.filter((s) => kind === 'pid' || !s.pid)
-  const kinds = LINE_KINDS.filter((k) => kind === 'pid' || !k.pid)
-  const selCls = 'h-7 rounded-md border border-[#1f2b45] bg-[#0b1220] px-1.5 text-xs text-slate-200'
+  const spots = useMemo(() => tagSpots(d), [d])
+  const shown = SYMBOLS.filter((s) => kind === 'pid' || !s.pid)
+  const sb = tool === 'select' && count ? selBox(d, sel) : null
+  const sizable = d.items.filter((i) => sel.items.includes(i.id) && canSize(i.sym))
+  const handles = !sb || !sizable.length || (drag?.kind === 'move' && drag.moved) || drag?.kind === 'tag' ? [] : handlesFor(one && !!selItem && canStretch(selItem.sym) && Math.min(sb.x1 - sb.x0, sb.y1 - sb.y0) * zoom > 30)
+  const badge = selItem && canSize(selItem.sym) && (selItem.sx || selItem.sy || drag?.kind === 'size') ? ((a: number, b: number) => (a === b ? `${a}%` : `${a} × ${b}%`))(Math.round((selItem.sx ?? 1) * 100), Math.round((selItem.sy ?? 1) * 100)) : ''
+  const px = 1 / zoom // one screen pixel on the sheet
+  const markName = { line: 'Line', arrow: 'Arrow', rect: 'Box', ellipse: 'Ellipse', cloud: 'Revision cloud', pen: 'Freehand', delta: 'Revision triangle' }
+  const title = selItem ? (selItem.tag && selItem.sym !== 'offpage' ? selItem.tag : SYM[selItem.sym].label) : selLine ? selLine.label || 'Line' : selMark ? markName[selMark.t] : `${count} selected`
+  const all = () => { setTool('select'); setSel({ items: d.items.map((i) => i.id), lines: d.lines.map((l) => l.id), marks: (d.marks ?? []).map((m) => m.id) }) }
+  const items = sel.items.length, canMirror = d.items.some((i) => sel.items.includes(i.id) && !SYM[i.sym].inside)
+  const acts: Act[] = !count
+    ? [{ label: 'Paste', keys: 'Ctrl+V', run: paste, off: !clipboard }, { label: 'Select all', keys: 'Ctrl+A', run: all, off: !(d.items.length + d.lines.length) }, { label: 'Fit sheet', run: fit }, { label: 'Fit drawing', run: fitDrawing, off: !d.items.length }]
+    : [
+      ...(items ? [{ icon: 'rotate', label: 'Rotate', keys: 'R', run: () => turn(rotated), stay: true }, { icon: 'mirror', label: 'Mirror', keys: 'M', run: () => turn(mirrored), off: !canMirror, stay: true }] as Act[] : []),
+      ...(selLine ? [{ icon: 'route', label: 'Re-route', run: straighten, stay: true }] as Act[] : []),
+      { icon: 'copy', label: 'Duplicate', keys: 'Ctrl+D', run: duplicate }, { icon: 'bin', label: 'Delete', keys: 'Del', run: remove, danger: true },
+      ...(count > 1 ? [{ label: 'Larger', keys: '+', run: () => scaleBy(0.1), off: !sizable.length, stay: true }, { label: 'Smaller', keys: '−', run: () => scaleBy(-0.1), off: !sizable.length, stay: true }, { label: 'Original size', run: () => resize(1, 1), off: !sizable.some((i) => i.sx || i.sy) }, { label: 'Align left', run: () => set(alignItems(d, sel.items, 'left')), off: items < 2 }, { label: 'Align middles', run: () => set(alignItems(d, sel.items, 'middle')), off: items < 2 }, { label: 'Copy', keys: 'Ctrl+C', run: () => { copy() } }] : []),
+      ...(count > 1 && !grouped ? [{ label: 'Group', keys: 'Ctrl+G', run: () => group(true) }] : []), ...(grouped ? [{ label: 'Ungroup', keys: 'Ctrl+Shift+G', run: () => group(false) }] : []),
+    ]
   const cursor = drag?.kind === 'pan' ? 'cursor-grabbing' : space || tool === 'hand' ? 'cursor-grab' : tool === 'line' || tool === 'mark' ? 'cursor-crosshair' : tool === 'text' ? 'cursor-text' : 'cursor-default'
   const pickable = tool === 'select' && !space
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[230px_1fr_260px]">
-      <Palette kind={kind} symbols={palette} mine={library.symbols} blocks={library.blocks} onPick={(id) => place(id)} onBlock={placeBlock} onDraw={() => setDesign({})} onEdit={(c) => setDesign({ edit: c })}
+    <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)_260px]">
+      <Palette open={pal.open} pinned={pal.pinned} onOpen={(open) => { setPal({ open, pinned: open && pal.pinned }); if (!open && pal.pinned) remember('pin', '0') }} onPinned={(pinned) => { setPal({ open: true, pinned }); remember('pin', pinned ? '1' : '0') }} kind={kind} symbols={shown} mine={library.symbols} blocks={library.blocks} onPick={(id) => place(id)} onBlock={placeBlock} onDraw={() => setDesign({})} onEdit={(c) => setDesign({ edit: c })}
         onDelete={(id) => { void onLibrary({ ...library, symbols: library.symbols.filter((s) => s.id !== id) }).then((err) => setNote(err ?? 'Deleted. Drawings that use the symbol keep it.')) }}
         onDeleteBlock={(id) => { void onLibrary({ ...library, blocks: library.blocks.filter((b) => b.id !== id) }).then((err) => setNote(err ?? 'Block deleted.')) }} />
       <section className="flex min-h-0 min-w-0 flex-col">
-        <div className="flex flex-wrap items-center gap-1 border-b border-[#1f2b45] bg-[#111c33] px-2 py-1.5 text-xs">
-          <ToolBtn on={tool === 'select'} onClick={() => { setTool('select'); setDraft(null) }} title="Select and move (V). Drag a box to select several, Shift+click to add">Select</ToolBtn>
-          <ToolBtn on={tool === 'hand'} onClick={() => { setTool('hand'); setDraft(null) }} title="Move the sheet (H), or hold Space and drag">Hand</ToolBtn>
-          <ToolBtn on={tool === 'line'} onClick={() => setTool('line')} title="Draw a line (L). Click to add bends, click a port or press Enter to finish.">Line</ToolBtn>
-          <select aria-label="Line type" value={lineKind} onChange={(e) => { setLineKind(e.target.value as LineKind); setTool('line') }} className={`${selCls} max-w-[124px]`}>{kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select>
-          <ToolBtn on={tool === 'text'} onClick={() => setTool('text')} title="Add a text note (T)">Text</ToolBtn>
-          <ToolBtn on={tool === 'mark'} onClick={() => { setTool('mark'); setDraft(null) }} title="Draw freely on the sheet (D)">Draw</ToolBtn>
-          <select aria-label="What to draw" value={markType} onChange={(e) => { setMarkType(e.target.value as MarkType); setTool('mark'); setDraft(null) }} className={`${selCls} max-w-[104px]`}>{MARKS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          <select aria-label="Colour" value={markColor} onChange={(e) => setMarkColor(e.target.value as MarkColor)} className={selCls}><option value="red">Red</option><option value="blue">Blue</option><option value="ink">Black</option></select>
-          <span className="mx-1 h-5 w-px bg-[#1f2b45]" />
-          <ToolBtn onClick={undo} title="Undo (Ctrl+Z)" disabled={past.current.length === 0}>Undo</ToolBtn>
-          <ToolBtn onClick={redo} title="Redo (Ctrl+Shift+Z)" disabled={future.current.length === 0}>Redo</ToolBtn>
-          <span className="mx-1 h-5 w-px bg-[#1f2b45]" />
-          <ToolBtn on={!!panel && panel !== 'check'} onClick={() => onPanel(panel && panel !== 'check' ? null : 'equipment')} title="Equipment, line, valve and instrument lists">Lists</ToolBtn>
-          <ToolBtn on={panel === 'check'} onClick={() => onPanel(panel === 'check' ? null : 'check')} title="Find duplicate tags, open line ends and other mistakes">Check{findings ? ` ${findings}` : ''}</ToolBtn>
-          <span className="mx-1 h-5 w-px bg-[#1f2b45]" />
-          {kind === 'pfd' ? (
-            <span className="inline-flex items-center gap-1">
-              <select aria-label="Flowsheet project" value={srcProject} onChange={(e) => setSrcProject(e.target.value)} className={`${selCls} max-w-[150px]`}><option value="">Flowsheet project…</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-              <ToolBtn onClick={generatePfd} disabled={busy} title="Build the PFD from the units and streams of the chosen HydroCore project, and link the stream table to its mass balance" accent>Generate PFD</ToolBtn>
-              <label className="ml-1 flex items-center gap-1 text-slate-300"><input type="checkbox" checked={!!d.table} onChange={(e) => set({ ...d, table: e.target.checked })} className="accent-[#93D419]" /> Stream table</label>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1">
-              <select aria-label="PFD to start from" value={srcPfd} onChange={(e) => setSrcPfd(e.target.value)} className={`${selCls} max-w-[150px]`}><option value="">PFD…</option>{pfds.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-              <ToolBtn onClick={startFromPfd} disabled={busy} title="Copy the equipment and process lines from the chosen PFD" accent>Start from PFD</ToolBtn>
-            </span>
-          )}
-          <div className="ml-auto flex items-center gap-1">
-            <ToolBtn onClick={() => setZoom((z) => Math.max(0.15, +(z - 0.1).toFixed(2)))} title="Zoom out">−</ToolBtn>
-            <span className="w-10 text-center font-mono text-slate-400">{Math.round(zoom * 100)}%</span>
-            <ToolBtn onClick={() => setZoom((z) => Math.min(3, +(z + 0.1).toFixed(2)))} title="Zoom in">+</ToolBtn>
-            <ToolBtn onClick={fit} title="Fit sheet">Fit</ToolBtn>
-            <div className="relative">
-              <ToolBtn onClick={() => setMenu((m) => !m)} title="Export the sheet">Export ▾</ToolBtn>
-              {menu && (
-                <div className="absolute right-0 top-8 z-20 w-56 rounded-lg border border-[#1f2b45] bg-[#111c33] p-1 shadow-xl">
-                  <MenuBtn onClick={printPdf}>Print / PDF ({d.size ?? 'A3'})</MenuBtn>
-                  <MenuBtn onClick={exportDxf}>DXF for AutoCAD and other CAD</MenuBtn>
-                  <MenuBtn onClick={exportSvg}>SVG (vector)</MenuBtn>
-                  <MenuBtn onClick={exportPng}>PNG image</MenuBtn>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <Toolbar kind={kind} tool={tool} onTool={(t) => { setTool(t); if (t !== 'line') setDraft(null) }}
+          lineKind={lineKind} onLineKind={setLineKind} markType={markType} onMarkType={setMarkType} markColor={markColor} onMarkColor={setMarkColor}
+          canUndo={past.current.length > 0} canRedo={future.current.length > 0} onUndo={undo} onRedo={redo}
+          lists={!!panel && panel !== 'check'} checking={panel === 'check'} findings={findings} onLists={() => onPanel(panel && panel !== 'check' ? null : 'equipment')} onCheck={() => onPanel(panel === 'check' ? null : 'check')}
+          zoom={zoom} onZoom={zoomBy} onFit={fit} onFitWidth={fitWidth} onFitDrawing={fitDrawing} empty={!d.items.length && !d.lines.length}
+          paper={d.size ?? 'A3'} onPdf={printPdf} onDxf={exportDxf} onSvg={exportSvg} onPng={exportPng}
+          count={count} items={items} title={title} isLine={!!selLine} grouped={grouped} canMirror={canMirror} canSize={sizable.length > 0}
+          onRotate={() => turn(rotated)} onMirror={() => turn(mirrored)} onScale={scaleBy} onAlign={(a) => set(alignItems(d, sel.items, a))} onGroup={group}
+          onRoute={straighten} onDuplicate={duplicate} onDelete={remove}
+          sources={kind === 'pfd' ? projects : pfds} source={kind === 'pfd' ? srcProject : srcPfd} onSource={kind === 'pfd' ? setSrcProject : setSrcPfd} onStart={() => { void (kind === 'pfd' ? generatePfd() : startFromPfd()) }} busy={busy}
+          table={!!d.table} onTable={(table) => set({ ...d, table })} />
 
-        <div ref={boxRef} className="min-h-0 flex-1 overflow-auto bg-[#0b1220] p-4" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }}
+        <div ref={boxRef} onContextMenu={onMenu} className="flex min-h-0 flex-1 overflow-auto bg-[#0b1220]" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }}
           onDragOver={(e) => { if (e.dataTransfer.types.includes('text/hc-sym')) e.preventDefault() }}
           onDrop={(e) => { const id = e.dataTransfer.getData('text/hc-sym'); if (id && SYM[id]) { e.preventDefault(); place(id, toSvg(e)) } }}
         >
-          <svg
+          <div className="m-auto shrink-0 p-4"><svg
             ref={svgRef} width={W * zoom} height={H * zoom} viewBox={`0 0 ${W} ${H}`}
-            className={`select-none touch-none shadow-2xl ${cursor}`} style={{ background: PAPER, fontFamily: 'Arial, Helvetica, sans-serif' }}
+            className={`block select-none touch-none shadow-2xl ${cursor}`} style={{ background: PAPER, fontFamily: 'Arial, Helvetica, sans-serif' }}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
-            onDoubleClick={() => {
+            onDoubleClick={(e) => {
               if (draft) { finishLine(); return }
               if (selItem?.sym === 'offpage' && selItem.toSheet && sheetName(selItem.toSheet)) onGoSheet(selItem.toSheet, selItem.tag)
+              else if (selItem && tool === 'select') setCtx({ x: e.clientX, y: e.clientY })
             }}
             role="img" aria-label={kind === 'pfd' ? 'Process flow diagram sheet' : 'P&ID sheet'}
           >
@@ -576,25 +680,23 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
             })}
 
             {d.items.map((it) => {
-              const s = SYM[it.sym], b = itemBox(it), valve = s.cat === 'Valves' || s.cat === 'Fittings', flip = it.mirror && !s.inside
+              const s = SYM[it.sym], b = itemBox(it), spot = spots.get(it.id), valve = s.cat === 'Valves' || s.cat === 'Fittings', halo = { stroke: PAPER, strokeWidth: 4, strokeLinejoin: 'round' as const, style: { paintOrder: 'stroke' } }
               return (
                 <g key={it.id} data-item={it.id} data-layer={s.cat === 'Valves' || s.cat === 'Fittings' ? 'VALVES' : s.cat === 'Instruments' ? 'INSTRUMENTS' : 'EQUIPMENT'} className={pickable ? 'cursor-move' : ''}>
-                  <g transform={`translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${s.w / 2} ${s.h / 2})` : ''}${flip ? ` matrix(-1 0 0 1 ${s.w} 0)` : ''}`}>
-                    {s.inside ? <SymbolShape id={it.sym} tag={it.tag} /> : <SymbolShape id={it.sym} mirror={flip} />}
-                  </g>
+                  <PlacedSymbol it={it} />
                   {it.sym === 'text'
                     ? (it.text || '').split('\n').map((ln, i) => <text key={i} x={it.x} y={it.y + 14 + i * 15} fontSize={12} fill={INK}>{ln}</text>)
-                    : !s.inside && it.sym !== 'node' && (it.tag || it.text) && (
-                      <g>
-                        {it.tag && <text stroke="#fff" strokeWidth={4} strokeLinejoin="round" style={{ paintOrder: 'stroke' }} x={b.cx} y={valve ? b.y - 5 : b.y + b.h + 15} textAnchor="middle" fontSize={valve ? 9.5 : 11.5} fontWeight={700} fill={INK}>{it.tag}</text>}
-                        {it.text && !valve && <text stroke="#fff" strokeWidth={4} strokeLinejoin="round" style={{ paintOrder: 'stroke' }} x={b.cx} y={b.y + b.h + (it.tag ? 28 : 15)} textAnchor="middle" fontSize={10} fill="#374151">{it.text.slice(0, 40)}</text>}
+                    : spot && (
+                      <g data-tag={it.id}>
+                        {it.tag && <text {...halo} x={spot.x} y={spot.y} textAnchor={spot.anchor} fontSize={valve ? 9.5 : 11.5} fontWeight={700} fill={INK}>{it.tag}</text>}
+                        {it.text && !valve && <text {...halo} x={spot.x} y={spot.y + (it.tag ? 13 : 0)} textAnchor={spot.anchor} fontSize={10} fill="#374151">{it.text.slice(0, 40)}</text>}
                       </g>
                     )}
                   {it.sym === 'offpage' && it.toSheet && sheetName(it.toSheet) && (
-                    <text stroke="#fff" strokeWidth={4} strokeLinejoin="round" style={{ paintOrder: 'stroke' }} x={b.cx} y={b.y + b.h + 13} textAnchor="middle" fontSize={9.5} fontStyle="italic" fill="#374151">{d.lines.some((l) => l.to?.item === it.id) ? 'to ' : 'from '}{sheetName(it.toSheet)!.slice(0, 26)}</text>
+                    <text stroke={PAPER} strokeWidth={4} strokeLinejoin="round" style={{ paintOrder: 'stroke' }} x={b.cx} y={b.y + b.h + 13} textAnchor="middle" fontSize={9.5} fontStyle="italic" fill="#374151">{d.lines.some((l) => l.to?.item === it.id) ? 'to ' : 'from '}{sheetName(it.toSheet)!.slice(0, 26)}</text>
                   )}
                   <rect data-ui="1" x={b.x - 4} y={b.y - 4} width={b.w + 8} height={b.h + 8} fill="transparent" />
-                  {sel.items.includes(it.id) && <rect data-ui="1" x={b.x - 6} y={b.y - 6} width={b.w + 12} height={b.h + 12} fill={SEL} fillOpacity={0.08} stroke={SEL} strokeWidth={2} rx={4} />}
+                  {sel.items.includes(it.id) && <rect data-ui="1" x={b.x - 6} y={b.y - 6} width={b.w + 12} height={b.h + 12} fill={SEL} fillOpacity={0.06} stroke={SEL} strokeWidth={1.5 * px} pointerEvents="none" />}
                 </g>
               )
             })}
@@ -611,6 +713,11 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
             })}
 
             {/* Handles */}
+            {sb && count > 1 && handles.length > 0 && <rect data-ui="1" x={sb.x0 - 6} y={sb.y0 - 6} width={sb.x1 - sb.x0 + 12} height={sb.y1 - sb.y0 + 12} fill="none" stroke={SEL} strokeWidth={px} strokeDasharray={`${5 * px} ${4 * px}`} pointerEvents="none" />}
+            {sb && handles.map((h) => { const x = sb.x0 - 6 + (sb.x1 - sb.x0 + 12) * h.u, y = sb.y0 - 6 + (sb.y1 - sb.y0 + 12) * h.v; return (
+              <g data-ui="1" key={`${h.u}:${h.v}`} data-size={`${h.u}:${h.v}`} style={{ cursor: h.u === 0.5 ? 'ns-resize' : h.v === 0.5 ? 'ew-resize' : h.u === h.v ? 'nwse-resize' : 'nesw-resize' }}>
+                <rect x={x - 8 * px} y={y - 8 * px} width={16 * px} height={16 * px} fill="transparent" /><rect x={x - 4 * px} y={y - 4 * px} width={8 * px} height={8 * px} fill={PAPER} stroke={SEL} strokeWidth={1.5 * px} /></g>) })}
+            {sb && badge && <g data-ui="1" pointerEvents="none" transform={`translate(${(sb.x0 + sb.x1) / 2} ${(spots.get(selItem!.id)?.y ?? sb.y1) < sb.y0 ? sb.y1 + 6 + 10 * px : sb.y0 - 6 - 28 * px}) scale(${px})`}><rect x={-badge.length * 3.6 - 7} y={0} width={badge.length * 7.2 + 14} height={18} rx={4} fill={SEL} /><text y={13} textAnchor="middle" fontSize={11.5} fontWeight={700} fill={PAPER}>{badge}</text></g>}
             {selLine && tool === 'select' && selLine.pts.map((p, i) => <rect data-ui="1" key={i} data-vertex={`${selLine.id}:${i}`} x={p.x - 5} y={p.y - 5} width={10} height={10} fill={SEL} stroke={PAPER} strokeWidth={1.5} className="cursor-move" />)}
             {selMark && tool === 'select' && selMark.t !== 'pen' && selMark.t !== 'delta' && selMark.pts.map((p, i) => <rect data-ui="1" key={i} data-corner={`${selMark.id}:${i}`} x={p.x - 5} y={p.y - 5} width={10} height={10} fill={SEL} stroke={PAPER} strokeWidth={1.5} className="cursor-move" />)}
             {drag?.kind === 'box' && <rect data-ui="1" x={Math.min(drag.a.x, drag.b.x)} y={Math.min(drag.a.y, drag.b.y)} width={Math.abs(drag.b.x - drag.a.x)} height={Math.abs(drag.b.y - drag.a.y)} fill={SEL} fillOpacity={0.07} stroke={SEL} strokeWidth={1.2} strokeDasharray="5 4" />}
@@ -623,39 +730,37 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
               const tail = last.x === c.x || last.y === c.y ? [c] : [{ x: c.x, y: last.y }, c]
               return <path data-ui="1" d={pathOf([...draft.pts, ...tail])} fill="none" stroke="#38bdf8" strokeWidth={2} strokeDasharray="6 4" />
             })()}
-          </svg>
+          </svg></div>
         </div>
-        {panel && <ListsPanel doc={doc} kind={kind} tab={panel} onTab={onPanel} onClose={() => onPanel(null)} fileBase={fileBase()} download={download}
+        {panel && <ListsPanel height={panelH} onHeight={(h) => { const v = Math.max(120, Math.min(Math.round(window.innerHeight * 0.6), Math.round(h))); setPanelH(v); remember('lists', String(v)) }} doc={doc} kind={kind} tab={panel} onTab={onPanel} onClose={() => onPanel(null)} fileBase={fileBase()} download={download}
           onShow={(s, x) => { if (s !== sheetId) onShow(s, x); else { setTool('select'); setSel(x); reveal(x) } }}
           onItem={(s, id, p) => (s === sheetId ? patchItem(id, p) : onPatchItem(s, id, p))} />}
-        <p role="status" className="border-t border-[#1f2b45] bg-[#111c33] px-3 py-1.5 text-[11px] text-slate-400">
+        <div className="flex h-9 shrink-0 border-t border-[#2a3a5c] bg-[#0b1220]">
+        {tabs}
+        <p role="status" title="Tip" className="ml-auto flex min-w-[180px] flex-1 items-center justify-end px-3 text-right text-[11px] leading-tight text-slate-400"><span className="line-clamp-2">
           {note || (tool === 'line'
             ? draft ? 'Click to add a bend (Shift: straight segment). Click a blue port or press Enter / double-click to finish. Esc cancels.' : 'Click a blue port or anywhere on the sheet to start a line.'
             : tool === 'mark' ? (markType === 'delta' ? 'Click to place a revision triangle.' : 'Drag on the sheet to draw. Shift keeps lines straight. Esc returns to Select.')
             : tool === 'hand' ? 'Drag to move the sheet. The mouse wheel zooms.'
-            : 'Drag a box to select, Shift+click adds. Ctrl+C, V, D copies; Ctrl+G groups; R rotates, M mirrors. Hold Space to move the sheet, wheel to zoom.')}
-        </p>
+            : one && selItem ? (canStretch(selItem.sym) ? 'Right-click for properties. Drag a corner to resize, a side to stretch, or the tag to move it.' : 'Right-click for properties. Drag a corner to resize, or the tag to move it.') : count > 1 ? 'Drag a corner to resize everything together. Right-click for more actions.' : 'Right-click a symbol for its properties. Drag a box to select, Shift+click adds. Hold Space to move the sheet, wheel to zoom.')}
+        </span></p></div>
       </section>
 
       <Inspector
-        kind={kind} d={d} sel={sel} count={count} item={selItem} line={selLine} mark={selMark} grouped={grouped}
-        onItem={(p) => selItem && patchItem(selItem.id, p)} onLine={(p) => selLine && patchLine(selLine.id, p)} onMark={(p) => selMark && patchMark(selMark.id, p)}
-        onTitle={(t) => set({ ...d, title: t })}
-        onRotate={() => turn(rotated)} onMirror={() => turn(mirrored)}
-        onStraighten={() => selLine && patchLine(selLine.id, { pts: routeLine(d.items, selLine.pts[0], selLine.from, selLine.pts[selLine.pts.length - 1], selLine.to) })}
-        onRerouteAll={() => set(rerouteAll(d))} onDelete={remove} onDuplicate={duplicate}
-        onAlign={(a) => set(alignItems(d, sel.items, a))} onGroup={group} onSaveBlock={saveBlock}
+        kind={kind} d={d} sel={sel} count={count} item={selItem} line={selLine} mark={selMark}
+        onItem={(p, k) => selItem && patchItem(selItem.id, p, k)} onLine={(p, k) => selLine && patchLine(selLine.id, p, k)} onMark={(p, k) => selMark && patchMark(selMark.id, p, k)}
+        same={selItem ? sameType(selItem).length : 0} onResize={resize} onSame={resizeSame} dataOpen={dataOpen} onDataOpen={(on) => { setDataOpen(on); remember('data', on ? '1' : '0') }}
+        onTitle={(t, k) => set({ ...d, title: t }, k && `title:${k}`)}
+        onRerouteAll={() => set(rerouteAll(d))} onSaveBlock={saveBlock}
         onSize={(size) => { const { size: _s, ...r } = d; set(size === 'A3' ? r : { ...r, size }) }}
         onRevs={(revs, t) => set({ ...d, revs, ...(t ? { title: t } : {}) })} freeSeq={() => nextSeq(doc.sheets)}
         logo={doc.logo} savedLogo={library.logo} onLogo={onLogo} author={author}
         sheets={sheets.filter((x) => x.id !== sheetId)} onGoSheet={onGoSheet} onPair={onPair}
         flowIn={!!selItem && d.lines.some((l) => l.to?.item === selItem.id)}
       />
+      {ctx && !design && <ContextCard key={`${ctx.x}:${ctx.y}`} at={ctx} kind={kind} title={count ? title : 'Sheet'} sub={selItem ? SYM[selItem.sym].label : undefined} item={selItem} line={selLine} acts={acts}
+        same={selItem ? sameType(selItem).length : 0} onItem={(p, k) => selItem && patchItem(selItem.id, p, k)} onLine={(p, k) => selLine && patchLine(selLine.id, p, k)} onSize={resize} onSame={resizeSame} onClose={() => setCtx(null)} />}
       {design && <SymbolDesigner edit={design.edit} onClose={() => setDesign(null)} onSave={async (c) => { const err = await onSymbol(c); if (!err) { setDesign(null); setNote(design.edit ? 'Symbol saved.' : 'Saved to My symbols. Click it in the library to place it.') } return err }} />}
     </div>
   )
-}
-
-function MenuBtn({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} className="block w-full rounded-md px-3 py-2 text-left text-xs text-slate-200 hover:bg-white/10">{children}</button>
 }

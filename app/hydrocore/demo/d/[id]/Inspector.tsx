@@ -1,25 +1,21 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { LINE_KINDS, MAX_REVS, PAPERS, SYM, lineNoText, type DItem, type DLine, type DMark, type Drawing, type DrawingKind, type LineKind, type LineNo, type MarkColor, type PaperSize, type PropKey, type Revision, type TitleBlock } from '@/lib/hydrocore/drawingModel'
-import { DN, FLUIDS, INS, MATS, type AlignTo, type Sel } from '@/lib/hydrocore/drawingOps'
+import { LINE_KINDS, MAX_REVS, PAPERS, SYM, canSize, lineNoText, type DItem, type DLine, type DMark, type Drawing, type DrawingKind, type LineKind, type LineNo, type MarkColor, type PaperSize, type Revision, type TitleBlock } from '@/lib/hydrocore/drawingModel'
+import { DN, FLUIDS, INS, MATS, type Sel } from '@/lib/hydrocore/drawingOps'
 import { INK, PAPER } from './Symbols'
 import { LINE_STYLE, lineMarks, pathOf } from './SheetParts'
+import { DataFields, SizeBox, TagFields, propsFor, type Patch } from './ItemForm'
 import { Btn, Field, H, inputCls, thinScroll } from './ui'
 
 export type SheetInfo = { id: string; name: string; offpage: { tag: string; toSheet?: string }[] }
-const PROPS: Record<'equipment' | 'valve' | 'instrument', [PropKey, string, string][]> = {
-  equipment: [['size', 'Size', 'e.g. 5.0 m dia × 6 m'], ['capacity', 'Capacity', 'e.g. 120 m³'], ['material', 'Material', 'e.g. 316L'], ['conditions', 'Design conditions', 'e.g. 2 bar g, 95 °C'], ['remark', 'Remark', '']],
-  valve: [['size', 'Size', 'e.g. DN 100'], ['material', 'Body material', 'e.g. PTFE lined'], ['service', 'Service', 'e.g. Leach slurry'], ['remark', 'Remark', '']],
-  instrument: [['capacity', 'Range', 'e.g. 0 to 120 m³/h'], ['service', 'Service', 'e.g. Feed to leach'], ['remark', 'Remark', '']],
-}
-
 type P = {
-  kind: DrawingKind; d: Drawing; sel: Sel; count: number; item?: DItem; line?: DLine; mark?: DMark; grouped: boolean
+  kind: DrawingKind; d: Drawing; sel: Sel; count: number; item?: DItem; line?: DLine; mark?: DMark
+  /** How many symbols of the same type are on the sheet. */
+  same: number; onResize: (sx: number, sy: number, key?: string) => void; onSame: () => void; dataOpen: boolean; onDataOpen: (on: boolean) => void
   sheets: SheetInfo[]; flowIn: boolean; onGoSheet?: (id: string, tag: string) => void; onPair?: (item: DItem) => void
-  onItem: (p: Partial<DItem>) => void; onLine: (p: Partial<DLine>) => void; onMark: (p: Partial<DMark>) => void; onTitle: (t: TitleBlock) => void
-  onRotate: () => void; onMirror: () => void; onStraighten: () => void; onRerouteAll: () => void; onDelete: () => void
-  onDuplicate: () => void; onAlign: (a: AlignTo) => void; onGroup: (on: boolean) => void; onSaveBlock: (name: string) => Promise<string | null>
+  onItem: Patch; onLine: (p: Partial<DLine>, key?: string) => void; onMark: (p: Partial<DMark>, key?: string) => void; onTitle: (t: TitleBlock, key?: string) => void
+  onRerouteAll: () => void; onSaveBlock: (name: string) => Promise<string | null>
   onSize: (s: PaperSize) => void; onRevs: (r: Revision[], t?: TitleBlock) => void; freeSeq: () => string
   logo?: string; savedLogo?: string; onLogo: (l?: string) => void; author: string
 }
@@ -36,18 +32,11 @@ export default function Inspector(p: P) {
 function Many(p: P) {
   const [name, setName] = useState('')
   const [msg, setMsg] = useState('')
-  const n = p.sel.items.length
-  const A = ({ to, t, need = 2 }: { to: AlignTo; t: string; need?: number }) => <Btn disabled={n < need} onClick={() => p.onAlign(to)}>{t}</Btn>
   return (
     <div className="space-y-3">
       <H>{p.count} objects selected</H>
-      <div className="space-y-1.5"><div className="text-[11px] font-semibold text-slate-400">Align symbols</div>
-        <div className="flex gap-1.5"><A to="left" t="Left" /><A to="centre" t="Centre" /><A to="right" t="Right" /></div>
-        <div className="flex gap-1.5"><A to="top" t="Top" /><A to="middle" t="Middle" /><A to="bottom" t="Bottom" /></div>
-        <div className="flex gap-1.5"><A to="spreadH" t="Space across" need={3} /><A to="spreadV" t="Space down" need={3} /></div>
-      </div>
-      <div className="flex gap-1.5"><Btn onClick={() => p.onGroup(true)} title="Ctrl+G">Group</Btn><Btn onClick={() => p.onGroup(false)} disabled={!p.grouped} title="Ctrl+Shift+G">Ungroup</Btn></div>
-      <div className="flex gap-1.5"><Btn onClick={p.onDuplicate} title="Ctrl+D">Duplicate</Btn><Btn danger onClick={p.onDelete}>Delete</Btn></div>
+      <p className="text-[11px] leading-relaxed text-slate-400">Drag a corner handle to resize them together. Rotate, align and group are in the row above the sheet.</p>
+      {p.sel.items.length > 0 && <Btn wide onClick={() => p.onResize(1, 1)}>Reset the size of all</Btn>}
       <form className="space-y-1.5 border-t border-[#1f2b45] pt-3" onSubmit={async (e) => { e.preventDefault(); if (!name.trim()) { setMsg('Give the block a name.'); return } const err = await p.onSaveBlock(name.trim()); setMsg(err ?? 'Saved. Find it under Blocks.'); if (!err) setName('') }}>
         <Field label="Save as block"><input value={name} onChange={(e) => setName(e.target.value.slice(0, 50))} placeholder="Block name" className={inputCls} /></Field>
         <button type="submit" className="h-8 w-full rounded-md border border-[#1f2b45] text-xs font-semibold text-slate-200 hover:bg-white/5">Save block</button>
@@ -58,23 +47,19 @@ function Many(p: P) {
 }
 
 function ItemPane(p: P & { item: DItem }) {
-  const { item } = p, def = SYM[item.sym]
-  const set = def.cat === 'Valves' ? PROPS.valve : def.cat === 'Instruments' ? PROPS.instrument : def.cat === 'Fittings' || def.cat === 'Annotation' ? [] : PROPS.equipment
-  const prop = (k: PropKey, v: string) => { const n = { ...item.props, [k]: v.slice(0, 80) }; if (!v) delete n[k]; p.onItem({ props: Object.keys(n).length ? n : undefined }) }
+  const { item } = p, def = SYM[item.sym], filled = Object.keys(item.props ?? {}).length, n = propsFor(item).length
   return (
     <div className="space-y-3">
       <div><div className="text-[11px] text-slate-400">{def.cat}</div><H>{def.label}</H></div>
-      {item.sym === 'text' ? <Field label="Text"><textarea value={item.text || ''} onChange={(e) => p.onItem({ text: e.target.value.slice(0, 300) })} rows={4} className={`${inputCls} h-auto py-1.5`} /></Field> : (
-        <>
-          <Field label={def.cat === 'Instruments' && def.inside ? 'Tag (e.g. FIC-101)' : item.sym === 'stream_no' ? 'Stream number' : item.sym === 'offpage' ? 'Connector text' : 'Tag'}><input value={item.tag} onChange={(e) => p.onItem({ tag: e.target.value.slice(0, 40) })} className={inputCls} /></Field>
-          {!def.inside && item.sym !== 'node' && def.cat !== 'Valves' && <Field label="Description"><input value={item.text || ''} onChange={(e) => p.onItem({ text: e.target.value.slice(0, 120) })} placeholder="e.g. Leach tank 1" className={inputCls} /></Field>}
-        </>
-      )}
-      {set.length > 0 && <div className="space-y-2 border-t border-[#1f2b45] pt-3"><div className="text-[11px] text-slate-400">Data for the lists</div>{set.map(([k, l, ph]) => <Field key={k} label={l}><input value={item.props?.[k] ?? ''} onChange={(e) => prop(k, e.target.value)} placeholder={ph} className={inputCls} /></Field>)}</div>}
+      <TagFields item={item} onItem={p.onItem} />
       {item.sym === 'offpage' && <OffPage {...p} />}
+      {canSize(item.sym) && <div className="border-t border-[#1f2b45] pt-3"><SizeBox item={item} same={p.same} onSize={p.onResize} onSame={p.onSame} /></div>}
+      {n > 0 && <div className="border-t border-[#1f2b45] pt-3">
+        <button type="button" aria-expanded={p.dataOpen} onClick={() => p.onDataOpen(!p.dataOpen)} className="flex w-full items-center justify-between text-left text-[11px] font-semibold text-slate-400 hover:text-white"><span>Data for the lists</span><span>{filled ? `${filled} of ${n} ` : ''}{p.dataOpen ? '▾' : '▸'}</span></button>
+        {p.dataOpen && <div className="mt-2 space-y-2"><DataFields item={item} onItem={p.onItem} /></div>}
+      </div>}
+      {(item.tx !== undefined || item.ty !== undefined) && <Btn wide onClick={() => p.onItem({ tx: undefined, ty: undefined })} title="The tag was moved by hand">Place the tag automatically</Btn>}
       {item.link && <p className="text-[11px] text-slate-500">Linked to the flowsheet project{item.sym === 'stream_no' ? ': the stream table reads this stream from the mass balance.' : '.'}</p>}
-      <div className="flex gap-1.5 pt-1"><Btn onClick={p.onRotate} title="R">Rotate 90°</Btn><Btn onClick={p.onMirror} disabled={def.inside} title="M">Mirror</Btn></div>
-      <div className="flex gap-1.5"><Btn onClick={p.onDuplicate} title="Ctrl+D">Duplicate</Btn><Btn danger onClick={p.onDelete}>Delete</Btn></div>
     </div>
   )
 }
@@ -103,7 +88,7 @@ function LinePane(p: P & { line: DLine }) {
     <div className="space-y-3">
       <H>Line</H>
       <Field label="Line type"><select value={line.kind} onChange={(e) => p.onLine({ kind: e.target.value as LineKind })} className={inputCls}>{kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></Field>
-      <Field label={p.kind === 'pid' && pipe ? 'Line number' : 'Label'}><input value={line.label || ''} onChange={(e) => p.onLine({ label: e.target.value.slice(0, 60) || undefined, no: undefined })} className={inputCls} /></Field>
+      <Field label={p.kind === 'pid' && pipe ? 'Line number' : 'Label'}><input value={line.label || ''} onChange={(e) => p.onLine({ label: e.target.value.slice(0, 60) || undefined, no: undefined }, 'label')} className={inputCls} /></Field>
       {p.kind === 'pid' && pipe && (
         <div className="space-y-2 rounded-lg border border-[#1f2b45] p-3">
           <div className="text-[11px] text-slate-400">Build the number: size, fluid, sequence, material, insulation</div>
@@ -119,12 +104,11 @@ function LinePane(p: P & { line: DLine }) {
       )}
       <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!line.arrow} onChange={(e) => p.onLine({ arrow: e.target.checked || undefined })} className="accent-[#93D419]" /> Flow arrow at the end</label>
       <p className={`text-[11px] ${line.from && line.to ? 'text-slate-500' : 'text-amber-300'}`}>{line.from ? 'Start is connected.' : 'Start is not connected.'} {line.to ? 'End is connected.' : 'End is not connected.'}</p>
-      <div className="flex gap-1.5"><Btn onClick={p.onStraighten}>Re-route</Btn><Btn danger onClick={p.onDelete}>Delete</Btn></div>
     </div>
   )
 }
 
-function MarkPane({ mark, onMark, onDuplicate, onDelete }: P & { mark: DMark }) {
+function MarkPane({ mark, onMark }: P & { mark: DMark }) {
   const name = { line: 'Line', arrow: 'Arrow', rect: 'Box', ellipse: 'Ellipse', cloud: 'Revision cloud', pen: 'Freehand', delta: 'Revision triangle' }[mark.t]
   return (
     <div className="space-y-3">
@@ -132,7 +116,6 @@ function MarkPane({ mark, onMark, onDuplicate, onDelete }: P & { mark: DMark }) 
       {mark.t === 'delta' && <Field label="Revision"><input value={mark.text ?? ''} onChange={(e) => onMark({ text: e.target.value.slice(0, 2).toUpperCase() })} className={inputCls} /></Field>}
       <Field label="Colour"><select value={mark.color} onChange={(e) => onMark({ color: e.target.value as MarkColor })} className={inputCls}><option value="red">Red</option><option value="blue">Blue</option><option value="ink">Black</option></select></Field>
       {mark.t !== 'delta' && mark.t !== 'cloud' && <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!mark.dash} onChange={(e) => onMark({ dash: e.target.checked || undefined })} className="accent-[#93D419]" /> Dashed</label>}
-      <div className="flex gap-1.5"><Btn onClick={onDuplicate}>Duplicate</Btn><Btn danger onClick={onDelete}>Delete</Btn></div>
     </div>
   )
 }
@@ -144,7 +127,7 @@ export const nextRev = (r: string) => { const m = r.trim().match(/^(.*?)(\d+)$/)
 function SheetPane(p: P) {
   const { d, kind } = p, t = d.title, revs = d.revs ?? [], file = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
-  const kinds = LINE_KINDS.filter((k) => kind === 'pid' || !k.pid), txt = (k: keyof TitleBlock, n: number) => ({ value: t[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => p.onTitle({ ...t, [k]: e.target.value.slice(0, n) }), className: inputCls })
+  const kinds = LINE_KINDS.filter((k) => kind === 'pid' || !k.pid), txt = (k: keyof TitleBlock, n: number) => ({ value: t[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => p.onTitle({ ...t, [k]: e.target.value.slice(0, n) }, k), className: inputCls })
   const addRev = () => { const rev = revs.length ? nextRev(revs[revs.length - 1].rev) : t.rev || 'A', date = today(); p.onRevs([...revs, { rev, date, text: revs.length ? '' : 'Issued for review', by: initials(t.drawn || p.author), chk: initials(t.checked), app: '' }], { ...t, rev, date }) }
   const edit = (i: number, c: Partial<Revision>) => { const n = revs.map((r, k) => (k === i ? { ...r, ...c } : r)); p.onRevs(n, i === revs.length - 1 && (c.rev !== undefined || c.date !== undefined) ? { ...t, rev: n[i].rev, date: n[i].date || t.date } : undefined) }
   const logo = async (list: FileList | null) => {

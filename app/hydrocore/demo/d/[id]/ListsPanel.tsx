@@ -11,7 +11,8 @@ const DOT = { error: 'bg-red-400', warn: 'bg-amber-400', info: 'bg-sky-400' }
 const WORD = { error: 'Error', warn: 'Warning', info: 'Note' }
 
 /** Lists and drawing check, docked under the sheet so a row can be found on the drawing. */
-export default function ListsPanel({ doc, kind, tab, onTab, onClose, onShow, onItem, fileBase, download }: {
+export default function ListsPanel({ doc, kind, tab, onTab, onClose, onShow, onItem, fileBase, download, height, onHeight }: {
+  height: number; onHeight: (h: number) => void
   doc: DrawingDoc; kind: DrawingKind; tab: PanelTab; onTab: (t: PanelTab) => void; onClose: () => void
   onShow: (sheet: string, sel: Sel) => void; onItem: (sheet: string, id: string, p: Partial<DItem>) => void
   fileBase: string; download: (b: Blob, name: string) => void
@@ -32,7 +33,11 @@ export default function ListsPanel({ doc, kind, tab, onTab, onClose, onShow, onI
   }
   const excel = () => download(new Blob([toXlsx([...all.map((l) => ({ name: l.title, head: l.head, rows: l.rows.map((r) => r.cells) })), { name: 'Check', head: ['Level', 'Finding', 'Detail', 'Sheet'], rows: issues.map((i) => [WORD[i.level], i.text, i.note ?? '', doc.sheets.find((s) => s.id === i.sheet)?.name ?? '']) }]) as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${fileBase}_lists.xlsx`)
   return (
-    <div className="flex h-[300px] shrink-0 flex-col border-t border-[#2a3a5c] bg-[#111c33]">
+    <div className="relative flex min-h-[120px] flex-col border-t border-[#2a3a5c] bg-[#111c33]" style={{ height, flexShrink: 0 }}>
+      <div role="separator" aria-orientation="horizontal" aria-label="Height of the lists" aria-valuenow={height} tabIndex={0} title="Drag to change the height"
+        className="absolute -top-1 left-0 right-0 z-10 flex h-2.5 cursor-row-resize touch-none justify-center focus:outline-none [&:focus-visible>span]:bg-[#93D419] [&:hover>span]:bg-[#93D419]"
+        onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); onHeight(height + (e.key === 'ArrowUp' ? 20 : -20)) } }}
+        onPointerDown={(e) => { const el = e.currentTarget, y0 = e.clientY; e.preventDefault(); el.setPointerCapture(e.pointerId); const mv = (q: PointerEvent) => onHeight(height + y0 - q.clientY), up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up) }; el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up) }}><span className="mt-0.5 h-1 w-10 rounded-full bg-slate-600" /></div>
       <div className="flex flex-wrap items-center gap-1 border-b border-[#1f2b45] px-2 py-1.5 text-xs">
         {all.map((l) => <ToolBtn key={l.id} on={tab === l.id} onClick={() => onTab(l.id)}>{l.title} {l.rows.length}</ToolBtn>)}
         <ToolBtn on={tab === 'check'} onClick={() => onTab('check')}>Check{issues.length ? ` ${issues.length}` : ''}</ToolBtn>

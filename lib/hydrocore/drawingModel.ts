@@ -202,7 +202,11 @@ export type Props = Partial<Record<PropKey, string>>
 export type LineNo = { dn: string; fluid: string; seq: string; mat: string; ins: string }
 export const lineNoText = (n: LineNo) => [n.dn, n.fluid, n.seq, n.mat, n.ins].filter(Boolean).join('-')
 
-export type DItem = { id: string; sym: string; x: number; y: number; rot: Rot; tag: string; text?: string; link?: string; toSheet?: string; mirror?: true; g?: string; props?: Props }
+export type DItem = { id: string; sym: string; x: number; y: number; rot: Rot; tag: string; text?: string; link?: string; toSheet?: string; mirror?: true; g?: string; props?: Props
+  /** Size on the sheet as a factor of the symbol's own width and height; left out when 1. */
+  sx?: number; sy?: number
+  /** Place of the tag, as an offset from its normal position; left out when the tag places itself. */
+  tx?: number; ty?: number }
 export type MarkType = 'line' | 'arrow' | 'rect' | 'ellipse' | 'cloud' | 'pen' | 'delta'
 export type MarkColor = 'ink' | 'red' | 'blue'
 /** Free drawing and revision marks on top of the sheet. Shapes use two corner points, a pen stroke uses many. */
@@ -239,6 +243,25 @@ export function nextNumber(n: string, used: string[]) {
 
 export const dId = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`
 
+// ---------- size on the sheet ----------
+export const MIN_SIZE = 0.5, MAX_SIZE = 4
+export const clampSize = (k: number) => Math.round(Math.max(MIN_SIZE, Math.min(MAX_SIZE, k)) * 1000) / 1000
+/** Notes and junction dots have no size of their own. */
+export const canSize = (sym: string) => sym !== 'text' && sym !== 'node' && !!SYM[sym]
+/** Equipment may be stretched; valves, instruments and other standard signs keep their proportions. */
+export const canStretch = (sym: string) => canSize(sym) && !['Valves', 'Instruments', 'Fittings', 'Annotation'].includes(SYM[sym].cat)
+/** Width and height of an item before rotation. */
+export const dims = (it: DItem) => ({ w: SYM[it.sym].w * (it.sx ?? 1), h: SYM[it.sym].h * (it.sy ?? 1) })
+/** The item with another size, around a fixed centre (its own when none is given). */
+export function sized(it: DItem, sx: number, sy: number, centre?: Pt): DItem {
+  if (!canSize(it.sym)) return it
+  const b = itemBox(it), c = centre ?? { x: b.cx, y: b.cy }, { sx: _x, sy: _y, ...r } = it
+  let kx = clampSize(sx), ky = clampSize(sy)
+  if (!canStretch(it.sym)) kx = ky = Math.min(kx, ky)
+  const s = SYM[it.sym]
+  return { ...r, x: Math.round(c.x - (s.w * kx) / 2), y: Math.round(c.y - (s.h * ky) / 2), ...(kx !== 1 ? { sx: kx } : {}), ...(ky !== 1 ? { sy: ky } : {}) }
+}
+
 /** Port position in sheet coordinates, after the item's rotation about its centre. */
 export function portXY(it: DItem, i: number): Pt {
   const s = SYM[it.sym]
@@ -247,9 +270,9 @@ export function portXY(it: DItem, i: number): Pt {
   return rotPt(it, p[0], p[1])
 }
 export function rotPt(it: DItem, px: number, py: number): Pt {
-  const s = SYM[it.sym]
-  const cx = s.w / 2, cy = s.h / 2
-  const dx = (px - cx) * (it.mirror ? -1 : 1), dy = py - cy
+  const { w, h } = dims(it)
+  const cx = w / 2, cy = h / 2
+  const dx = (px * (it.sx ?? 1) - cx) * (it.mirror ? -1 : 1), dy = py * (it.sy ?? 1) - cy
   const [rx, ry] = it.rot === 90 ? [-dy, dx] : it.rot === 180 ? [-dx, -dy] : it.rot === 270 ? [dy, -dx] : [dx, dy]
   return { x: Math.round(it.x + cx + rx), y: Math.round(it.y + cy + ry) }
 }
@@ -317,7 +340,7 @@ export function routeLine(items: DItem[], a: Pt, from: { item: string; port: num
 
 /** Axis-aligned box of an item after rotation. */
 export function itemBox(it: DItem) {
-  const s = SYM[it.sym]
+  const s = dims(it)
   const swap = it.rot === 90 || it.rot === 270
   const w = swap ? s.h : s.w, h = swap ? s.w : s.h
   const cx = it.x + s.w / 2, cy = it.y + s.h / 2
@@ -379,6 +402,12 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind, customs: Custom
   const r = raw as Record<string, unknown>
   const grp = (g: unknown) => (typeof g === 'string' && g ? { g: str(g, 40) } : {})
   const propsOf = (v: unknown) => { const o = obj(v); const e = PROP_KEYS.flatMap((k) => (str(o[k], 80) ? [[k, str(o[k], 80)]] : [])); return e.length ? { props: Object.fromEntries(e) as Props } : {} }
+  const sizeOf = (sym: string, i: Record<string, unknown>) => {
+    const k = (v: unknown) => (typeof v === 'number' && isFinite(v) ? clampSize(v) : 1), note = sym === 'text' || sym === 'node'
+    const stretch = isCustomId(sym) || canStretch(sym), x = k(i.sx), y = stretch ? k(i.sy) : x
+    return note ? {} : { ...(x !== 1 ? { sx: x } : {}), ...(y !== 1 ? { sy: y } : {}) }
+  }
+  const tagAt = (i: Record<string, unknown>) => (typeof i.tx === 'number' || typeof i.ty === 'number' ? { tx: num(i.tx, -600, 600), ty: num(i.ty, -600, 600) } : {})
   const items: DItem[] = (Array.isArray(r.items) ? r.items : []).slice(0, MAX_ITEMS).flatMap((i0) => {
     const i = i0 as Record<string, unknown>
     const sym = str(i.sym, 30)
@@ -392,7 +421,7 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind, customs: Custom
       ...(typeof i.text === 'string' && i.text ? { text: str(i.text, 300) } : {}),
       ...(typeof i.link === 'string' && i.link ? { link: str(i.link, 40) } : {}),
       ...(sym === 'offpage' && typeof i.toSheet === 'string' && i.toSheet ? { toSheet: str(i.toSheet, 40) } : {}),
-      ...(i.mirror ? { mirror: true as const } : {}), ...grp(i.g), ...propsOf(i.props),
+      ...(i.mirror ? { mirror: true as const } : {}), ...grp(i.g), ...propsOf(i.props), ...sizeOf(sym, i), ...tagAt(i),
     }]
   })
   const ids = new Set(items.map((i) => i.id))
