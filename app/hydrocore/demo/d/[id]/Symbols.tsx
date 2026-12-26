@@ -403,6 +403,7 @@ export function SymbolShape({ id, tag = '', mirror }: { id: string; tag?: string
       return <rect x={0} y={0} width={120} height={20} fill="transparent" />
     default: {
       const own = SYM[id]
+      if (own?.art) return <g>{own.art.map(([k, d], i) => k === 'k' ? <path key={i} d={d} fill={INK} /> : <path key={i} d={d} {...(k === 'p' ? p : k === 'n' ? n : k === 'b' ? { ...n, strokeWidth: 3.5 } : thin)} strokeDasharray={k === 'd' ? '4 3' : undefined} />)}</g>
       return own?.shapes ? <OwnShapes shapes={own.shapes} mirror={mirror} /> : <rect x={0} y={0} width={30} height={30} {...p} />
     }
   }

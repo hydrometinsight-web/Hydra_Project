@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CAT_TAB, SYM_CATS, type Block, type Clip, type CustomSym, type DrawingKind, type SymCat, type SymDef } from '@/lib/hydrocore/drawingModel'
+import { CAT_TAB, HYDRO_SUBS, SYM_CATS, type Block, type Clip, type CustomSym, type DrawingKind, type SymCat, type SymDef } from '@/lib/hydrocore/drawingModel'
 import { readyBlocks } from '@/lib/hydrocore/drawingOps'
 import { itemBox } from '@/lib/hydrocore/drawingModel'
 import { INK, PlacedSymbol, SymbolShape } from './Symbols'
@@ -12,10 +12,10 @@ import { Btn, thinScroll } from './ui'
 type Tab = SymCat | 'mine' | 'blocks' | 'search'
 const ICON: Record<SymCat, IconName> = { 'Vessels & tanks': 'vessels', 'Separation': 'separation', 'Size reduction & handling': 'solids', 'Hydromet units': 'hydromet', 'Pumps & machines': 'pumps', 'Heat transfer': 'heat', 'Valves': 'valves', 'Instruments': 'instruments', 'Fittings': 'fittings', 'Annotation': 'notes' }
 
-function Thumb({ s }: { s: SymDef }) {
-  const k = Math.min(36 / s.w, 36 / s.h, 1)
+function Thumb({ s, big }: { s: SymDef; big?: boolean }) {
+  const W = big ? 88 : 44, H = big ? 62 : 40, k = Math.min((W - 8) / s.w, (H - 4) / s.h, 1)
   return (
-    <svg width={44} height={40} viewBox={`${-(44 / k - s.w) / 2} ${-(40 / k - s.h) / 2} ${44 / k} ${40 / k}`} aria-hidden="true">
+    <svg width={W} height={H} viewBox={`${-(W / k - s.w) / 2} ${-(H / k - s.h) / 2} ${W / k} ${H / k}`} aria-hidden="true">
       {s.id === 'text' ? <text x={10} y={15} fontSize={14} fill={INK}>Aa</text> : <SymbolShape id={s.id} tag={s.prefix ? `${s.prefix}-101` : s.id === 'stream_no' ? '1' : 'TO'} />}
     </svg>
   )
@@ -38,22 +38,22 @@ export default function Palette({ open, pinned, onOpen, onPinned, kind, symbols,
   onPick: (id: string) => void; onBlock: (c: Clip) => void; onDraw: () => void; onEdit: (c: CustomSym) => void; onDelete: (id: string) => void; onDeleteBlock: (id: string) => void
 }) {
   const [q, setQ] = useState('')
-  const [tab, setTab] = useState<Tab>('Vessels & tanks')
+  const [tab, setTab] = useState<Tab>('Hydromet units')
   const [sure, setSure] = useState('')
   const find = useRef<HTMLInputElement>(null)
   useEffect(() => { if (open && tab === 'search') find.current?.focus() }, [open, tab])
   const pick = (t: Tab) => { if (open && !pinned && t === tab && !q) { onOpen(false); return } setTab(t); setQ(''); onOpen(true) }
   const cats = SYM_CATS.filter((c) => symbols.some((s) => s.cat === c)), ql = q.trim().toLowerCase()
-  const all: SymDef[] = [...symbols, ...mine], hit = (s: SymDef) => s.label.toLowerCase().includes(ql) || s.cat.toLowerCase().includes(ql) || (s.prefix || '').toLowerCase() === ql
-  const list = ql ? all.filter(hit) : tab === 'search' ? all : symbols.filter((s) => s.cat === tab)
+  const all: SymDef[] = [...symbols, ...mine], words = ql.split(/[\s-]+/).filter(Boolean), hit = (s: SymDef) => { const t = `${s.label} ${s.sub ?? ''} ${s.cat}`.toLowerCase(); return words.every((w) => t.includes(w)) } ; const byPrefix = (s: SymDef) => (s.prefix || '').toLowerCase() === ql
+  const list = ql ? all.filter((s) => hit(s) || byPrefix(s)) : tab === 'search' ? all : symbols.filter((s) => s.cat === tab)
   const strip = (t: Tab, icon: IconName, text: string, label: string) => { const on = open && !ql && t === tab; return (
     <button key={t} type="button" role="tab" aria-selected={on} aria-label={label} title={label} onClick={() => pick(t)}
       className={`flex w-full flex-col items-center gap-0.5 rounded-lg py-1 text-[9.5px] font-semibold leading-tight tracking-tight ${on ? 'bg-[#1a2744] text-[#93D419]' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}><Icon n={icon} s={18} />{text}</button>) }
-  const tile = (s: SymDef) => (
+  const tile = (s: SymDef, big?: boolean) => (
     <button key={s.id} type="button" title={`${s.label}${s.shapes ? '' : ` · ${CAT_TAB[s.cat].std.split(' · ')[0]}`}`} draggable
       onDragStart={(e) => { e.dataTransfer.setData('text/hc-sym', s.id); e.dataTransfer.effectAllowed = 'copy' }} onClick={() => onPick(s.id)}
       className="flex w-full flex-col items-center gap-1 rounded-lg border border-[#1f2b45] bg-white p-1.5 hover:border-[#93D419]">
-      <Thumb s={s} /><span className="line-clamp-2 text-center text-[9.5px] leading-tight text-slate-700">{s.label}</span>
+      <Thumb s={s} big={big} /><span className="line-clamp-2 text-center text-[9.5px] leading-tight text-slate-700">{s.label}</span>
     </button>
   )
   const ready = readyBlocks().filter((b) => kind === 'pid' || b.kind === 'pfd').sort((a, b) => (a.kind === kind ? 0 : 1) - (b.kind === kind ? 0 : 1))
@@ -97,7 +97,8 @@ export default function Palette({ open, pinned, onOpen, onPinned, kind, symbols,
             <p className="px-1 pt-1 text-[11px] leading-relaxed text-slate-400">To keep your own, select symbols on the sheet and press Save as block.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-1.5">{list.map(tile)}{!list.length && <p className="col-span-3 px-1 py-4 text-center text-xs text-slate-500">No symbols match.</p>}</div>
+          tab === 'Hydromet units' && !ql ? <div className="space-y-3">{HYDRO_SUBS.map((h) => <section key={h}><h3 className="mb-1.5 px-1 text-[11px] font-semibold text-slate-300">{h}</h3><div className="grid grid-cols-2 gap-1.5">{list.filter((s) => s.sub === h).map((s) => tile(s, true))}</div></section>)}</div>
+          : <div className="grid grid-cols-3 gap-1.5">{list.map((s) => tile(s))}{!list.length && <p className="col-span-3 px-1 py-4 text-center text-xs text-slate-500">No symbols match.</p>}</div>
         )}
       </div>
     </aside>}

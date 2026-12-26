@@ -17,6 +17,8 @@ export const TB_W = 400 // title block
 export const TB_H = 120
 
 export type DrawingKind = 'pfd' | 'pid'
+import { HYDROMET, MORE_EQUIPMENT, type Art } from './symbolLib'
+
 export type Pt = { x: number; y: number }
 export type Rot = 0 | 90 | 180 | 270
 
@@ -34,6 +36,8 @@ export type SymDef = {
   inside?: true // tag is drawn inside the symbol (instrument bubbles, connectors)
   shapes?: Shape[] // drawn by the user in the symbol editor
   portNames?: string[]
+  sub?: string // heading inside the group
+  art?: Art // path data; the older symbols are drawn in Symbols.tsx
 }
 
 /** Line work of a user's own symbol, in the symbol's local units. */
@@ -48,7 +52,7 @@ export type CustomSym = { id: string; label: string; cat: SymCat; w: number; h: 
 
 const S = (id: string, label: string, cat: SymCat, w: number, h: number, ports: [number, number][], extra: Partial<SymDef> = {}): SymDef => ({ id, label, cat, w, h, ports, ...extra })
 
-export const SYMBOLS: SymDef[] = [
+const BASE: SymDef[] = [
   // Vessels & tanks
   S('tank', 'Open tank', 'Vessels & tanks', 60, 70, [[0, 35], [60, 35], [30, 70], [30, 0]], { prefix: 'TK' }),
   S('tank_agitated', 'Agitated tank (leach / precipitation)', 'Vessels & tanks', 70, 96, [[0, 44], [70, 44], [35, 96], [70, 24]], { prefix: 'TK' }),
@@ -161,8 +165,15 @@ export const SYMBOLS: SymDef[] = [
   S('text', 'Text note', 'Annotation', 120, 20, []),
 ]
 
+// The first symbols of the hydromet group, with the heading and nozzle names they now belong to
+const GIVEN: Record<string, Partial<SymDef>> = {
+  mixer_settler: { sub: 'Solvent extraction', portNames: ['Organic in', 'Aqueous in', 'Organic out', 'Aqueous out'] },
+  column: { sub: 'Ion exchange and membranes' }, ew_cell: { sub: 'Electrowinning' }, crystalliser: { sub: 'Precipitation and crystallisation' },
+}
+export const HYDRO_SUBS = ['Solvent extraction', 'Leaching', 'Ion exchange and membranes', 'Precipitation and crystallisation', 'Electrowinning', 'Reagents and gas cleaning']
+export const SYMBOLS: SymDef[] = [...BASE.map((s) => (GIVEN[s.id] ? { ...s, ...GIVEN[s.id] } : s)), ...HYDROMET, ...MORE_EQUIPMENT]
 export const SYM: Record<string, SymDef> = Object.fromEntries(SYMBOLS.map((s) => [s.id, s]))
-export const SYM_CATS: SymCat[] = ['Vessels & tanks', 'Separation', 'Size reduction & handling', 'Hydromet units', 'Pumps & machines', 'Heat transfer', 'Valves', 'Instruments', 'Fittings', 'Annotation']
+export const SYM_CATS: SymCat[] = ['Hydromet units', 'Vessels & tanks', 'Separation', 'Size reduction & handling', 'Pumps & machines', 'Heat transfer', 'Valves', 'Instruments', 'Fittings', 'Annotation']
 
 /** Makes the user's own symbols known to this browser tab. Never called on the server, where users share the process. */
 export function registerCustom(list: CustomSym[] | undefined) { for (const c of list ?? []) SYM[c.id] = { ...c } }

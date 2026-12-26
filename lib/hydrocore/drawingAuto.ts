@@ -5,6 +5,11 @@ import { SYM, FRAME, TB_H, dId, emptyDrawing, nextTag, portXY, routeLine, type D
 /** Which PFD symbol stands for a flowsheet unit. */
 export function symbolFor(u: Unit): string {
   const e = u.equip || ''
+  const own: Record<string, string> = {
+    heap_leach: 'lx_heap', vat_leach: 'lx_vat', ix_carousel: 'ix_carousel', cementation: 'px_cementation', coalescer: 'sx_coalescer', jaw_crusher: 'so_jaw', cone_crusher: 'so_cone', gyratory_crusher: 'so_cone',
+    hpgr: 'so_hpgr', regrind_mill: 'so_stirred', roaster: 'so_fluid_bed', candle_filter: 'sp_leaf', polish_filter: 'sp_sand', drum_filter: 'drum_filter', spiral: 'sp_spiral', shaking_table: 'sp_table',
+  }
+  if (own[e]) return own[e]
   switch (u.type) {
     case 'feed': case 'product': return 'offpage'
     case 'storage': return e === 'stockpile' ? 'stockpile' : e === 'bin' ? 'bin' : e === 'conveyor' ? 'conveyor' : e === 'pond' ? 'pond' : 'tank'

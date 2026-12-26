@@ -238,7 +238,7 @@ function clipOf(list: [string, string, number, number, string?, string?][], conn
   const by = Object.fromEntries(items.map((i) => [i.id, i]))
   const lines: DLine[] = conns.map(([a, pa, b, pb, kind = 'process', via], n) => {
     const from = { item: a, port: pa }, to = { item: b, port: pb }, p = portXY(by[a], pa), q = portXY(by[b], pb)
-    return { id: `l${n}`, kind, pts: via ? [p, ...via, q] : routeLine(items, p, from, q, to), from, to, ...(kind === 'process' && !['Valves', 'Fittings'].includes(SYM[by[b].sym].cat) ? { arrow: true } : {}) }
+    return { id: `l${n}`, kind, pts: via ? [p, ...via, q] : routeLine(items, p, from, q, to), from, to, ...((kind === 'process' || kind === 'secondary') && !['Valves', 'Fittings', 'Instruments'].includes(SYM[by[b].sym].cat) ? { arrow: true } : {}) }
   })
   return { items, lines, marks: [] }
 }
@@ -273,6 +273,27 @@ export function readyBlocks(): Block[] {
       ['a', 'thickener', 30, 50, 'TH-101', 'CCD 1'], ['b', 'thickener', 250, 50, 'TH-102', 'CCD 2'], ['c', 'thickener', 470, 50, 'TH-103', 'CCD 3']],
       [['a', 2, 'b', 0, 'process', [{ x: 90, y: 160 }, { x: 220, y: 160 }, { x: 220, y: 70 }]], ['b', 2, 'c', 0, 'process', [{ x: 310, y: 160 }, { x: 440, y: 160 }, { x: 440, y: 70 }]],
         ['b', 1, 'a', 0, 'secondary', [{ x: 390, y: 66 }, { x: 390, y: 20 }, { x: 10, y: 20 }, { x: 10, y: 70 }]], ['c', 1, 'b', 0, 'secondary', [{ x: 610, y: 66 }, { x: 610, y: 0 }, { x: 230, y: 0 }, { x: 230, y: 70 }]]]) },
+    // In mixer-settlers the aqueous phase is drawn as a main line and the organic as a secondary line
+    { id: 'r_sx3', name: 'SX extraction, 3 stages counter-current', kind: 'pfd', clip: clipOf([
+      ['a', 'ms_pump', 30, 60, 'SX-101', 'Extraction 1'], ['b', 'ms_pump', 260, 60, 'SX-102', 'Extraction 2'], ['c', 'ms_pump', 490, 60, 'SX-103', 'Extraction 3']],
+      [['a', 3, 'b', 1], ['b', 3, 'c', 1],
+        ['b', 2, 'a', 0, 'secondary', [{ x: 435, y: 94 }, { x: 435, y: 34 }, { x: 10, y: 34 }, { x: 10, y: 90 }]], ['c', 2, 'b', 0, 'secondary', [{ x: 665, y: 94 }, { x: 665, y: 14 }, { x: 236, y: 14 }, { x: 236, y: 90 }]]]) },
+    { id: 'r_sxloop', name: 'SX circuit: extraction, scrub, strip', kind: 'pfd', clip: clipOf([
+      ['a', 'ms_pump', 40, 20, 'SX-101', 'Extraction'], ['b', 'sx_wash', 270, 26, 'SX-201', 'Scrubbing'], ['c', 'ms_pump', 470, 28, 'SX-301', 'Stripping'], ['t', 'sx_organic_tank', 280, 170, 'TK-101', 'Organic tank']],
+      [['a', 2, 'b', 0, 'secondary'], ['b', 2, 'c', 0, 'secondary'], ['c', 2, 't', 1, 'secondary', [{ x: 660, y: 62 }, { x: 660, y: 192 }]], ['t', 0, 'a', 0, 'secondary', [{ x: 10, y: 198 }, { x: 10, y: 50 }]]]) },
+    { id: 'r_ixll', name: 'IX lead-lag, 2 columns', kind: 'pfd', clip: clipOf([
+      ['a', 'ix_column', 0, 40, 'IX-101', 'Lead'], ['b', 'ix_column', 160, 40, 'IX-102', 'Lag']], [['a', 1, 'b', 0, 'process', [{ x: 25, y: 200 }, { x: 105, y: 200 }, { x: 105, y: 20 }, { x: 185, y: 20 }]]]) },
+    { id: 'r_hpal', name: 'HPAL: preheat, autoclave, flash', kind: 'pfd', clip: clipOf([
+      ['h', 'lx_preheater', 0, 60, 'E-101', 'Preheater'], ['p', 'pump_diaphragm', 90, 200, 'P-101', 'Feed pump'], ['a', 'lx_autoclave', 200, 136, 'AC-101', 'Autoclave'], ['f', 'lx_flash', 460, 100, 'V-101', 'Flash vessel']],
+      [['h', 2, 'p', 0], ['p', 1, 'a', 0], ['a', 1, 'f', 0], ['f', 1, 'h', 1, 'secondary', [{ x: 492, y: 40 }, { x: 90, y: 40 }, { x: 90, y: 148 }]]]) },
+    { id: 'r_ppt', name: 'Precipitation, thickener and filter', kind: 'pfd', clip: clipOf([
+      ['r', 'px_draft', 0, 0, 'R-101', 'Precipitation'], ['t', 'sp_thickener_rake', 150, 10, 'TH-101', 'Thickener'], ['p', 'pump', 270, 120, 'P-101', 'Underflow pump'], ['f', 'filter_press', 380, 98, 'FP-101', 'Product filter']],
+      [['r', 1, 't', 0], ['t', 2, 'p', 0], ['p', 1, 'f', 0]]) },
+    { id: 'r_ew', name: 'Electrowinning with electrolyte tank', kind: 'pfd', clip: clipOf([
+      ['t', 'tank', 0, 80, 'TK-101', 'Electrolyte tank'], ['p', 'pump', 110, 98, 'P-101', 'Circulation'], ['e', 'ew_rectified', 230, 20, 'EW-101', 'Electrowinning']],
+      [['t', 1, 'p', 0], ['p', 1, 'e', 0], ['e', 1, 't', 0, 'secondary', [{ x: 390, y: 70 }, { x: 390, y: 210 }, { x: -30, y: 210 }, { x: -30, y: 115 }]]]) },
+    { id: 'r_scrub', name: 'Gas scrubber with circulation pump', kind: 'pfd', clip: clipOf([
+      ['s', 'rg_scrubber', 0, 0, 'SB-101', 'Off-gas scrubber'], ['p', 'pump', 90, 165, 'P-101', 'Circulation pump']], [['s', 3, 'p', 0], ['p', 1, 's', 2, 'process', [{ x: 160, y: 168 }, { x: 160, y: 24 }]]]) },
   ]
   return ready
 }

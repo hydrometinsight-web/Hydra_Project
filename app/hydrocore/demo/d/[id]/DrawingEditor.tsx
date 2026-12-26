@@ -97,7 +97,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   const [drag, setDrag] = useState<Drag>(null)
   const [draft, setDraft] = useState<Draft>(null)
   const [zoom, setZoom] = useState(0.7)
-  const [hoverPort, setHoverPort] = useState<Pt | null>(null)
+  const [hoverPort, setHoverPort] = useState<{ x: number; y: number; name: string } | null>(null)
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null)
   const [pal, setPal] = useState({ open: false, pinned: false })
   const [panelH, setPanelH] = useState(240)
@@ -239,6 +239,8 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     for (const o of ports) { const k = Math.hypot(o.p.x - p.x, o.p.y - p.y); if (k < dist) { dist = k; best = o } }
     return best
   }
+
+  const portName = (o: End) => { const it = d.items.find((i) => i.id === o.item); return (it && SYM[it.sym].portNames?.[o.port]) || '' }
 
   // ----- placing
   function visibleSpot(): Pt {
@@ -399,7 +401,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     const p = toSvg(e)
     if (tool === 'line') {
       const hit = portNear(p)
-      setHoverPort(hit ? hit.p : null)
+      setHoverPort(hit ? { ...hit.p, name: portName(hit) } : null)
       if (draft) setDraft({ ...draft, cursor: hit ? hit.p : { x: snap(p.x), y: snap(p.y) } })
       return
     }
@@ -725,6 +727,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
             {/* Ports while drawing lines */}
             {tool === 'line' && ports.map((o) => <circle data-ui="1" key={`${o.item}:${o.port}`} cx={o.p.x} cy={o.p.y} r={3.5} fill="#38bdf8" fillOpacity={0.8} />)}
             {tool === 'line' && hoverPort && <circle data-ui="1" cx={hoverPort.x} cy={hoverPort.y} r={8} fill="none" stroke="#38bdf8" strokeWidth={2} />}
+            {tool === 'line' && hoverPort?.name && <g data-ui="1" pointerEvents="none" transform={`translate(${hoverPort.x} ${hoverPort.y - 14 * px}) scale(${px})`}><rect x={-hoverPort.name.length * 3.3 - 7} y={-17} width={hoverPort.name.length * 6.6 + 14} height={18} rx={4} fill={INK} /><text y={-4} textAnchor="middle" fontSize={11.5} fontWeight={600} fill={PAPER}>{hoverPort.name}</text></g>}
             {draft && (() => {
               const last = draft.pts[draft.pts.length - 1], c = draft.cursor
               const tail = last.x === c.x || last.y === c.y ? [c] : [{ x: c.x, y: last.y }, c]
