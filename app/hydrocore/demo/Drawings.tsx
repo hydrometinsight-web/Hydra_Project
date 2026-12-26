@@ -1,10 +1,10 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import DetailsFields, { field } from './calc/DetailsFields'
 import { StartScreen, primary } from './calc/StartScreen'
-import { openDrawing } from '@/lib/hydrocore/tabs'
+import { openDoc } from '@/lib/hydrocore/tabs'
 import type { CalcInfo, Details } from '@/lib/hydrocore/calcInfo'
 
 type P = { id: string; name: string }
@@ -22,9 +22,6 @@ export default function Drawings({ drawings, projects, details }: { drawings: D[
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
-  // Drawings are edited in other tabs, so names and times are read again when this one comes back
-  useEffect(() => { window.name = 'hc-drawings'; const f = () => router.refresh(); window.addEventListener('focus', f); return () => window.removeEventListener('focus', f) }, [router])
-
   async function create(e: React.FormEvent, close: () => void) {
     e.preventDefault()
     if (busy) return
@@ -35,7 +32,7 @@ export default function Drawings({ drawings, projects, details }: { drawings: D[
     }).catch(() => null)
     const j = r ? await r.json().catch(() => ({})) : {}
     if (!r || !r.ok || !j.id) { setErr(j.error || 'Could not create the drawing.'); setBusy(false); return }
-    openDrawing(j.id)
+    openDoc('d', j.id)
     setBusy(false); close()
     router.refresh()
   }

@@ -1,12 +1,12 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
-import { early, pageInvite, pageInviteId, shellData } from '@/lib/hydrocore/shellData'
+import { early, pageInvite, pageInviteId } from '@/lib/hydrocore/shellData'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import { calcData, sanitizeCalcInfo } from '@/lib/hydrocore/calcInfo'
-import AppShell from '../../AppShell'
+import { sanitizeSettings } from '@/lib/hydrocore/settings'
 import { CalcStore } from '../../calc/store'
-import CalcHeader from './CalcHeader'
+import CalcHeader, { CalcLine } from './CalcHeader'
 import { EwTool, NeutTool, SlurryTool } from '../../tools/[slug]/Tools'
 import SxTool from '../../tools/[slug]/SxTool'
 import AcidTool from '../../tools/[slug]/AcidTool'
@@ -31,15 +31,14 @@ export default async function CalcPage({ params }: { params: { id: string } }) {
   const tool = calc && TOOLS.find((t) => t.slug === calc.tool)
   const View = calc && VIEWS[calc.tool]
   if (!calc || !tool || !View) redirect('/hydrocore/demo/work')
-  const { projects } = await shellData(invite.id)
   return (
-    <AppShell label={invite.label} projects={projects} active={tool.slug} compact>
-      <main className="mx-auto flex w-full max-w-none flex-col 2xl:px-14 gap-6 px-4 py-8 sm:px-6 lg:px-10">
-        <CalcStore key={calc.id} id={calc.id} name={calc.name} info={sanitizeCalcInfo(calc.info)} data={calcData(calc.data)} updatedAt={calc.updatedAt.toISOString()}>
-          <CalcHeader tool={{ slug: tool.slug, title: tool.title, color: tool.color }} />
-          <View />
-        </CalcStore>
-      </main>
-    </AppShell>
+    <div data-hc-root className={`flex h-screen flex-col bg-[#0b1220] text-white ${sanitizeSettings(invite.settings).theme === 'light' ? 'hc-light' : ''}`}>
+      <CalcStore key={calc.id} id={calc.id} tool={tool.slug} name={calc.name} info={sanitizeCalcInfo(calc.info)} data={calcData(calc.data)}>
+        <CalcHeader tool={{ slug: tool.slug, title: tool.title }} />
+        <main className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex flex-col gap-5 px-4 py-5 sm:px-6 2xl:px-10"><CalcLine title={tool.title} color={tool.color} /><View /></div>
+        </main>
+      </CalcStore>
+    </div>
   )
 }

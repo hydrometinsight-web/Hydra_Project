@@ -28,6 +28,13 @@ export async function POST(req: NextRequest) {
     (template === 'example' ? 'Example · Cu heap leach + SX/EW' : 'Untitled flowsheet')
   const count = await prisma.demoProject.count({ where: { inviteId: invite.id } })
   if (count >= MAX_PROJECTS) return NextResponse.json({ error: `You can keep up to ${MAX_PROJECTS} projects in the preview.` }, { status: 400 })
+  // Save as, and a file from the user's computer: the whole flowsheet comes with the request
+  if (body.data !== undefined) {
+    if (JSON.stringify(body.data).length > 400_000) return NextResponse.json({ error: 'This flowsheet is too large to save.' }, { status: 413 })
+    if (!body.data || !Array.isArray(body.data.units)) return NextResponse.json({ error: 'This is not a HydroCore flowsheet.' }, { status: 400 })
+    const copy = await prisma.demoProject.create({ data: { inviteId: invite.id, name, data: sanitizeFlowsheet(body.data) as unknown as Prisma.InputJsonValue }, select: { id: true } })
+    return NextResponse.json({ id: copy.id }, { status: 201 })
+  }
   const base = template === 'example' ? exampleFlowsheet() : emptyFlowsheet()
   const components = Array.isArray(body.components) ? body.components : null
   const info = sanitizeInfo(body.info)

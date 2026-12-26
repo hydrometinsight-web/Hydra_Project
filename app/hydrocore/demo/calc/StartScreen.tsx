@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import Modal from './Modal'
-import { tabFor } from '@/lib/hydrocore/tabs'
+import { LIST_TAB, tabFor } from '@/lib/hydrocore/tabs'
 
 export type SavedItem = { id: string; name: string; sub?: string; href: string; api: string; at: string; tag?: { text: string; blue?: boolean } }
 
@@ -16,7 +16,7 @@ type Form = React.ReactNode | ((close: () => void) => React.ReactNode)
  */
 export function StartScreen({ title, newLabel, form, listTitle, empty, items }: { title: string; newLabel: string; form: Form; listTitle: string; empty: React.ReactNode; items: SavedItem[] }) {
   const [open, setOpen] = useState(false)
-  useEffect(() => { if (!items.length || window.location.hash === '#new') setOpen(true) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { window.name = LIST_TAB; if (!items.length || window.location.hash === '#new') setOpen(true) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const close = useCallback(() => setOpen(false), [])
   return (
     <>
@@ -37,6 +37,8 @@ export const primary = 'h-11 w-full rounded-lg bg-[#93D419] text-sm font-bold te
 function SavedList({ items }: { items: SavedItem[] }) {
   const router = useRouter()
   const [err, setErr] = useState('')
+  // Saved work is edited in other tabs, so names and times are read again when this one comes back
+  useEffect(() => { const f = () => router.refresh(); window.addEventListener('focus', f); return () => window.removeEventListener('focus', f) }, [router])
   // The server runs in UTC, so times are written only once the browser's time zone is known
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createPortal } from 'react-dom'
+import { openDoc } from '@/lib/hydrocore/tabs'
 import { NewProjectDialog } from './NewProjectModal'
 import DetailsFields from './calc/DetailsFields'
 import { StartScreen, primary } from './calc/StartScreen'
@@ -20,7 +21,7 @@ export default function Projects({ projects, details, hours }: { projects: P[]; 
   const [err, setErr] = useState('')
   const [big, setBig] = useState(false) // the full project form, for capacity and components
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent, close: () => void) {
     e.preventDefault()
     if (busy) return
     setBusy(true)
@@ -30,8 +31,9 @@ export default function Projects({ projects, details, hours }: { projects: P[]; 
     const r = await fetch('/api/hydrocore/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: d.name, template, info, components }) }).catch(() => null)
     const j = r ? await r.json().catch(() => ({})) : {}
     if (!r || !r.ok || !j.id) { setErr(j.error || 'Could not create the flowsheet. Please try again.'); setBusy(false); return }
-    router.push(`/hydrocore/demo/p/${j.id}`)
-    router.refresh() // drop the cached list, or going back would not show the new entry
+    openDoc('p', j.id)
+    setBusy(false); close()
+    router.refresh()
   }
 
   return (
@@ -45,7 +47,7 @@ export default function Projects({ projects, details, hours }: { projects: P[]; 
       items={projects.map((p) => ({ id: p.id, name: p.name, href: `/hydrocore/demo/p/${p.id}`, api: `/api/hydrocore/projects/${p.id}`, at: p.updatedAt }))}
       form={(close) => (
         <>
-          <form onSubmit={submit} className="grid gap-5">
+          <form onSubmit={(e) => submit(e, close)} className="grid gap-5">
             <DetailsFields value={d} onChange={setD} placeholder="e.g. Cu SX circuit, option 2" />
             <fieldset>
               <legend className="mb-2 text-xs font-semibold text-slate-300">Start from</legend>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
+import { openDoc } from '@/lib/hydrocore/tabs'
 import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 
 const field =
@@ -109,7 +110,9 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
       setBusy(false)
       return
     }
-    router.push(`/hydrocore/demo/p/${data.id}`)
+    openDoc('p', data.id)
+    onClose()
+    router.refresh()
   }
 
   return (

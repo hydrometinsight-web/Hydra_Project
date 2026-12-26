@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { CalcInfo, Details } from '@/lib/hydrocore/calcInfo'
+import { openDoc } from '@/lib/hydrocore/tabs'
 import DetailsFields from './DetailsFields'
 import { StartScreen, primary, type SavedItem } from './StartScreen'
 
@@ -23,7 +24,7 @@ export default function CalcStart({ tool, title, details, items }: { tool: strin
     try { setOld(OLD[tool] ? JSON.parse(localStorage.getItem(OLD[tool].key) || 'null') : null) } catch { /* ignore */ }
   }, [tool])
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent, close: () => void) {
     e.preventDefault()
     if (busy) return
     setBusy(true)
@@ -37,8 +38,9 @@ export default function CalcStart({ tool, title, details, items }: { tool: strin
     const j = r ? await r.json().catch(() => ({})) : {}
     if (!r || !r.ok || !j.id) { setErr(j.error || 'Could not start the calculation. Please try again.'); setBusy(false); return }
     if (take) try { localStorage.removeItem(OLD[tool].key) } catch { /* ignore */ }
-    router.push(`/hydrocore/demo/c/${j.id}`)
-    router.refresh() // drop the cached list, or going back would not show the new entry
+    openDoc('c', j.id)
+    setBusy(false); setOld(null); close()
+    router.refresh()
   }
 
   return (
@@ -48,8 +50,8 @@ export default function CalcStart({ tool, title, details, items }: { tool: strin
       listTitle="Saved calculations"
       empty="Nothing saved for this tool yet. Inputs are saved to your account as you type, so you can close a calculation and continue later."
       items={items}
-      form={
-        <form onSubmit={submit} className="grid gap-5">
+      form={(close) => (
+        <form onSubmit={(e) => submit(e, close)} className="grid gap-5">
           <DetailsFields value={d} onChange={setD} />
           {old ? (
             <label className="flex items-start gap-2 text-sm text-slate-300">
@@ -60,7 +62,7 @@ export default function CalcStart({ tool, title, details, items }: { tool: strin
           {err && <p role="alert" className="text-sm text-red-300">{err}</p>}
           <button type="submit" disabled={busy} className={primary}>{busy ? 'Opening…' : 'Start calculation'}</button>
         </form>
-      }
+      )}
     />
   )
 }

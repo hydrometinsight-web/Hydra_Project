@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { openDoc } from '@/lib/hydrocore/tabs'
 
 /** Creates the Cu heap leach + SX/EW example project and opens it. */
 export default function ExampleButton({ className, label = 'Open Cu SX-EW example' }: { className?: string; label?: string }) {
@@ -19,7 +20,9 @@ export default function ExampleButton({ className, label = 'Open Cu SX-EW exampl
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok || !d.id) throw new Error(d.error || 'Could not create the example.')
-      router.push(`/hydrocore/demo/p/${d.id}`)
+      openDoc('p', d.id)
+      setBusy(false)
+      router.refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create the example.')
       setBusy(false)

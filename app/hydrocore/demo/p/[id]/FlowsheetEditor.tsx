@@ -1,12 +1,11 @@
 'use client'
 
-import { openDrawing } from '@/lib/hydrocore/tabs'
-import Image from 'next/image'
-import Link from 'next/link'
+import { openDoc } from '@/lib/hydrocore/tabs'
+import AppBar from '../../file/AppBar'
+import { useDocument } from '../../file/useDocument'
 import '../../hc-light.css'
-import { ToolVersion } from '../../ui'
 import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
-import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, commodityLabel, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
+import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
@@ -67,7 +66,6 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   const [name, setName] = useState(initialName)
   const [sel, setSel] = useState<Sel>(null)
   const [drag, setDrag] = useState<Drag>(null)
-  const [save, setSave] = useState<'saved' | 'saving' | 'dirty' | 'error'>('saved')
   const [tab, setTab] = useState<'table' | 'warn'>('table')
   const [zoom, setZoom] = useState(1)
   const [panel, setPanel] = useState<{ kind: 'item' | 'project'; x: number; y: number } | null>(null)
@@ -82,25 +80,25 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   }, [fs.units])
   useEffect(() => { fitView() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const svgRef = useRef<SVGSVGElement>(null)
-  const first = useRef(true)
 
   const result = useMemo(() => solveBalance(fs), [fs])
   const unitById = useMemo(() => Object.fromEntries(fs.units.map((u) => [u.id, u])), [fs.units])
   const lowY = useMemo(() => Math.max(200, ...fs.units.map((u) => u.y + UH)) + 60, [fs.units])
 
-  // Autosave
+  const file = useDocument({ type: 'p', id, name, list: '/hydrocore/demo/tools/mass-balance', body: () => ({ name, data: fs }), content: () => ({ data: fs }) })
+  const seen = useRef({ fs, name }), { touch } = file
   useEffect(() => {
-    if (first.current) { first.current = false; return }
-    setSave('dirty')
-    const t = setTimeout(async () => {
-      setSave('saving')
-      const r = await fetch(`/api/hydrocore/projects/${id}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, data: fs }),
-      }).catch(() => null)
-      setSave(r && r.ok ? 'saved' : 'error')
-    }, 1000)
-    return () => clearTimeout(t)
-  }, [fs, name, id])
+    if (seen.current.fs === fs && seen.current.name === name) return
+    seen.current = { fs, name }
+    touch()
+  }, [fs, name, touch])
+  async function makePfd() {
+    if (!(await file.save()) && !file.elsewhere) { file.setNotice('Save the flowsheet first, then make the PFD.'); return }
+    const r = await fetch('/api/hydrocore/drawings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'pfd', from: 'project', projectId: id }) }).catch(() => null)
+    const j = r ? await r.json().catch(() => ({})) : {}
+    if (r?.ok && j.id) openDoc('d', j.id)
+    else file.setNotice(j.error || 'Could not create the PFD. Check your connection and try again.')
+  }
 
   const update = useCallback((fn: (f: Flowsheet) => Flowsheet) => setFs((f) => fn(structuredClone(f))), [])
 
@@ -190,54 +188,13 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
 
   return (
     <div data-hc-root className={`flex h-screen flex-col bg-[#0b1220] text-slate-200 ${settings.theme === 'light' ? 'hc-light' : ''}`}>
-      {/* Header */}
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[#1f2b45] px-4">
-        <Link href="/hydrocore/demo" className="flex items-center gap-2">
-          <Image src="/logo1.png" alt="" width={32} height={32} priority className="h-8 w-8 object-contain" />
-          <span className="hidden font-extrabold text-white sm:inline">HydroCore</span>
-        </Link>
-        <ToolVersion slug="mass-balance" />
-        <span className="text-[#1f2b45]">/</span>
-        <Link href="/hydrocore/demo/work" className="text-sm text-slate-400 hover:text-white">My work</Link>
-        <span className="text-[#1f2b45]">/</span>
-        <input
-          aria-label="Project name"
-          value={name}
-          onChange={(e) => setName(e.target.value.slice(0, 80))}
-          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-white hover:border-[#1f2b45] focus:border-[#93D419] focus:outline-none sm:max-w-md"
-        />
-        {fs.info && (fs.info.commodity || fs.info.client || fs.info.stage) && (
-          <span className="hidden truncate text-xs text-slate-500 xl:inline">
-            {[commodityLabel(fs.info.commodity), fs.info.client, fs.info.stage, fs.info.revision && `Rev ${fs.info.revision}`].filter(Boolean).join(' · ')}
-          </span>
-        )}
-        <button
-          type="button"
-          title="Create a PFD from this flowsheet in the PFD & P&ID tool, with a stream table linked to this mass balance"
-          onClick={async () => {
-            const r = await fetch('/api/hydrocore/drawings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'pfd', from: 'project', projectId: id }) }).catch(() => null)
-            const j = r && r.ok ? await r.json().catch(() => null) : null
-            if (j?.id) openDrawing(j.id)
-            else window.alert('Could not create the PFD.')
-          }}
-          className="ml-auto hidden h-8 rounded-md border border-[#93D419]/50 px-3 text-xs font-semibold text-[#93D419] hover:bg-[#93D419]/10 lg:block"
-        >
-          Make PFD
-        </button>
-        <button
-          type="button"
-          onClick={(e) => { setSel(null); openPanel({ clientX: e.clientX - 340, clientY: e.clientY + 20 }, 'project') }}
-          className="h-8 rounded-md border border-[#1f2b45] px-3 text-xs font-semibold text-slate-300 hover:bg-white/5"
-        >
-          Project settings · {fs.components.join(', ')}
-        </button>
-        <span className="text-xs text-slate-500" aria-live="polite">
-          {save === 'saving' ? 'Saving…' : save === 'dirty' ? 'Unsaved changes' : save === 'error' ? <span className="text-red-300">Could not save</span> : 'All changes saved'}
+      <AppBar doc={file} tool="mass-balance" name={name} onName={setName} extra={[{ label: 'Make a PFD from this flowsheet', run: () => { void makePfd() } }]}>
+        <span className={`mr-1 hidden shrink-0 text-xs md:inline ${fs.streams.length === 0 ? 'text-slate-400' : balanced ? 'text-[#93D419]' : 'text-amber-300'}`} title={balanced ? `${result.iterations} iterations` : undefined}>
+          {fs.streams.length === 0 ? 'No streams yet' : balanced ? 'Balance closes' : 'Balance not closed'}
         </span>
-        <span className={`hidden rounded-full px-3 py-1 text-xs font-semibold md:inline ${balanced ? 'bg-[#1d3a12] text-[#93D419]' : 'bg-[#3b2a0f] text-amber-300'}`}>
-          {fs.streams.length === 0 ? 'No streams yet' : balanced ? `Balance closes · ${result.iterations} iterations` : 'Balance not closed'}
-        </span>
-      </header>
+        <button type="button" title="Create a PFD from this flowsheet, with a stream table linked to this mass balance" onClick={() => { void makePfd() }} className="hidden h-8 shrink-0 rounded-md px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10 lg:block">Make PFD</button>
+        <button type="button" onClick={(e) => { setSel(null); openPanel({ clientX: e.clientX - 340, clientY: e.clientY + 20 }, 'project') }} className="h-8 shrink-0 rounded-md px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10">Project settings</button>
+      </AppBar>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[250px_1fr]">
         {/* Palette */}

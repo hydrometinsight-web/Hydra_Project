@@ -28,7 +28,7 @@ function openWindow(slug: string, section = '') {
 }
 
 /** Button and pop-up with the guide of a tool, which can also be moved to its own window. */
-export default function HowTo({ slug }: { slug: string }) {
+export default function HowTo({ slug, small }: { slug: string; small?: boolean }) {
   const g = GUIDES[slug]
   const [open, setOpen] = useState(false)
   const [to, setTo] = useState('')
@@ -63,7 +63,7 @@ export default function HowTo({ slug }: { slug: string }) {
   const separate = () => { if (openWindow(slug)) { setOpen(false); setBlocked(false) } else { setBlocked(true); setOpen(true) } }
   return (
     <>
-      <span className="inline-flex h-10 shrink-0 rounded-lg border border-[#93D419] text-sm font-semibold text-[#93D419]">
+      <span className={`inline-flex shrink-0 font-semibold ${small ? 'h-8 rounded-md text-xs text-slate-200 [&_button]:border-l-0' : 'h-10 rounded-lg border border-[#93D419] text-sm text-[#93D419]'}`}>
         <button ref={button} type="button" aria-expanded={open} onClick={() => { if (inWindow(slug)) { openWindow(slug); return } setTo(''); setOpen(!open) }} className="whitespace-nowrap rounded-l-lg px-4 hover:bg-white/5">How to use</button>
         <button type="button" onClick={separate} aria-label="Open the guide in a separate window" title="Open in a separate window" className="flex w-10 items-center justify-center rounded-r-lg border-l border-[#93D419] hover:bg-white/5"><WindowIcon /></button>
       </span>

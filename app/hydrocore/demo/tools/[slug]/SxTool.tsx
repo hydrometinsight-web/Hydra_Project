@@ -252,7 +252,7 @@ export default function SxTool() {
       <section className={`${card} flex flex-wrap items-center gap-3`}>
         <div className="mr-auto min-w-0">
           <h2 className="text-sm font-bold">Report</h2>
-          <p className="mt-1 text-xs text-slate-400">Project, name and author are taken from the details above.</p>
+          <p className="mt-1 text-xs text-slate-400">Project, name and author are taken from Project details.</p>
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={openReport} className="h-10 rounded-lg bg-[#93D419] px-4 text-sm font-bold text-[#0b1220] hover:brightness-110">Report (print / PDF)</button>
