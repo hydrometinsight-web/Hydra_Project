@@ -244,6 +244,7 @@ export const REE_FACILITIES: Facility[] = [
     summary:
       'Plant to recycle magnets and refine concentrates into separated Nd, Pr, Dy and Tb oxides, funded with €216 million from the French state and Japanese partners, with heavy rare earth oxides contracted to Japan. Selected as an EU Critical Raw Materials Act strategic project. LCM plans a metal and alloy plant on the same platform.',
     website: 'https://carester.fr/en/caremag',
+    analysis: '/techinsight/inside-caremag-lacq-magnet-recycling-heavy-rare-earths',
     newsKeywords: ['Carester', 'Caremag'],
     sources: [
       { title: 'Carester: Caremag project page', url: 'https://carester.fr/en/caremag' },

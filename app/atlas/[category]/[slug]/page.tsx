@@ -133,6 +133,12 @@ export default async function FacilityPage({ params }: { params: { category: str
               <p className="mt-3 rounded-md border-l-4 border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900">{f.statusNote}</p>
             )}
 
+            {f.analysis && (
+              <p className="mt-4">
+                <Link href={f.analysis} className="font-semibold text-lime-700 hover:underline">Read the full analysis of this plant →</Link>
+              </p>
+            )}
+
             <dl className="mt-6 divide-y divide-gray-100 border-t border-gray-100 text-sm">
               {facts.map(([k, v]) => (
                 <div key={k} className="grid grid-cols-3 gap-4 py-2.5">

@@ -79,6 +79,7 @@ export interface Facility {
   lng: number
   summary: string
   website?: string
+  analysis?: string // path of our long article about this plant
   newsKeywords?: string[] // used to pull related HydroMetInsight articles
   sources: SourceRef[]
   lastVerified: string // YYYY-MM-DD
