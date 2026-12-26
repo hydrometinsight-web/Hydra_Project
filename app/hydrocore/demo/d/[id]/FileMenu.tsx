@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { toolVersion } from '@/lib/hydrocore/tools'
 import { Btn, Field, inputCls } from './ui'
 
 /** File menu and the Save as window. */
@@ -39,6 +40,9 @@ export default function FileMenu({ name, auto, onAuto, onSave, onSaveAs, onDownl
           <Item run={() => file.current?.click()}>Open a file from this computer…</Item>
           {line}
           <Item run={onClose}>Close this drawing</Item>
+          <a className={row} href="/hydrocore/demo" target="hc-home" onClick={() => setOpen(false)}>HydroCore home</a>
+          {line}
+          <div className="px-3 py-1 text-[10.5px] text-slate-400">PFD &amp; P&amp;ID version {toolVersion('pfd-pid')}</div>
         </div>
       )}
       <input ref={file} type="file" accept=".hydrocore,application/json" aria-label="Drawing file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onOpenFile(f) }} />

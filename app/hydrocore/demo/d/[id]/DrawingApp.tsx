@@ -3,7 +3,6 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../../hc-light.css'
-import { ToolVersion } from '../../ui'
 import { sanitizeFlowsheet, solveBalance, type Flowsheet } from '@/lib/hydrocore/flowsheet'
 import { EMPTY_LIBRARY, FRAME, MAX_SHEETS, MAX_SYMBOLS, SYM, dId, emptyDrawing, isCustomId, nextNumber, registerCustom, sanitizeDoc, sheetDims, type CustomSym, type DItem, type Drawing, type DrawingDoc, type DrawingKind, type Library } from '@/lib/hydrocore/drawingModel'
 import { oneItem, reattach, type Sel } from '@/lib/hydrocore/drawingOps'
@@ -340,36 +339,26 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
 
   return (
     <div data-hc-root className={`flex h-screen flex-col bg-[#0b1220] text-slate-200 ${settings.theme === 'light' ? 'hc-light' : ''}`}>
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[#1f2b45] px-4">
-        <Link href="/hydrocore/demo" onClick={leave} className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#93D419]">
-            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0b1220" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6M10 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-10V3" /></svg>
-          </span>
-          <span className="hidden font-extrabold text-white sm:inline">HydroCore</span>
+      <header className="flex h-11 shrink-0 items-center gap-1.5 border-b border-[#1f2b45] pl-2 pr-2">
+        <Link href={LIST} onClick={leave} title="All drawings" aria-label="All drawings" className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#93D419] hover:brightness-110">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0b1220" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6M10 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-10V3" /></svg>
         </Link>
-        <ToolVersion slug="pfd-pid" />
-        <span className="text-[#1f2b45]">/</span>
-        <Link href="/hydrocore/demo/tools/pfd-pid" onClick={leave} className="text-sm text-slate-400 hover:text-white">PFD &amp; P&amp;ID</Link>
-        <span className="text-[#1f2b45]">/</span>
-        <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${kind === 'pfd' ? 'bg-[#1d3a12] text-[#93D419]' : 'bg-[#0c2a3a] text-sky-300'}`}>{kind === 'pfd' ? 'PFD' : 'P&ID'}</span>
         <FileMenu name={name} auto={auto} onAuto={setAuto} onSave={() => { void store() }} onSaveAs={saveAs} onDownload={download} onOpenFile={(f) => { void openFile(f) }} asking={asking} onAsk={setAsking} onClose={() => { void close() }} />
         <input
-          aria-label="Drawing name"
+          aria-label="Drawing name" title="Click to rename"
           value={name}
           onChange={(e) => setName(e.target.value.slice(0, 80))}
-          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-white hover:border-[#1f2b45] focus:border-[#93D419] focus:outline-none sm:max-w-md"
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur() }}
+          style={{ width: `calc(${Math.max(8, name.length)}ch + 1.25rem)` }}
+          className="h-8 min-w-0 max-w-[50vw] truncate rounded-md border border-transparent bg-transparent px-2 text-sm font-semibold text-white hover:border-[#1f2b45] focus:border-[#93D419] focus:outline-none"
         />
-        {kind === 'pfd' && (
-          <span className="ml-auto hidden truncate text-xs text-slate-500 md:inline">
-            {projectId && linkedName ? (
-              <>Stream table from <Link href={`/hydrocore/demo/p/${projectId}`} className="text-slate-300 underline decoration-slate-600 hover:text-white">{linkedName}</Link> · <button type="button" onClick={() => onLinkProject(null)} className="hover:text-white">unlink</button></>
-            ) : 'Not linked to a flowsheet'}
-          </span>
+        <span className="min-w-0 flex-1" />
+        {kind === 'pfd' && projectId && linkedName && (
+          <span className="mr-2 hidden truncate text-xs text-slate-400 md:inline">Stream table from <Link href={`/hydrocore/demo/p/${projectId}`} onClick={leave} className="text-slate-300 underline decoration-slate-600 hover:text-white">{linkedName}</Link> · <button type="button" onClick={() => onLinkProject(null)} className="hover:text-white">unlink</button></span>
         )}
-        <span className={`${kind === 'pfd' ? '' : 'ml-auto '}text-xs text-slate-500`} aria-live="polite">
-          {elsewhere ? 'Open in another tab' : save === 'saving' ? 'Saving…' : save === 'dirty' ? 'Unsaved changes' : save === 'error' ? <span className="text-red-300">{saveErr}</span> : <span title={savedAt ? `Saved at ${savedAt}` : undefined}>All changes saved</span>}
-        </span>
-        <button type="button" onClick={() => { void store() }} disabled={elsewhere || save === 'saving' || save === 'saved'} title="Save (Ctrl+S)" className="h-8 shrink-0 rounded-md bg-[#93D419] px-3.5 text-xs font-bold text-[#0b1220] hover:brightness-110 disabled:bg-[#1a2744] disabled:text-slate-400">Save</button>
+        <span role="status" className="shrink-0 text-xs text-red-300">{!elsewhere && save === 'error' ? saveErr : ''}</span>
+        <button type="button" onClick={() => { void store() }} disabled={elsewhere || save === 'saving' || save === 'saved'} title={save === 'saved' ? `All changes saved${savedAt ? ` at ${savedAt}` : ''}` : 'Save (Ctrl+S)'}
+          className="h-8 w-[84px] shrink-0 rounded-md bg-[#93D419] text-xs font-bold text-[#0b1220] hover:brightness-110 disabled:bg-transparent disabled:font-semibold disabled:text-slate-400">{elsewhere ? 'Not saving' : save === 'saving' ? 'Saving…' : save === 'saved' ? '✓ Saved' : 'Save'}</button>
       </header>
       {closing && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
