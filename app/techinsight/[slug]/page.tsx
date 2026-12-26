@@ -1,4 +1,4 @@
-import { SITE_URL } from '@/lib/site'
+import { SITE_URL, SITE_NAME, EDITORIAL_AUTHOR } from '@/lib/site'
 import { prisma } from '@/lib/prisma'
 import { notFound } from 'next/navigation'
 import { format } from 'date-fns'
@@ -6,6 +6,7 @@ import { enUS } from 'date-fns/locale'
 import Image from 'next/image'
 import Link from 'next/link'
 import type { Metadata } from 'next'
+import StructuredData from '@/components/StructuredData'
 import AdSense from '@/components/AdSense'
 import ImagePlaceholder from '@/components/ImagePlaceholder'
 import SocialShare from '@/components/SocialShare'
@@ -81,8 +82,38 @@ export default async function TechInsightDetailPage({ params }: { params: { slug
   const baseUrl = SITE_URL
   const url = `${baseUrl}/techinsight/${insight.slug}`
 
+  const structuredData = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'TechArticle',
+        headline: insight.title,
+        description: insight.excerpt || '',
+        image: insight.imageUrl || `${baseUrl}/og-image.png`,
+        datePublished: insight.createdAt.toISOString(),
+        dateModified: insight.updatedAt.toISOString(),
+        author: { '@type': 'Organization', name: EDITORIAL_AUTHOR.name, url: `${baseUrl}${EDITORIAL_AUTHOR.path}` },
+        publisher: { '@type': 'Organization', name: SITE_NAME, url: baseUrl, logo: { '@type': 'ImageObject', url: `${baseUrl}/logo-square.png` } },
+        mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+        keywords: insight.tags.map((t) => t.tag.name).join(', '),
+        inLanguage: 'en',
+        isAccessibleForFree: true,
+        url,
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: baseUrl },
+          { '@type': 'ListItem', position: 2, name: 'Tech Insight', item: `${baseUrl}/techinsight` },
+          { '@type': 'ListItem', position: 3, name: insight.title, item: url },
+        ],
+      },
+    ],
+  }
+
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12 py-8 max-w-7xl mx-auto">
+      <StructuredData data={structuredData} />
       <Link href="/techinsight" className="text-lime-700 hover:text-lime-800 mb-4 inline-block">
         ← Back to TechInsight
       </Link>
