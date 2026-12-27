@@ -9,6 +9,7 @@ import { oneItem, reattach, type Sel } from '@/lib/hydrocore/drawingOps'
 import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
 import { tabFor } from '@/lib/hydrocore/tabs'
 import AppBar from '../../file/AppBar'
+import HowTo from '../../help/HowTo'
 import { useDocument } from '../../file/useDocument'
 import Versions from './Versions'
 import DrawingEditor, { type SheetInfo } from './DrawingEditor'
@@ -337,6 +338,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
         {kind === 'pfd' && projectId && linkedName && (
           <span className="mr-2 hidden truncate text-xs text-slate-400 md:inline">Stream table from <a href={`/hydrocore/demo/p/${projectId}`} {...tabFor(`/hydrocore/demo/p/${projectId}`)} className="text-slate-300 underline decoration-slate-600 hover:text-white">{linkedName}</a> · <button type="button" onClick={() => onLinkProject(null)} className="hover:text-white">unlink</button></span>
         )}
+        <HowTo slug="pfd-pid" small />
       </AppBar>
       <p className="border-b border-[#1f2b45] bg-[#1a2744] px-4 py-2 text-xs text-slate-300 lg:hidden">The drawing editor needs a wider screen. Open it on a laptop or desktop for the symbol library and properties.</p>
       <DrawingEditor

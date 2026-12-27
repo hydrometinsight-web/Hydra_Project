@@ -558,6 +558,8 @@ export default function DrawingEditor({ kind, drawing, onChange, history, linked
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
+      // The guide is open over the drawing: its keys are not for the sheet
+      if (document.querySelector('[role=dialog][aria-modal=true]')) return
       if (design || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'))) return
       const key = e.key.toLowerCase()
       if (e.ctrlKey || e.metaKey) {
