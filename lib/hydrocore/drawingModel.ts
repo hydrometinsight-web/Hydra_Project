@@ -163,6 +163,7 @@ const BASE: SymDef[] = [
   S('offpage', 'Off-page connector', 'Annotation', 76, 24, [[0, 12], [76, 12]], { inside: true }),
   S('stream_no', 'Stream number', 'Annotation', 26, 26, [[13, 13]], { inside: true }),
   S('text', 'Text note', 'Annotation', 120, 20, []),
+  S('autotable', 'Table from the drawing', 'Annotation', 240, 40, []),
 ]
 
 // The first symbols of the hydromet group, with the heading and nozzle names they now belong to
@@ -206,7 +207,7 @@ export const LINE_KINDS: { id: LineKind; label: string; pid?: true }[] = [
 
 /** `toSheet`: for off-page connectors, the id of the sheet the flow continues on (paired by the same tag). */
 /** Data shown in the equipment, valve and instrument lists. */
-export const PROP_KEYS = ['size', 'capacity', 'material', 'conditions', 'service', 'remark'] as const
+export const PROP_KEYS = ['size', 'capacity', 'material', 'conditions', 'service', 'remark', 'setpoint', 'cause', 'action', 'flow', 'solids', 'temp', 'comps'] as const
 export type PropKey = (typeof PROP_KEYS)[number]
 export type Props = Partial<Record<PropKey, string>>
 /** Parts of a line number: 100-PL-1001-SS316-H */
@@ -217,14 +218,22 @@ export type DItem = { id: string; sym: string; x: number; y: number; rot: Rot; t
   /** Size on the sheet as a factor of the symbol's own width and height; left out when 1. */
   sx?: number; sy?: number
   /** Place of the tag, as an offset from its normal position; left out when the tag places itself. */
-  tx?: number; ty?: number }
+  tx?: number; ty?: number
+  /** Connector at the battery limit: the flow comes from or goes to something outside these drawings. */
+  ext?: true
+  /** What a table shows, and whether it covers this sheet or all sheets. */
+  tbl?: { src: TableSrc; all?: true } }
+export const TABLE_SRC = ['equipment', 'streams', 'lines', 'valves', 'instruments', 'interlocks', 'holds'] as const
+export type TableSrc = (typeof TABLE_SRC)[number]
+/** End of a line: a nozzle by number, or a free place on the symbol as a fraction of its own width and height. */
+export type LineEnd = { item: string; port: number; u?: number; v?: number }
 export type MarkType = 'line' | 'arrow' | 'rect' | 'ellipse' | 'cloud' | 'pen' | 'delta'
 export type MarkColor = 'ink' | 'red' | 'blue'
 /** Free drawing and revision marks on top of the sheet. Shapes use two corner points, a pen stroke uses many. */
 export type DMark = { id: string; t: MarkType; pts: Pt[]; color: MarkColor; dash?: true; text?: string; g?: string }
 export type Revision = { rev: string; date: string; text: string; by: string; chk: string; app: string }
 export const MAX_REVS = 8
-export type DLine = { id: string; kind: LineKind; pts: Pt[]; from?: { item: string; port: number }; to?: { item: string; port: number }; label?: string; arrow?: boolean; no?: LineNo; g?: string }
+export type DLine = { id: string; kind: LineKind; pts: Pt[]; from?: LineEnd; to?: LineEnd; label?: string; /** Place of the label, as an offset from where it would go by itself. */ lx?: number; ly?: number; arrow?: boolean; no?: LineNo; g?: string }
 export type TitleBlock = { title: string; number: string; rev: string; date: string; drawn: string; checked: string; client: string }
 export type Drawing = { v: 1; items: DItem[]; lines: DLine[]; title: TitleBlock; table?: boolean; marks?: DMark[]; revs?: Revision[]; size?: PaperSize }
 
@@ -258,11 +267,13 @@ export const dId = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)
 export const MIN_SIZE = 0.5, MAX_SIZE = 4
 export const clampSize = (k: number) => Math.round(Math.max(MIN_SIZE, Math.min(MAX_SIZE, k)) * 1000) / 1000
 /** Notes and junction dots have no size of their own. */
-export const canSize = (sym: string) => sym !== 'text' && sym !== 'node' && !!SYM[sym]
+export const canSize = (sym: string) => sym !== 'text' && sym !== 'autotable' && sym !== 'node' && !!SYM[sym]
 /** Equipment may be stretched; valves, instruments and other standard signs keep their proportions. */
 export const canStretch = (sym: string) => canSize(sym) && !['Valves', 'Instruments', 'Fittings', 'Annotation'].includes(SYM[sym].cat)
 /** Width and height of an item before rotation. */
-export const dims = (it: DItem) => ({ w: SYM[it.sym].w * (it.sx ?? 1), h: SYM[it.sym].h * (it.sy ?? 1) })
+/** Tables are as large as their content. The editor keeps the current sizes here. */
+export const TABLE_BOX = new Map<string, { w: number; h: number }>()
+export const dims = (it: DItem) => (it.sym === 'autotable' && TABLE_BOX.get(it.id)) || ({ w: SYM[it.sym].w * (it.sx ?? 1), h: SYM[it.sym].h * (it.sy ?? 1) })
 /** The item with another size, around a fixed centre (its own when none is given). */
 export function sized(it: DItem, sx: number, sy: number, centre?: Pt): DItem {
   if (!canSize(it.sym)) return it
@@ -287,6 +298,12 @@ export function rotPt(it: DItem, px: number, py: number): Pt {
   const [rx, ry] = it.rot === 90 ? [-dy, dx] : it.rot === 180 ? [-dx, -dy] : it.rot === 270 ? [dy, -dx] : [dx, dy]
   return { x: Math.round(it.x + cx + rx), y: Math.round(it.y + cy + ry) }
 }
+/** The other way round: a point on the sheet as a fraction of the symbol's own width and height. */
+export function relAt(it: DItem, q: Pt): { u: number; v: number } {
+  const { w, h } = dims(it), rx = q.x - it.x - w / 2, ry = q.y - it.y - h / 2
+  const [dx, dy] = it.rot === 90 ? [ry, -rx] : it.rot === 180 ? [-rx, -ry] : it.rot === 270 ? [-ry, rx] : [rx, ry], f = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 10000) / 10000
+  return { u: f((dx * (it.mirror ? -1 : 1) + w / 2) / w), v: f((dy + h / 2) / h) }
+}
 /** Outward direction of a port: the side of the symbol box it sits on, after rotation. */
 export function portDir(it: DItem, i: number): Pt {
   const s = SYM[it.sym]
@@ -301,6 +318,16 @@ export function portDir(it: DItem, i: number): Pt {
   if (it.mirror) d = { x: -d.x, y: d.y }
   const r = it.rot
   return r === 90 ? { x: -d.y, y: d.x } : r === 180 ? { x: -d.x, y: -d.y } : r === 270 ? { x: d.y, y: -d.x } : d
+}
+
+/** Where a line end sits on the sheet, for nozzles and for free places alike. */
+export const endXY = (it: DItem, e: LineEnd): Pt => (e.u === undefined || e.v === undefined ? portXY(it, e.port) : rotPt(it, e.u * SYM[it.sym].w, e.v * SYM[it.sym].h))
+export function endDir(it: DItem, e: LineEnd): Pt {
+  if (e.u === undefined || e.v === undefined) return portDir(it, e.port)
+  const { w, h } = dims(it), l = e.u * w, r = w - l, t = e.v * h, b = h - t, m = Math.min(l, r, t, b)
+  let d: Pt = m === l ? { x: -1, y: 0 } : m === r ? { x: 1, y: 0 } : m === t ? { x: 0, y: -1 } : { x: 0, y: 1 }
+  if (it.mirror) d = { x: -d.x, y: d.y }
+  return it.rot === 90 ? { x: -d.y, y: d.x } : it.rot === 180 ? { x: -d.x, y: -d.y } : it.rot === 270 ? { x: d.y, y: -d.x } : d
 }
 
 const STUB = 20
@@ -343,10 +370,10 @@ export function routePorts(a: Pt, da: Pt | undefined, b: Pt, db: Pt | undefined)
 }
 
 /** Route a line between two (optional) item ports. */
-export function routeLine(items: DItem[], a: Pt, from: { item: string; port: number } | undefined, b: Pt, to: { item: string; port: number } | undefined): Pt[] {
+export function routeLine(items: DItem[], a: Pt, from: LineEnd | undefined, b: Pt, to: LineEnd | undefined): Pt[] {
   const f = from && items.find((i) => i.id === from.item)
   const t = to && items.find((i) => i.id === to.item)
-  return routePorts(a, f ? portDir(f, from!.port) : undefined, b, t ? portDir(t, to!.port) : undefined)
+  return routePorts(a, f ? endDir(f, from!) : undefined, b, t ? endDir(t, to!) : undefined)
 }
 
 /** Axis-aligned box of an item after rotation. */
@@ -412,12 +439,13 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind, customs: Custom
   if (!raw || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>
   const grp = (g: unknown) => (typeof g === 'string' && g ? { g: str(g, 40) } : {})
-  const propsOf = (v: unknown) => { const o = obj(v); const e = PROP_KEYS.flatMap((k) => (str(o[k], 80) ? [[k, str(o[k], 80)]] : [])); return e.length ? { props: Object.fromEntries(e) as Props } : {} }
+  const propsOf = (v: unknown) => { const o = obj(v); const e = PROP_KEYS.flatMap((k) => (str(o[k], 160) ? [[k, str(o[k], 160)]] : [])); return e.length ? { props: Object.fromEntries(e) as Props } : {} }
   const sizeOf = (sym: string, i: Record<string, unknown>) => {
     const k = (v: unknown) => (typeof v === 'number' && isFinite(v) ? clampSize(v) : 1), note = sym === 'text' || sym === 'node'
     const stretch = isCustomId(sym) || canStretch(sym), x = k(i.sx), y = stretch ? k(i.sy) : x
     return note ? {} : { ...(x !== 1 ? { sx: x } : {}), ...(y !== 1 ? { sy: y } : {}) }
   }
+  const tblOf = (v: unknown) => { const o = obj(v); return { src: TABLE_SRC.find((x) => x === o.src) ?? 'equipment', ...(o.all ? { all: true as const } : {}) } as DItem['tbl'] }
   const tagAt = (i: Record<string, unknown>) => (typeof i.tx === 'number' || typeof i.ty === 'number' ? { tx: num(i.tx, -600, 600), ty: num(i.ty, -600, 600) } : {})
   const items: DItem[] = (Array.isArray(r.items) ? r.items : []).slice(0, MAX_ITEMS).flatMap((i0) => {
     const i = i0 as Record<string, unknown>
@@ -429,16 +457,20 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind, customs: Custom
       id: str(i.id, 40) || dId('i'), sym, rot,
       x: num(i.x, -200, FAR.w + 200), y: num(i.y, -200, FAR.h + 200),
       tag: str(i.tag, 40),
-      ...(typeof i.text === 'string' && i.text ? { text: str(i.text, 300) } : {}),
+      ...(typeof i.text === 'string' && i.text ? { text: str(i.text, 600) } : {}),
       ...(typeof i.link === 'string' && i.link ? { link: str(i.link, 40) } : {}),
       ...(sym === 'offpage' && typeof i.toSheet === 'string' && i.toSheet ? { toSheet: str(i.toSheet, 40) } : {}),
-      ...(i.mirror ? { mirror: true as const } : {}), ...grp(i.g), ...propsOf(i.props), ...sizeOf(sym, i), ...tagAt(i),
+      ...(i.mirror ? { mirror: true as const } : {}), ...grp(i.g), ...propsOf(i.props), ...sizeOf(sym, i), ...tagAt(i), ...(sym === 'offpage' && i.ext && !i.toSheet ? { ext: true as const } : {}), ...(sym === 'autotable' ? { tbl: tblOf(i.tbl) } : {}),
     }]
   })
+  // Two objects with one id would move together, so the second gets its own
+  const own1 = <T extends { id: string }>(list: T[], p: string) => { const seen = new Set<string>(); for (const x of list) { if (seen.has(x.id)) x.id = dId(p); seen.add(x.id) } }
+  own1(items, 'i')
   const ids = new Set(items.map((i) => i.id))
   const end = (e: unknown) => {
-    const o = e as { item?: unknown; port?: unknown } | undefined
-    return o && typeof o.item === 'string' && ids.has(o.item) ? { item: o.item, port: num(o.port, 0, 19) } : undefined
+    const o = e as { item?: unknown; port?: unknown; u?: unknown; v?: unknown } | undefined
+    const f = (x: unknown) => Math.round(Math.max(0, Math.min(1, Number(x) || 0)) * 10000) / 10000
+    return o && typeof o.item === 'string' && ids.has(o.item) ? { item: o.item, port: num(o.port, 0, 19), ...(typeof o.u === 'number' && typeof o.v === 'number' ? { u: f(o.u), v: f(o.v) } : {}) } : undefined
   }
   const lineNo = (v: unknown) => { if (!v || typeof v !== 'object') return {}; const o = obj(v), c = (x: unknown, n: number) => str(x, n).replace(/[^\w./]/g, ''); return { no: { dn: c(o.dn, 6), fluid: c(o.fluid, 6), seq: c(o.seq, 8), mat: c(o.mat, 10), ins: c(o.ins, 6) } } }
   const lines: DLine[] = (Array.isArray(r.lines) ? r.lines : []).slice(0, 900).flatMap((l0) => {
@@ -452,10 +484,11 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind, customs: Custom
     return [{
       id: str(l.id, 40) || dId('l'), kind: (KINDS.has(l.kind as LineKind) ? l.kind : 'process') as LineKind, pts,
       ...(from ? { from } : {}), ...(to ? { to } : {}),
-      ...(typeof l.label === 'string' && l.label ? { label: str(l.label, 60) } : {}),
+      ...(typeof l.label === 'string' && l.label ? { label: str(l.label, 60) } : {}), ...(typeof l.lx === 'number' || typeof l.ly === 'number' ? { lx: num(l.lx, -2000, 2000), ly: num(l.ly, -2000, 2000) } : {}),
       ...(l.arrow ? { arrow: true } : {}), ...grp(l.g), ...lineNo(l.no),
     }]
   })
+  own1(lines, 'l')
   const t = (r.title || {}) as Record<string, unknown>
   const d = emptyTitle(kind)
   const title: TitleBlock = {

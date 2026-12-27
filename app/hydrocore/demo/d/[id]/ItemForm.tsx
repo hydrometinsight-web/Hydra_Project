@@ -2,31 +2,40 @@
 
 // Fields of one symbol. The panel on the right and the card that opens with a right-click use the same ones.
 import { useEffect, useState } from 'react'
-import { MAX_SIZE, MIN_SIZE, SYM, canSize, canStretch, type DItem, type PropKey } from '@/lib/hydrocore/drawingModel'
+import { MAX_SIZE, MIN_SIZE, SYM, TABLE_SRC, canSize, canStretch, type DItem, type PropKey, type TableSrc } from '@/lib/hydrocore/drawingModel'
 import { Btn, Field, inputCls } from './ui'
 
-const PROPS: Record<'equipment' | 'valve' | 'instrument', [PropKey, string, string][]> = {
+const PROPS: Record<'equipment' | 'valve' | 'instrument' | 'stream', [PropKey, string, string][]> = {
   equipment: [['size', 'Dimensions', 'e.g. 5.0 m dia × 6 m'], ['capacity', 'Capacity', 'e.g. 120 m³'], ['material', 'Material', 'e.g. 316L'], ['conditions', 'Design conditions', 'e.g. 2 bar g, 95 °C'], ['remark', 'Remark', '']],
   valve: [['size', 'Valve size', 'e.g. DN 100'], ['material', 'Body material', 'e.g. PTFE lined'], ['service', 'Service', 'e.g. Leach slurry'], ['remark', 'Remark', '']],
-  instrument: [['capacity', 'Range', 'e.g. 0 to 120 m³/h'], ['service', 'Service', 'e.g. Feed to leach'], ['remark', 'Remark', '']],
+  instrument: [['capacity', 'Range', 'e.g. 0 to 120 m³/h'], ['setpoint', 'Set point', 'e.g. 85 °C'], ['cause', 'Trip: cause', 'e.g. Level high-high'], ['action', 'Trip: action', 'e.g. Close FV-101'], ['service', 'Service', 'e.g. Feed to leach'], ['remark', 'Remark', '']],
+  stream: [['flow', 'Total flow, kg/h', 'e.g. 1250'], ['solids', 'Solids, %', 'e.g. 12'], ['temp', 'Temperature, °C', 'e.g. 60'], ['comps', 'Components, kg/h', 'e.g. Ag 1.2, Cu 3.4'], ['remark', 'Remark', '']],
 }
-export const propsFor = (it: DItem) => { const c = SYM[it.sym].cat; return c === 'Valves' ? PROPS.valve : c === 'Instruments' ? PROPS.instrument : c === 'Fittings' || c === 'Annotation' ? [] : PROPS.equipment }
+export const propsFor = (it: DItem) => { const c = SYM[it.sym].cat; return it.sym === 'stream_no' ? PROPS.stream : c === 'Valves' ? PROPS.valve : c === 'Instruments' ? PROPS.instrument : c === 'Fittings' || c === 'Annotation' ? [] : PROPS.equipment }
 export type Patch = (p: Partial<DItem>, key?: string) => void
 
 export function TagFields({ item, onItem, first }: { item: DItem; onItem: Patch; first?: React.Ref<HTMLInputElement> }) {
   const def = SYM[item.sym]
-  if (item.sym === 'text') return <Field label="Text"><textarea value={item.text || ''} onChange={(e) => onItem({ text: e.target.value.slice(0, 300) }, 'text')} rows={3} className={`${inputCls} h-auto py-1.5`} /></Field>
+  if (item.sym === 'text') return <Field label="Text"><textarea value={item.text || ''} onChange={(e) => onItem({ text: e.target.value.slice(0, 600) }, 'text')} rows={3} className={`${inputCls} h-auto py-1.5`} /></Field>
   if (item.sym === 'node') return null
+  if (item.sym === 'autotable') {
+    const t = item.tbl ?? { src: 'equipment' as TableSrc }, name: Record<TableSrc, string> = { equipment: 'Equipment', streams: 'Streams', lines: 'Lines', valves: 'Valves', instruments: 'Instruments', interlocks: 'Interlocks', holds: 'Holds' }
+    return <>
+      <Field label="Table shows"><select value={t.src} onChange={(e) => onItem({ tbl: { ...t, src: e.target.value as TableSrc } })} className={inputCls}>{TABLE_SRC.map((k) => <option key={k} value={k}>{name[k]}</option>)}</select></Field>
+      <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!t.all} onChange={(e) => onItem({ tbl: e.target.checked ? { ...t, all: true } : { src: t.src } })} className="accent-[#93D419]" /> Include all sheets</label>
+      <p className="text-[11px] leading-relaxed text-slate-400">The table follows the drawing. Fill in the data under Lists.</p>
+    </>
+  }
   return (
     <>
       <Field label={def.cat === 'Instruments' && def.inside ? 'Tag (e.g. FIC-101)' : item.sym === 'stream_no' ? 'Stream number' : item.sym === 'offpage' ? 'Connector text' : 'Tag'}><input ref={first} value={item.tag} onChange={(e) => onItem({ tag: e.target.value.slice(0, 40) }, 'tag')} className={inputCls} /></Field>
-      {!def.inside && def.cat !== 'Valves' && <Field label="Description"><input value={item.text || ''} onChange={(e) => onItem({ text: e.target.value.slice(0, 120) }, 'text')} placeholder="e.g. Leach tank 1" className={inputCls} /></Field>}
+      {(!def.inside || item.sym === 'stream_no') && def.cat !== 'Valves' && <Field label={item.sym === 'stream_no' ? 'Stream' : 'Description'}><input value={item.text || ''} onChange={(e) => onItem({ text: e.target.value.slice(0, 120) }, 'text')} placeholder={item.sym === 'stream_no' ? 'e.g. Leach slurry' : 'e.g. Leach tank 1'} className={inputCls} /></Field>}
     </>
   )
 }
 
 export function DataFields({ item, onItem }: { item: DItem; onItem: Patch }) {
-  const put = (k: PropKey, v: string) => { const n = { ...item.props, [k]: v.slice(0, 80) }; if (!v) delete n[k]; onItem({ props: Object.keys(n).length ? n : undefined }, k) }
+  const put = (k: PropKey, v: string) => { const n = { ...item.props, [k]: v.slice(0, 160) }; if (!v) delete n[k]; onItem({ props: Object.keys(n).length ? n : undefined }, k) }
   return <>{propsFor(item).map(([k, l, ph]) => <Field key={k} label={l}><input value={item.props?.[k] ?? ''} onChange={(e) => put(k, e.target.value)} placeholder={ph} className={inputCls} /></Field>)}</>
 }
 

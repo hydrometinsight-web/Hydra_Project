@@ -6,17 +6,21 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { BalanceResult, Flowsheet } from '@/lib/hydrocore/flowsheet'
 import {
-  SYMBOLS, SYM, FRAME, canSize, canStretch, dId, emptyDrawing, isCustomId, itemBox, nextTag, portXY, registerCustom, routeLine, sheetDims, sized,
-  type Block, type Clip, type CustomSym, type DItem, type DLine, type DMark, type Drawing, type DrawingDoc, type DrawingKind, type Library, type LineKind, type MarkColor, type MarkType, type Pt,
+  SYMBOLS, SYM, FRAME, canSize, canStretch, dId, emptyDrawing, TABLE_BOX, isCustomId, itemBox, nextTag, portXY, relAt, registerCustom, routeLine, sheetDims, sized,
+  type Block, type Clip, type CustomSym, type DItem, type DLine, type DMark, type Drawing, type DrawingDoc, type DrawingKind, type Library, type LineEnd, type LineKind, type MarkColor, type MarkType, type Pt,
 } from '@/lib/hydrocore/drawingModel'
 import {
-  NONE, alignItems, check, copySel, handlesFor, inBox, linePaths, markBox, mirrored, moveSel, nextSeq, oneItem, pasteClip, sizeItems, tagSpots, removeSel, rerouteAll, resizeItem, rotated, scaleSel, selBox, selCount, seqsOf, setGroup, tagsOf, toggle, turnItems, usualSpot, withGroups, type Handle, type Sel,
+  NONE, alignItems, copySel, groupOf, insertInline, isInline, handlesFor, inBox, linePaths, markBox, mirrored, moveSel, nextSeq, oneItem, pasteClip, sizeItems, tagSpots, removeSel, rerouteAll, resizeItem, rotated, scaleSel, selBox, selCount, seqsOf, setGroup, tagsOf, toggle, turnItems, usualSpot, withGroups, type Handle, type Sel,
 } from '@/lib/hydrocore/drawingOps'
+import { checkAll, labelSpots } from '@/lib/hydrocore/drawingPlus'
 import { pfdFromFlowsheet, pidFromPfd } from '@/lib/hydrocore/drawingAuto'
 import { thinOut } from '@/lib/hydrocore/svgGeom'
 import { toDxf } from '@/lib/hydrocore/dxf'
-import { PlacedSymbol, INK, PAPER } from './Symbols'
-import { Frame, LINE_STYLE, MarkView, RevTable, StreamTable, TitleBlockView, labelPos, lineMarks, pathOf, type Fmt } from './SheetParts'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { INK, PAPER } from './Symbols'
+import { Defs, ItemInk, LineInk, PrintSheet, tableSize, useTables } from './SheetBody'
+import { Frame, LINE_STYLE, MarkView, RevTable, StreamTable, TitleBlockView, labelPos, pathOf, type Fmt } from './SheetParts'
 import { sheetEntities } from './domGeom'
 import Palette from './Palette'
 import Inspector, { type SheetInfo } from './Inspector'
@@ -26,7 +30,8 @@ import Toolbar, { type Tool } from './Toolbar'
 import ContextCard, { type Act } from './ContextCard'
 
 export type { SheetInfo }
-type End = { item: string; port: number }
+type End = LineEnd
+const endOf = (h: End): End => ({ item: h.item, port: h.port, ...(h.u !== undefined ? { u: h.u, v: h.v } : {}) })
 type Drag =
   | { kind: 'move'; start: Pt; orig: Drawing; moved: boolean; sel: Sel; only: Sel }
   | { kind: 'box'; a: Pt; b: Pt; add: Sel }
@@ -34,6 +39,7 @@ type Drag =
   | { kind: 'corner'; mark: string; idx: number; orig: Drawing; moved: boolean }
   | { kind: 'size'; h: Handle; start: Pt; at: Pt; orig: Drawing; moved: boolean; sel: Sel }
   | { kind: 'tag'; item: string; start: Pt; tx: number; ty: number; orig: Drawing; moved: boolean; only: Sel }
+  | { kind: 'label'; line: string; start: Pt; lx: number; ly: number; orig: Drawing; moved: boolean }
   | { kind: 'mark'; m: DMark }
   | { kind: 'pan'; sx: number; sy: number; sl: number; st: number }
   | null
@@ -53,7 +59,7 @@ let clipboard: Clip | null = null
 export type Linked = { fs: Flowsheet; result: BalanceResult } | null
 type Ref = { id: string; name: string }
 
-export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author, sheets, sheetId, sheetNo, onGoSheet, onPair, focus, doc, library, onLibrary, onSymbol, onPatchItem, onShow, onLogo, panel, onPanel, tabs }: {
+export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author, sheets, sheetId, sheetNo, onGoSheet, onPair, focus, others, loadDoc, doc, library, onLibrary, onSymbol, onPatchItem, onShow, onLogo, panel, onPanel, tabs }: {
   kind: DrawingKind
   /** The sheet tabs, shown under the drawing. */
   tabs?: React.ReactNode
@@ -74,6 +80,9 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   sheetNo?: string
   onGoSheet: (sheetId: string, tag: string) => void
   onPair: (item: DItem) => void
+  /** Drawings of the other kind, to compare with. */
+  others: Ref[]
+  loadDoc: (id: string) => Promise<DrawingDoc | null>
   /** Select and show these objects when the sheet opens. */
   focus?: { sel: Sel; n: number }
   doc: DrawingDoc
@@ -234,13 +243,41 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     return { x: p.x, y: p.y }
   }
   const ports = useMemo(() => d.items.flatMap((it) => SYM[it.sym].ports.map((_, i) => ({ item: it.id, port: i, p: portXY(it, i) }))), [d.items])
-  const portNear = (p: Pt) => {
+  const portNear = (p: Pt): (End & { p: Pt }) | undefined => {
     let best: (typeof ports)[number] | undefined, dist = SNAP
     for (const o of ports) { const k = Math.hypot(o.p.x - p.x, o.p.y - p.y); if (k < dist) { dist = k; best = o } }
-    return best
+    return best ?? wallNear(p)
+  }
+  /** A free place on the outside of equipment, for lines and instruments that do not end on a nozzle. */
+  function wallNear(p: Pt): (End & { p: Pt }) | undefined {
+    const svg = svgRef.current, q = { x: snap(p.x), y: snap(p.y) }
+    if (!svg) return undefined
+    for (const it of [...d.items].reverse()) {
+      const s = SYM[it.sym], b = itemBox(it)
+      if (!(groupOf(s.cat) === 'equipment' || (s.cat === 'Instruments' && !s.inside)) || p.x < b.x - SNAP || p.x > b.x + b.w + SNAP || p.y < b.y - SNAP || p.y > b.y + b.h + SNAP) continue
+      const g = svg.querySelector(`[data-item="${it.id}"] > g`), inv = svg.getScreenCTM()?.inverse()
+      if (!g || !inv) continue
+      const at: Pt[] = []
+      g.querySelectorAll('path,rect,circle,ellipse,line').forEach((n) => {
+        const el = n as SVGGeometryElement, m = el.getScreenCTM(), len = el.getTotalLength?.() ?? 0
+        if (!m || !len) return
+        const t = inv.multiply(m), k = Math.min(2, len / 8)
+        for (let x = 0; x <= len; x += k) { const r = el.getPointAtLength(x), c = new DOMPoint(r.x, r.y).matrixTransform(t); at.push({ x: c.x, y: c.y }) }
+      })
+      let best: Pt | undefined, dist = Infinity
+      for (const c of at) { const k = Math.hypot(c.x - q.x, c.y - q.y); if (k < dist) { dist = k; best = c } }
+      if (!best) continue
+      // Lines end on the outside, not on something drawn inside the vessel
+      const flat = Math.min(best.x - b.x, b.x + b.w - best.x) < Math.min(best.y - b.y, b.y + b.h - best.y), sign = flat ? (best.x > b.cx ? 1 : -1) : best.y > b.cy ? 1 : -1
+      for (const c of at) if (flat ? Math.abs(c.y - best.y) < 1.5 && (c.x - best.x) * sign > 0 : Math.abs(c.x - best.x) < 1.5 && (c.y - best.y) * sign > 0) best = c
+      if (Math.hypot(best.x - p.x, best.y - p.y) > SNAP + 4) continue
+      const w = { x: flat ? Math.round(best.x) : q.x, y: flat ? q.y : Math.round(best.y) }
+      return { item: it.id, port: 0, ...relAt(it, w), p: w }
+    }
+    return undefined
   }
 
-  const portName = (o: End) => { const it = d.items.find((i) => i.id === o.item); return (it && SYM[it.sym].portNames?.[o.port]) || '' }
+  const portName = (o: End) => { if (o.u !== undefined) return 'Free connection'; const it = d.items.find((i) => i.id === o.item); return (it && SYM[it.sym].portNames?.[o.port]) || '' }
 
   // ----- placing
   function visibleSpot(): Pt {
@@ -266,7 +303,12 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     const n = d.items.filter((i) => i.sym === 'stream_no').length + 1
     // Tags run through all sheets, so the same number is not given twice
     const tag = sym === 'stream_no' ? String(n) : sym === 'offpage' ? 'TO ...' : s.prefix ? nextTag(doc.sheets.flatMap((x) => x.items), s.prefix) : ''
-    const it: DItem = { id: dId('i'), sym, rot: 0, x: p.x, y: p.y, tag, ...(sym === 'text' ? { text: 'Note' } : {}) }
+    const it: DItem = { id: dId('i'), sym, rot: 0, x: p.x, y: p.y, tag, ...(sym === 'text' ? { text: 'Note' } : {}), ...(sym === 'autotable' ? { tbl: { src: kind === 'pfd' ? 'streams' : 'equipment' } } : {}) }
+    // Dropped on a pipe, or picked while a pipe is selected: the symbol goes into that pipe
+    const pipe = !at && sel.lines.length === 1 && !sel.items.length ? d.lines.find((l) => l.id === sel.lines[0]) : undefined
+    const mid = pipe && pipe.pts.slice(1).map((q, i) => ({ a: pipe.pts[i], b: q, n: Math.abs(q.x - pipe.pts[i].x) + Math.abs(q.y - pipe.pts[i].y) })).sort((x, y) => y.n - x.n)[0]
+    const cut = at ? insertInline(d, it, at) : mid ? insertInline(d, it, { x: (mid.a.x + mid.b.x) / 2, y: (mid.a.y + mid.b.y) / 2 }, 12, pipe!.id) : null
+    if (cut) { set(cut); setSel(oneItem(it.id)); setTool('select'); setNote('Placed in the pipe. Delete it and the pipe closes again.'); return }
     set({ ...d, items: [...d.items, it] })
     setSel(oneItem(it.id)); setTool('select')
   }
@@ -333,9 +375,9 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   function lineClick(p0: Pt, shift: boolean) {
     const hit = portNear(p0)
     const p = hit ? hit.p : { x: snap(p0.x), y: snap(p0.y) }
-    if (!draft) { setDraft({ pts: [p], from: hit ? { item: hit.item, port: hit.port } : undefined, cursor: p }); return }
+    if (!draft) { setDraft({ pts: [p], from: hit ? endOf(hit) : undefined, cursor: p }); return }
     const last = draft.pts[draft.pts.length - 1]
-    if (hit && !(draft.from && hit.item === draft.from.item && hit.port === draft.from.port && draft.pts.length === 1)) { finishLine({ item: hit.item, port: hit.port }, p); return }
+    if (hit && !(draft.from && hit.item === draft.from.item && hit.port === draft.from.port && hit.u === draft.from.u && hit.v === draft.from.v && draft.pts.length === 1)) { finishLine(endOf(hit), p); return }
     const add: Pt[] = shift || last.x === p.x || last.y === p.y ? [p] : [{ x: p.x, y: last.y }, p]
     setDraft({ ...draft, pts: [...draft.pts, ...add], cursor: p })
   }
@@ -376,6 +418,12 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
         const t = usualSpot(i), half = s.anchor === 'middle' ? 0 : ((e.target as Element).closest('[data-tag]') as SVGGElement).getBBox().width / 2 * (s.anchor === 'end' ? -1 : 1)
         setSel(oneItem(tg)); setDrag({ kind: 'tag', item: tg, start: p, tx: i.tx ?? s.x + half - t.x, ty: i.ty ?? s.y - t.y, orig: d, moved: false, only: oneItem(tg) }); return
       }
+    }
+    const lb = attr('label'), ll = lb ? d.lines.find((x) => x.id === lb) : undefined
+    if (ll && !e.shiftKey && count <= 1) {
+      // A label that found its own place starts from there
+      const s0 = labels.get(ll.id)!, b0 = labelPos(ll.pts), wide = ((e.target as Element).closest('[data-label]') as SVGTextElement).getBBox().width, x = (s: { x: number; anchor: string }) => (s.anchor === 'middle' ? s.x : s.anchor === 'end' ? s.x - wide / 2 : s.x + wide / 2)
+      setSel({ ...NONE, lines: [ll.id] }); setDrag({ kind: 'label', line: ll.id, start: p, lx: Math.round(x(s0) - x(b0)), ly: Math.round(s0.y - b0.y), orig: d, moved: false }); return
     }
     if (vtx) { const [lid, idx] = vtx.split(':'); setDrag({ kind: 'vertex', line: lid, idx: Number(idx), orig: d, moved: false }); return }
     if (cor) { const [mid, idx] = cor.split(':'); setDrag({ kind: 'corner', mark: mid, idx: Number(idx), orig: d, moved: false }); return }
@@ -424,8 +472,9 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
       onChange(moveSel(drag.orig, drag.sel, dx, dy))
       return
     }
-    if ((drag.kind === 'size' || drag.kind === 'tag') && !drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) * zoom < 3) return
+    if ((drag.kind === 'size' || drag.kind === 'tag' || drag.kind === 'label') && !drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) * zoom < 3) return
     if (!drag.moved) { keep(drag.orig); setDrag({ ...drag, moved: true }) }
+    if (drag.kind === 'label') { onChange({ ...drag.orig, lines: drag.orig.lines.map((l) => (l.id === drag.line ? { ...l, lx: Math.round(drag.lx + p.x - drag.start.x), ly: Math.round(drag.ly + p.y - drag.start.y) } : l)) }); return }
     if (drag.kind === 'tag') { onChange({ ...drag.orig, items: drag.orig.items.map((i) => (i.id === drag.item ? { ...i, tx: Math.round(drag.tx + p.x - drag.start.x), ty: Math.round(drag.ty + p.y - drag.start.y) } : i)) }); return }
     if (drag.kind === 'size') {
       const q = { x: drag.at.x + p.x - drag.start.x, y: drag.at.y + p.y - drag.start.y }, ids = drag.sel.items
@@ -445,10 +494,15 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
       const hit = portNear(toSvg(e)), l = dRef.current.lines.find((x) => x.id === drag.line)
       if (l && (drag.idx === 0 || drag.idx === l.pts.length - 1)) {
         const key = drag.idx === 0 ? 'from' : 'to', x: DLine = { ...l }
-        if (hit) x[key] = { item: hit.item, port: hit.port }
+        if (hit) x[key] = endOf(hit)
         else delete x[key]
         onChange({ ...dRef.current, lines: dRef.current.lines.map((q) => (q.id === l.id ? x : q)) })
       }
+    }
+    // A valve that is not connected yet goes into the pipe it is dropped on
+    if (drag?.kind === 'move' && drag.moved && drag.sel.items.length === 1 && !drag.sel.lines.length) {
+      const cur = dRef.current, i = cur.items.find((x) => x.id === drag.sel.items[0])
+      if (i && i.sym !== 'node' && isInline(i.sym) && !cur.lines.some((l) => l.from?.item === i.id || l.to?.item === i.id)) { const b = itemBox(i), cut = insertInline(cur, i, { x: b.cx, y: b.cy }); if (cut) { onChange(cut); setNote('Placed in the pipe. Delete it and the pipe closes again.') } }
     }
     // A click on one object of a larger selection picks that object
     if ((drag?.kind === 'move' || drag?.kind === 'tag') && !drag.moved) setSel(drag.only)
@@ -579,6 +633,18 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     img.src = url
   }
   function exportDxf() { if (svgRef.current) download(new Blob([toDxf(sheetEntities(svgRef.current), { w: W, h: H })], { type: 'application/dxf' }), `${fileBase()}.dxf`) }
+  /** Every sheet of the drawing in one document, each on its own paper size. */
+  function printAll() {
+    const w = window.open('', '_blank')
+    if (!w) { setNote('The browser blocked the print window. Allow pop-ups for this site.'); return }
+    const box = document.createElement('div'), root = createRoot(box), n = doc.sheets.length
+    flushSync(() => root.render(<>{doc.sheets.map((s, i) => <div key={s.id} className={`p p${i}`}><PrintSheet doc={doc} sheet={s} kind={kind} no={`${i + 1} of ${n}`} client={linked?.fs.info?.client} extra={kind === 'pfd' && s.table ? <StreamTable w={sheetDims(s).w} h={sheetDims(s).h} cols={colsOf(s)} fs={linked?.fs} result={linked?.result} fmt={fmt} /> : null} /></div>)}</>))
+    const html = box.innerHTML, css = doc.sheets.map((s, i) => { const [a, b] = sheetDims(s).mm; return `@page s${i}{size:${a}mm ${b}mm;margin:0}.p${i}{page:s${i};width:${a}mm;height:${b - 0.5}mm}` }).join('')
+    root.unmount()
+    w.document.write(`<!doctype html><html><head><title>${fileBase()}</title><style>${css}html,body{margin:0}.p{overflow:hidden;break-after:page}.p:last-child{break-after:auto}svg{width:100%;height:100%;display:block}</style></head><body>${html}</body></html>`)
+    w.document.close()
+    setTimeout(() => { w.focus(); w.print() }, 400)
+  }
   function printPdf() {
     const w = window.open('', '_blank')
     if (!w) return
@@ -593,15 +659,16 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   const selLine = one ? d.lines.find((l) => l.id === sel.lines[0]) : undefined
   const selMark = one ? d.marks?.find((m) => m.id === sel.marks[0]) : undefined
   const grouped = [...d.items.filter((i) => sel.items.includes(i.id)), ...d.lines.filter((l) => sel.lines.includes(l.id)), ...(d.marks ?? []).filter((m) => sel.marks.includes(m.id))].some((x) => x.g)
-  const streamCols = useMemo(() => {
-    if (kind !== 'pfd' || !d.table) return []
-    return d.items
-      .filter((i) => i.sym === 'stream_no' && i.link && linked?.fs.streams.some((s) => s.id === i.link))
-      .map((i) => ({ no: i.tag, s: linked!.fs.streams.find((s) => s.id === i.link)! }))
-      .sort((a, b) => (Number(a.no) || 0) - (Number(b.no) || 0) || a.no.localeCompare(b.no))
-  }, [kind, d.table, d.items, linked])
-  const findings = useMemo(() => check(doc, kind).filter((i) => i.level !== 'info').length, [doc, kind])
+  const colsOf = (x: Drawing) => x.items
+    .filter((i) => i.sym === 'stream_no' && i.link && linked?.fs.streams.some((s) => s.id === i.link))
+    .map((i) => ({ no: i.tag, s: linked!.fs.streams.find((s) => s.id === i.link)! }))
+    .sort((a, b) => (Number(a.no) || 0) - (Number(b.no) || 0) || a.no.localeCompare(b.no))
+  const streamCols = kind === 'pfd' && d.table ? colsOf(d) : []
+  const findings = useMemo(() => checkAll(doc, kind).filter((i) => i.level !== 'info').length, [doc, kind])
+  const tables = useTables(doc.sheets, d, sheetId)
+  tables.forEach((t, id) => TABLE_BOX.set(id, tableSize(t)))
   const spots = useMemo(() => tagSpots(d), [d])
+  const labels = useMemo(() => labelSpots(d, spots), [d, spots])
   const paths = useMemo(() => linePaths(d.lines), [d.lines])
   const shown = SYMBOLS.filter((s) => kind === 'pid' || !s.pid)
   const sb = tool === 'select' && count ? selBox(d, sel) : null
@@ -612,7 +679,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   const markName = { line: 'Line', arrow: 'Arrow', rect: 'Box', ellipse: 'Ellipse', cloud: 'Revision cloud', pen: 'Freehand', delta: 'Revision triangle' }
   const title = selItem ? (selItem.tag && selItem.sym !== 'offpage' ? selItem.tag : SYM[selItem.sym].label) : selLine ? selLine.label || 'Line' : selMark ? markName[selMark.t] : `${count} selected`
   const all = () => { setTool('select'); setSel({ items: d.items.map((i) => i.id), lines: d.lines.map((l) => l.id), marks: (d.marks ?? []).map((m) => m.id) }) }
-  const items = sel.items.length, canMirror = d.items.some((i) => sel.items.includes(i.id) && !SYM[i.sym].inside)
+  const items = sel.items.length, canMirror = d.items.some((i) => sel.items.includes(i.id) && (!SYM[i.sym].inside || i.sym === 'offpage'))
   const acts: Act[] = !count
     ? [{ label: 'Paste', keys: 'Ctrl+V', run: paste, off: !clipboard }, { label: 'Select all', keys: 'Ctrl+A', run: all, off: !(d.items.length + d.lines.length) }, { label: 'Fit sheet', run: fit }, { label: 'Fit drawing', run: fitDrawing, off: !d.items.length }]
     : [
@@ -636,7 +703,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
           canUndo={past.current.length > 0} canRedo={future.current.length > 0} onUndo={undo} onRedo={redo}
           lists={!!panel && panel !== 'check'} checking={panel === 'check'} findings={findings} onLists={() => onPanel(panel && panel !== 'check' ? null : 'equipment')} onCheck={() => onPanel(panel === 'check' ? null : 'check')}
           zoom={zoom} onZoom={zoomBy} onFit={fit} onFitWidth={fitWidth} onFitDrawing={fitDrawing} empty={!d.items.length && !d.lines.length}
-          paper={d.size ?? 'A3'} onPdf={printPdf} onDxf={exportDxf} onSvg={exportSvg} onPng={exportPng}
+          paper={d.size ?? 'A3'} onPdf={printPdf} sheets={doc.sheets.length} onPdfAll={printAll} onDxf={exportDxf} onSvg={exportSvg} onPng={exportPng}
           count={count} items={items} title={title} isLine={!!selLine} grouped={grouped} canMirror={canMirror} canSize={sizable.length > 0}
           onRotate={() => turn(rotated)} onMirror={() => turn(mirrored)} onScale={scaleBy} onAlign={(a) => set(alignItems(d, sel.items, a))} onGroup={group}
           onRoute={straighten} onDuplicate={duplicate} onDelete={remove}
@@ -659,7 +726,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
             role="img" aria-label={kind === 'pfd' ? 'Process flow diagram sheet' : 'P&ID sheet'}
           >
             <defs>
-              <marker id="dArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill={INK} /></marker>
+              <Defs />
               <pattern id="dGrid" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="#d6dbe3" /></pattern>
             </defs>
             <rect width={W} height={H} fill={PAPER} />
@@ -670,34 +737,21 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
             {kind === 'pfd' && d.table && <StreamTable w={W} h={H} cols={streamCols} fs={linked?.fs} result={linked?.result} fmt={fmt} />}
 
             {d.lines.map((l) => {
-              const st = LINE_STYLE[l.kind], lp = l.label ? labelPos(l.pts) : null
+              const st = LINE_STYLE[l.kind]
               return (
                 <g key={l.id} data-line={l.id} data-layer={l.kind === 'process' || l.kind === 'secondary' ? 'PROCESS' : l.kind === 'utility' ? 'UTILITY' : 'SIGNAL'} className={pickable ? 'cursor-pointer' : ''}>
                   <path data-ui="1" d={pathOf(l.pts)} fill="none" stroke="transparent" strokeWidth={12} />
-                  <path d={paths.get(l.id)} fill="none" stroke={INK} strokeWidth={st.w} strokeDasharray={st.dash} strokeLinejoin="round" markerEnd={l.arrow ? 'url(#dArr)' : undefined} />
-                  {st.mark && lineMarks(l.pts, st.mark)}
-                  {lp && <text x={lp.x} y={lp.y} textAnchor={lp.anchor} fontSize={10} fill={INK}>{l.label}</text>}
+                  <LineInk l={l} path={paths.get(l.id)} spot={labels.get(l.id)} />
                   {sel.lines.includes(l.id) && <path data-ui="1" d={pathOf(l.pts)} fill="none" stroke={SEL} strokeWidth={st.w + 5} strokeOpacity={0.35} />}
                 </g>
               )
             })}
 
             {d.items.map((it) => {
-              const s = SYM[it.sym], b = itemBox(it), spot = spots.get(it.id), valve = s.cat === 'Valves' || s.cat === 'Fittings', halo = { stroke: PAPER, strokeWidth: 4, strokeLinejoin: 'round' as const, style: { paintOrder: 'stroke' } }
+              const s = SYM[it.sym], b = itemBox(it)
               return (
                 <g key={it.id} data-item={it.id} data-layer={s.cat === 'Valves' || s.cat === 'Fittings' ? 'VALVES' : s.cat === 'Instruments' ? 'INSTRUMENTS' : 'EQUIPMENT'} className={pickable ? 'cursor-move' : ''}>
-                  <PlacedSymbol it={it} />
-                  {it.sym === 'text'
-                    ? (it.text || '').split('\n').map((ln, i) => <text key={i} x={it.x} y={it.y + 14 + i * 15} fontSize={12} fill={INK}>{ln}</text>)
-                    : spot && (
-                      <g data-tag={it.id}>
-                        {it.tag && <text {...halo} x={spot.x} y={spot.y} textAnchor={spot.anchor} fontSize={valve ? 9.5 : 11.5} fontWeight={700} fill={INK}>{it.tag}</text>}
-                        {it.text && !valve && <text {...halo} x={spot.x} y={spot.y + (it.tag ? 13 : 0)} textAnchor={spot.anchor} fontSize={10} fill="#374151">{it.text.slice(0, 40)}</text>}
-                      </g>
-                    )}
-                  {it.sym === 'offpage' && it.toSheet && sheetName(it.toSheet) && (
-                    <text stroke={PAPER} strokeWidth={4} strokeLinejoin="round" style={{ paintOrder: 'stroke' }} x={b.cx} y={b.y + b.h + 13} textAnchor="middle" fontSize={9.5} fontStyle="italic" fill="#374151">{d.lines.some((l) => l.to?.item === it.id) ? 'to ' : 'from '}{sheetName(it.toSheet)!.slice(0, 26)}</text>
-                  )}
+                  <ItemInk it={it} spot={spots.get(it.id)} sheetName={it.toSheet ? sheetName(it.toSheet) : undefined} flowIn={it.sym === 'offpage' && d.lines.some((l) => l.to?.item === it.id)} table={tables.get(it.id)} />
                   <rect data-ui="1" x={b.x - 4} y={b.y - 4} width={b.w + 8} height={b.h + 8} fill="transparent" />
                   {sel.items.includes(it.id) && <rect data-ui="1" x={b.x - 6} y={b.y - 6} width={b.w + 12} height={b.h + 12} fill={SEL} fillOpacity={0.06} stroke={SEL} strokeWidth={1.5 * px} pointerEvents="none" />}
                 </g>
@@ -738,7 +792,8 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
         </div>
         {panel && <ListsPanel height={panelH} onHeight={(h) => { const v = Math.max(120, Math.min(Math.round(window.innerHeight * 0.6), Math.round(h))); setPanelH(v); remember('lists', String(v)) }} doc={doc} kind={kind} tab={panel} onTab={onPanel} onClose={() => onPanel(null)} fileBase={fileBase()} download={download}
           onShow={(s, x) => { if (s !== sheetId) onShow(s, x); else { setTool('select'); setSel(x); reveal(x) } }}
-          onItem={(s, id, p) => (s === sheetId ? patchItem(id, p) : onPatchItem(s, id, p))} />}
+          onItem={(s, id, p) => (s === sheetId ? patchItem(id, p) : onPatchItem(s, id, p))}
+          others={others} loadDoc={loadDoc} onPlace={(i) => { const b = freeSpot(SYM[i.sym].w, SYM[i.sym].h), n: DItem = { id: dId('i'), sym: i.sym, rot: 0, x: b.x, y: b.y, tag: i.tag, ...(i.text ? { text: i.text } : {}) }; set({ ...d, items: [...d.items, n] }); setTool('select'); setSel(oneItem(n.id)); setTimeout(() => reveal(oneItem(n.id)), 0) }} />}
         <div className="flex h-9 shrink-0 border-t border-[#2a3a5c] bg-[#0b1220]">
         {tabs}
         <p role="status" title="Tip" className="ml-auto flex min-w-[180px] flex-1 items-center justify-end px-3 text-right text-[11px] leading-tight text-slate-400"><span className="line-clamp-2">

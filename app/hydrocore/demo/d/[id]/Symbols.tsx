@@ -388,10 +388,12 @@ export function SymbolShape({ id, tag = '', mirror }: { id: string; tag?: string
     case 'offpage':
       return (
         <g>
-          <path d="M0 0H62L76 12L62 24H0Z" {...p} />
-          <text x={31} y={16} textAnchor="middle" fontSize={tag.length > 12 ? 7.5 : tag.length > 9 ? 8.5 : 10} fontWeight={700} fill={INK} fontFamily="Arial, sans-serif">{tag.slice(0, 16)}</text>
+          <path d={mirror ? 'M76 0H14L0 12L14 24H76Z' : 'M0 0H62L76 12L62 24H0Z'} {...p} />
+          <text x={mirror ? 45 : 31} y={16} textAnchor="middle" fontSize={tag.length > 12 ? 7.5 : tag.length > 9 ? 8.5 : 10} fontWeight={700} fill={INK} fontFamily="Arial, sans-serif">{tag.slice(0, 16)}</text>
         </g>
       )
+    case 'autotable':
+      return <g><rect x={0} y={0} width={240} height={40} {...p} /><path d="M0 14H240M0 27H240M70 0V40M160 0V40" {...thin} /></g>
     case 'stream_no':
       return (
         <g>
@@ -454,9 +456,11 @@ function rescale(node: ReactNode, kx: number, ky: number): ReactNode {
 /** A symbol as placed on the sheet: position, rotation, mirror image and size. */
 export function PlacedSymbol({ it }: { it: DItem }) {
   const s = SYM[it.sym], { w, h } = dims(it), flip = it.mirror && !s.inside, kx = it.sx ?? 1, ky = it.sy ?? 1
-  const shape = s.inside ? { id: it.sym, tag: it.tag } : { id: it.sym, mirror: flip }
+  // Text in connectors and instrument bubbles stays upright: a connector turned by half a turn points the other way, a bubble looks the same from every side
+  const half = it.sym === 'offpage' && it.rot === 180, rot = half || (s.inside && it.sym !== 'offpage') ? 0 : it.rot
+  const shape = s.inside ? { id: it.sym, tag: it.tag, ...(it.sym === 'offpage' ? { mirror: !!it.mirror !== half } : {}) } : { id: it.sym, mirror: flip }
   return (
-    <g transform={`translate(${it.x} ${it.y})${it.rot ? ` rotate(${it.rot} ${w / 2} ${h / 2})` : ''}${flip ? ` matrix(-1 0 0 1 ${w} 0)` : ''}`}>
+    <g transform={`translate(${it.x} ${it.y})${rot ? ` rotate(${rot} ${w / 2} ${h / 2})` : ''}${flip ? ` matrix(-1 0 0 1 ${w} 0)` : ''}`}>
       {kx === 1 && ky === 1 ? <SymbolShape {...shape} /> : rescale(SymbolShape(shape), kx, ky)}
     </g>
   )

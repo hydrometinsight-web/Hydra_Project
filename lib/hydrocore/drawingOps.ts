@@ -1,8 +1,9 @@
 // Editing operations, lists, checks and ready-made blocks for PFD and P&ID sheets. Pure functions.
 import {
-  SYM, FRAME, TB_H, TB_W, MAX_ITEMS, canSize, canStretch, clampSize, dId, itemBox, nextTag, portDir, portXY, routeLine, sheetDims, sized,
+  SYM, FRAME, TB_H, TB_W, MAX_ITEMS, canSize, canStretch, clampSize, dId, endDir, endXY, itemBox, nextTag, portXY, routeLine, sheetDims, sized,
   type Block, type Clip, type CustomSym, type DItem, type DLine, type DMark, type Drawing, type DrawingDoc, type DrawingKind, type LineKind, type PropKey, type Pt, type Rot, type Sheet, type SymCat,
 } from './drawingModel'
+import { PID_BLOCKS } from './pidBlocks'
 
 // ---------- selection ----------
 export type Sel = { items: string[]; lines: string[]; marks: string[] }
@@ -45,11 +46,11 @@ function squareToPorts(pts: Pt[], l: DLine, byId: Record<string, DItem>) {
   const sd = (a: Pt, b: Pt) => ({ x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) })
   if (pts.length < 2) return true
   if (l.from && byId[l.from.item]) {
-    const d = portDir(byId[l.from.item], l.from.port), s = sd(pts[0], pts[1])
+    const d = endDir(byId[l.from.item], l.from), s = sd(pts[0], pts[1])
     if ((d.x || d.y) && (s.x !== d.x || s.y !== d.y)) return false
   }
   if (l.to && byId[l.to.item]) {
-    const d = portDir(byId[l.to.item], l.to.port), s = sd(pts[pts.length - 2], pts[pts.length - 1])
+    const d = endDir(byId[l.to.item], l.to), s = sd(pts[pts.length - 2], pts[pts.length - 1])
     if ((d.x || d.y) && (s.x !== -d.x || s.y !== -d.y)) return false
   }
   return true
@@ -72,8 +73,8 @@ export function reattach(lines: DLine[], items: DItem[], touched: Set<string>, o
         else if (a.x === b.x) pts[j] = { ...pts[j], x: np.x }
       }
     }
-    if (hitFrom) fix(0, 1, portXY(byId[l.from!.item], l.from!.port))
-    if (hitTo) fix(pts.length - 1, pts.length - 2, portXY(byId[l.to!.item], l.to!.port))
+    if (hitFrom) fix(0, 1, endXY(byId[l.from!.item], l.from!))
+    if (hitTo) fix(pts.length - 1, pts.length - 2, endXY(byId[l.to!.item], l.to!))
     const ortho = pts.every((p, i) => i === 0 || p.x === pts[i - 1].x || p.y === pts[i - 1].y)
     if (!ortho || !squareToPorts(pts, l, byId)) pts = routeLine(items, pts[0], l.from, pts[pts.length - 1], l.to)
     return { ...l, pts }
@@ -92,11 +93,69 @@ export function moveSel(d: Drawing, s: Sel, dx: number, dy: number): Drawing {
   const lines = d.lines.map((l) => (whole.has(l.id) ? { ...l, pts: l.pts.map(sh) } : byId.get(l.id)!))
   return { ...d, items, lines, ...(d.marks ? { marks: d.marks.map((m) => (s.marks.includes(m.id) ? { ...m, pts: m.pts.map(sh) } : m)) } : {}) }
 }
-export function removeSel(d: Drawing, s: Sel): Drawing {
-  const it = new Set(s.items)
+export function removeSel(d0: Drawing, s: Sel): Drawing {
+  const it = new Set(s.items), gone = new Set(s.lines)
+  // A valve taken out of a line leaves the line whole
+  let d = d0
+  for (const id of s.items) {
+    const i = d.items.find((x) => x.id === id)
+    if (!i || !isInline(i.sym)) continue
+    const at = d.lines.filter((l) => l.from?.item === id || l.to?.item === id), a = at.find((l) => l.to?.item === id), b = at.find((l) => l.from?.item === id)
+    if (at.length !== 2 || !a || !b || a === b || a.kind !== b.kind || gone.has(a.id) || gone.has(b.id)) continue
+    const { to: _t, ...ra } = a, pts = joinPts(a.pts, b.pts), keep = a.label ? a : b
+    const one: DLine = { ...ra, pts, ...(b.to ? { to: b.to } : {}), ...(keep.label ? { label: keep.label } : {}), ...(keep.no ? { no: keep.no } : {}) }
+    delete one.lx; delete one.ly; if (b.arrow) one.arrow = true; else delete one.arrow
+    d = { ...d, lines: d.lines.filter((l) => l !== b).map((l) => (l === a ? one : l)) }
+  }
   return { ...d, items: d.items.filter((i) => !it.has(i.id)), ...(d.marks ? { marks: d.marks.filter((m) => !s.marks.includes(m.id)) } : {}),
     lines: d.lines.filter((l) => !s.lines.includes(l.id)).map((l) => { const x = { ...l }; if (x.from && it.has(x.from.item)) delete x.from; if (x.to && it.has(x.to.item)) delete x.to; return x }) }
 }
+/** Joins two runs that met at a symbol; the straight part across the symbol becomes one piece. */
+export const joinPts = (a: Pt[], b: Pt[]) => { const q = [...a, ...b].filter((p, i, z) => !i || p.x !== z[i - 1].x || p.y !== z[i - 1].y); return q.filter((p, i) => !i || i === q.length - 1 || !((q[i - 1].x === p.x && p.x === q[i + 1].x) || (q[i - 1].y === p.y && p.y === q[i + 1].y))) }
+/** Symbols that sit in a line: two nozzles opposite each other. The two port numbers, or null. */
+export function inlinePorts(sym: string): [number, number] | null {
+  const s = SYM[sym]
+  if (!s || s.inside || !['Valves', 'Fittings', 'Instruments'].includes(s.cat)) return null
+  if (sym === 'node') return [0, 0]
+  const a = s.ports.findIndex((p) => p[0] === 0), b = s.ports.findIndex((p) => p[0] === s.w)
+  return a >= 0 && b >= 0 && s.ports[a][1] === s.ports[b][1] ? [a, b] : null
+}
+export const isInline = (sym: string) => !!inlinePorts(sym)
+export const flowKind = (k: LineKind) => k === 'process' || k === 'secondary' || k === 'utility'
+/** Puts a symbol into the pipe under p: the line is cut, the symbol turned into the flow and both parts connected. */
+export function insertInline(d: Drawing, it: DItem, p: Pt, reach = 12, only?: string): Drawing | null {
+  const ports = inlinePorts(it.sym)
+  if (!ports) return null
+  let best: { l: DLine; k: number; q: Pt } | null = null, dist = reach
+  for (const l of d.lines) {
+    if (!flowKind(l.kind) || (only && l.id !== only) || l.from?.item === it.id || l.to?.item === it.id) continue
+    for (let k = 1; k < l.pts.length; k++) {
+      const a = l.pts[k - 1], b = l.pts[k]
+      if (a.x !== b.x && a.y !== b.y) continue
+      const q = { x: Math.max(Math.min(a.x, b.x), Math.min(Math.max(a.x, b.x), p.x)), y: Math.max(Math.min(a.y, b.y), Math.min(Math.max(a.y, b.y), p.y)) }, far = Math.hypot(q.x - p.x, q.y - p.y)
+      if (far < dist) { dist = far; best = { l, k, q } }
+    }
+  }
+  if (!best) return null
+  const { l, k } = best, a = l.pts[k - 1], b = l.pts[k], dir = { x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) }, len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y)
+  const { rot: _r, mirror: _m, ...rest } = it, node = it.sym === 'node', w = node ? 0 : SYM[it.sym].w * (it.sx ?? 1)
+  if (len < w + 4) return null
+  let at = Math.abs(best.q.x - a.x) + Math.abs(best.q.y - a.y)
+  at = Math.max(w / 2 + 2, Math.min(len - w / 2 - 2, Math.round(at / 5) * 5))
+  const c = { x: Math.round(a.x + dir.x * at), y: Math.round(a.y + dir.y * at) }
+  const n: DItem = { ...rest, x: 0, y: 0, rot: dir.y > 0 ? 90 : dir.y < 0 ? 270 : 0, ...(dir.x < 0 ? { mirror: true as const } : {}) }
+  const p0 = portXY(n, ports[0]), p1 = portXY(n, ports[1])
+  n.x = Math.round(c.x - (p0.x + p1.x) / 2); n.y = Math.round(c.y - (p0.y + p1.y) / 2)
+  // Rounding may leave the nozzles one unit beside the pipe
+  const e0 = portXY(n, ports[0]); if (dir.x) n.y += a.y - e0.y; else n.x += a.x - e0.x
+  const q0 = portXY(n, ports[0]), q1 = portXY(n, ports[1])
+  const { no, label, lx: _x, ly: _y, arrow, to, ...base } = l, first = at > len / 2 ? 0 : 1, id2 = dId('l'), name = { ...(label ? { label } : {}), ...(no ? { no } : {}) }
+  const one: DLine = { ...base, pts: joinPts(l.pts.slice(0, k), [q0]), to: { item: n.id, port: ports[0] }, ...(first === 0 ? name : {}) }
+  const { from: _f, ...tail } = base
+  const two: DLine = { ...tail, id: id2, pts: joinPts([q1], l.pts.slice(k)), from: { item: n.id, port: ports[1] }, ...(to ? { to } : {}), ...(arrow ? { arrow } : {}), ...(first === 1 ? name : {}) }
+  return { ...d, items: d.items.some((x) => x.id === n.id) ? d.items.map((x) => (x.id === n.id ? n : x)) : [...d.items, n], lines: d.lines.flatMap((x) => (x.id === l.id ? [one, two] : [x])) }
+}
+
 export function turnItems(d: Drawing, ids: string[], f: (i: DItem) => DItem): Drawing {
   const t = new Set(ids), items = d.items.map((i) => (t.has(i.id) ? f(i) : i))
   return { ...d, items, lines: reattach(d.lines, items, t, d.lines) }
@@ -218,7 +277,7 @@ export function pasteClip(d: Drawing, clip: Clip, at: Pt, taken: Set<string>, se
   let next = Math.max(1000, ...Array.from(seqs).map(Number).filter(isFinite))
   const items = clip.items.map((i): DItem => { const id = dId('i'); ids.set(i.id, id); const { g, ...r } = i; return { ...r, id, x: i.x + at.x, y: i.y + at.y, tag: keep(i) ? i.tag : tag(i, k), ...gOf(g) } })
   const lines = clip.lines.map((l): DLine => {
-    const { g, no, label, ...r } = l, end = (e?: DLine['from']) => (e && ids.has(e.item) ? { item: ids.get(e.item)!, port: e.port } : undefined)
+    const { g, no, label, ...r } = l, end = (e?: DLine['from']) => (e && ids.has(e.item) ? { ...e, item: ids.get(e.item)! } : undefined)
     const n = no ? { ...no, seq: seqs.has(no.seq) ? String(++next) : no.seq } : undefined
     const x: DLine = { ...r, id: dId('l'), pts: l.pts.map(sh), ...gOf(g), ...(n ? { no: n, label: [n.dn, n.fluid, n.seq, n.mat, n.ins].filter(Boolean).join('-') } : label ? { label } : {}) }
     const a = end(l.from), b = end(l.to)
@@ -247,6 +306,7 @@ let ready: Block[] | null = null
 export function readyBlocks(): Block[] {
   if (ready) return ready
   ready = [
+    ...PID_BLOCKS,
     { id: 'r_pumps', name: 'Duty and standby pumps', kind: 'pid', clip: clipOf([
       ['n1', 'node', 25, 95], ['g1', 'v_gate', 80, 32], ['pa', 'pump', 150, 20, 'P-101A'], ['c1', 'v_check', 230, 15], ['g2', 'v_gate', 290, 15],
       ['g3', 'v_gate', 80, 152], ['pb', 'pump', 150, 140, 'P-101B'], ['c2', 'v_check', 230, 135], ['g4', 'v_gate', 290, 135], ['n2', 'node', 365, 75]],
@@ -302,7 +362,7 @@ export function readyBlocks(): Block[] {
 export type ListId = 'equipment' | 'lines' | 'valves' | 'instruments'
 export type ListRow = { id: string; sheet: string; kind: 'item' | 'line'; cells: string[]; edit: (PropKey | 'tag' | 'text' | null)[] }
 export type List = { id: ListId; title: string; head: string[]; rows: ListRow[] }
-const groupOf = (c: SymCat): ListId | null => (c === 'Valves' ? 'valves' : c === 'Instruments' ? 'instruments' : c === 'Fittings' || c === 'Annotation' ? null : 'equipment')
+export const groupOf = (c: SymCat): ListId | null => (c === 'Valves' ? 'valves' : c === 'Instruments' ? 'instruments' : c === 'Fittings' || c === 'Annotation' ? null : 'equipment')
 const byTag = (a: ListRow, b: ListRow) => a.cells[0].localeCompare(b.cells[0], 'en', { numeric: true })
 
 export function lists(sheets: Sheet[]): List[] {
@@ -318,7 +378,7 @@ export function lists(sheets: Sheet[]): List[] {
     { id: 'lines', title: 'Lines', head: ['Line number', 'Type', 'From', 'To', 'DN', 'Fluid', 'Material', 'Insulation', 'Drawing'],
       rows: sheets.flatMap((s) => s.lines.filter((l) => l.kind === 'process' || l.kind === 'secondary' || l.kind === 'utility').map((l): ListRow => ({ id: l.id, sheet: s.id, kind: 'line', cells: [l.label ?? '', { process: 'Process', secondary: 'Secondary', utility: 'Utility' }[l.kind as 'process'], end(s, l.from), end(s, l.to), l.no?.dn ?? '', l.no?.fluid ?? '', l.no?.mat ?? '', l.no?.ins ?? '', s.title.number || s.name], edit: Array(9).fill(null) }))).sort(byTag) },
     { id: 'valves', title: 'Valves', ...item('valves', [['Tag', (i) => i.tag, 'tag'], ['Type', name, null], ['Size', pr('size'), 'size'], ['Material', pr('material'), 'material'], ['Service', pr('service'), 'service'], ['Remark', pr('remark'), 'remark']]) },
-    { id: 'instruments', title: 'Instruments', ...item('instruments', [['Tag', (i) => i.tag, 'tag'], ['Function', (i) => isaText(i.tag), null], ['Type', name, null], ['Range', pr('capacity'), 'capacity'], ['Service', pr('service'), 'service'], ['Remark', pr('remark'), 'remark']]) },
+    { id: 'instruments', title: 'Instruments', ...item('instruments', [['Tag', (i) => i.tag, 'tag'], ['Function', (i) => isaText(i.tag), null], ['Type', name, null], ['Range', pr('capacity'), 'capacity'], ['Set point', pr('setpoint'), 'setpoint'], ['Service', pr('service'), 'service'], ['Remark', pr('remark'), 'remark']]) },
   ]
 }
 const FIRST: Record<string, string> = { A: 'Analysis', B: 'Burner', C: 'Conductivity', D: 'Density', E: 'Voltage', F: 'Flow', H: 'Hand', I: 'Current', J: 'Power', K: 'Time', L: 'Level', M: 'Moisture', O: 'Torque', P: 'Pressure', Q: 'Quantity', R: 'Radiation', S: 'Speed', T: 'Temperature', U: 'Multivariable', V: 'Vibration', W: 'Weight', X: 'Special', Y: 'Event', Z: 'Position' }
@@ -372,8 +432,8 @@ export function check(doc: DrawingDoc, kind: DrawingKind): Issue[] {
         }
         if (!ok) add('info', s.id, me, `${name(i)}: no relief device found`, 'Confirm that the vessel is protected against overpressure')
       }
-      if (i.sym === 'offpage' && doc.sheets.length > 1) {
-        if (!i.toSheet) add('info', s.id, me, `Connector ${i.tag || 'without text'} is not linked to a sheet`)
+      if (i.sym === 'offpage' && !i.ext && doc.sheets.length > 1) {
+        if (!i.toSheet) add('info', s.id, me, `Connector ${i.tag || 'without text'} is not linked to a sheet`, 'Choose a sheet, or mark it as battery limit')
         else if (!doc.sheets.find((q) => q.id === i.toSheet)?.items.some((x) => x.sym === 'offpage' && x.tag === i.tag)) add('warn', s.id, me, `Connector ${i.tag} has no pair on ${doc.sheets.find((q) => q.id === i.toSheet)?.name}`)
       }
       const b = itemBox(i)

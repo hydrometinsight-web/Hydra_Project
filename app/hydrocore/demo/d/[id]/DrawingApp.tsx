@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydroco
 import { tabFor } from '@/lib/hydrocore/tabs'
 import AppBar from '../../file/AppBar'
 import { useDocument } from '../../file/useDocument'
+import Versions from './Versions'
 import DrawingEditor, { type SheetInfo } from './DrawingEditor'
 import type { PanelTab } from './ListsPanel'
 
@@ -30,7 +31,7 @@ function openDoc(doc: DrawingDoc, lib: Library): DrawingDoc {
 const LIST = '/hydrocore/demo/tools/pfd-pid'
 type Ref = { id: string; name: string }
 
-export default function DrawingApp({ id, kind, initialName, initial, projectId: pid0, linkedFlowsheet, projects, pfds, library: library0 = EMPTY_LIBRARY, settings = DEFAULT_SETTINGS }: {
+export default function DrawingApp({ id, kind, initialName, initial, projectId: pid0, linkedFlowsheet, projects, pfds, others = [], library: library0 = EMPTY_LIBRARY, settings = DEFAULT_SETTINGS }: {
   id: string
   kind: DrawingKind
   initialName: string
@@ -39,6 +40,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
   linkedFlowsheet: Flowsheet | null
   projects: Ref[]
   pfds: Ref[]
+  others?: Ref[]
   library?: Library
   settings?: HcSettings
 }) {
@@ -93,6 +95,14 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     registerCustom((got?.customs ?? []).filter((c) => !SYM[c.id]))
     return got?.sheets[0] ?? null
   }, [])
+
+  const loadDoc = useCallback(async (did: string) => {
+    const r = await fetch(`/api/hydrocore/drawings/${did}`).catch(() => null)
+    const j = r?.ok ? await r.json() : null, got = sanitizeDoc(j?.drawing?.data, j?.drawing?.kind === 'pid' ? 'pid' : 'pfd')
+    registerCustom((got?.customs ?? []).filter((c) => !SYM[c.id]))
+    return got ?? null
+  }, [])
+  const [versions, setVersions] = useState(false)
 
   const linkedName = projects.find((p) => p.id === projectId)?.name
 
@@ -235,7 +245,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
 
   return (
     <div data-hc-root className={`flex h-screen flex-col bg-[#0b1220] text-slate-200 ${settings.theme === 'light' ? 'hc-light' : ''}`}>
-      <AppBar doc={file} tool="pfd-pid" name={name} onName={setName}>
+      <AppBar doc={file} tool="pfd-pid" name={name} onName={setName} extra={[{ label: 'Version history…', run: () => setVersions(true) }]}>
         {kind === 'pfd' && projectId && linkedName && (
           <span className="mr-2 hidden truncate text-xs text-slate-400 md:inline">Stream table from <a href={`/hydrocore/demo/p/${projectId}`} {...tabFor(`/hydrocore/demo/p/${projectId}`)} className="text-slate-300 underline decoration-slate-600 hover:text-white">{linkedName}</a> · <button type="button" onClick={() => onLinkProject(null)} className="hover:text-white">unlink</button></span>
         )}
@@ -268,9 +278,12 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
         onLinkProject={onLinkProject}
         pfds={pfds}
         loadPfd={loadPfd}
+        others={others}
+        loadDoc={loadDoc}
         fmt={{ num, flowOut: U.flowOut, massOut: U.massOut, flowUnit: U.flowUnit, massUnit: U.massUnit }}
         author={settings.name || ''}
       />
+      {versions && <Versions id={id} kind={kind} save={file.save} onClose={() => setVersions(false)} onOpen={(d, text) => { const next = openDoc(d, library); setDoc(next); setActive(next.sheets[0].id); setFocus(null); setVersions(false); file.setNotice(text) }} />}
       {tabMenu && (() => {
         const i = doc.sheets.findIndex((x) => x.id === tabMenu.id), item = 'block w-full rounded-md px-3 py-1.5 text-left text-slate-200 hover:bg-white/10 disabled:opacity-40'
         if (i < 0) return null

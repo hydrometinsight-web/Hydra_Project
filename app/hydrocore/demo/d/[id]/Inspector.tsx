@@ -68,7 +68,7 @@ function OffPage({ item, sheets, flowIn, onItem, onGoSheet, onPair }: P & { item
   const t = sheets.find((x) => x.id === item.toSheet), paired = t?.offpage.some((o) => o.tag === item.tag)
   return (
     <div className="space-y-2 rounded-lg border border-[#1f2b45] p-3">
-      <Field label={flowIn ? 'Flow continues on sheet' : 'Flow comes from sheet'}><select value={item.toSheet || ''} onChange={(e) => onItem({ toSheet: e.target.value || undefined })} className={inputCls}><option value="">Not linked</option>{sheets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+      <Field label={flowIn ? 'Flow continues on sheet' : 'Flow comes from sheet'}><select value={item.ext ? '*' : item.toSheet || ''} onChange={(e) => onItem(e.target.value === '*' ? { ext: true, toSheet: undefined } : { ext: undefined, toSheet: e.target.value || undefined })} className={inputCls}><option value="">Not linked</option><option value="*">Battery limit, outside these drawings</option>{sheets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
       {!sheets.length && <p className="text-[11px] text-slate-500">Add another sheet with the + tab below to link process areas.</p>}
       {t && <>
         <p className="text-[11px] text-slate-500">{paired ? <>Paired with connector <b className="text-slate-300">{item.tag}</b> on {t.name}.</> : <>No connector tagged <b className="text-slate-300">{item.tag}</b> on {t.name} yet.</>}</p>
@@ -103,6 +103,7 @@ function LinePane(p: P & { line: DLine }) {
         </div>
       )}
       <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!line.arrow} onChange={(e) => p.onLine({ arrow: e.target.checked || undefined })} className="accent-[#93D419]" /> Flow arrow at the end</label>
+      {(line.lx !== undefined || line.ly !== undefined) && <Btn wide onClick={() => p.onLine({ lx: undefined, ly: undefined })} title="The label was moved by hand">Place the label automatically</Btn>}
       <p className={`text-[11px] ${line.from && line.to ? 'text-slate-500' : 'text-amber-300'}`}>{line.from ? 'Start is connected.' : 'Start is not connected.'} {line.to ? 'End is connected.' : 'End is not connected.'}</p>
     </div>
   )

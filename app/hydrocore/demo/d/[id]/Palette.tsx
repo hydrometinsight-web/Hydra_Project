@@ -24,7 +24,7 @@ export function ClipThumb({ clip }: { clip: Clip }) {
   const xs = [...clip.items.flatMap((i) => { const b = itemBox(i); return [b.x, b.x + b.w] }), ...clip.lines.flatMap((l) => l.pts.map((p) => p.x))], ys = [...clip.items.flatMap((i) => { const b = itemBox(i); return [b.y, b.y + b.h] }), ...clip.lines.flatMap((l) => l.pts.map((p) => p.y))]
   const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y
   return (
-    <svg className="h-16 w-full" viewBox={`${x - 8} ${y - 8} ${w + 16} ${h + 16}`} aria-hidden="true">
+    <svg className={w > 420 || h > 260 ? 'h-28 w-full [&_*]:[stroke-width:0.9px] [&_*]:[vector-effect:non-scaling-stroke] [&_text]:hidden' : 'h-16 w-full'} viewBox={`${x - 8} ${y - 8} ${w + 16} ${h + 16}`} aria-hidden="true">
       {clip.lines.map((l) => <path key={l.id} d={pathOf(l.pts)} fill="none" stroke={INK} strokeWidth={LINE_STYLE[l.kind].w} strokeDasharray={LINE_STYLE[l.kind].dash} />)}
       {clip.items.map((i) => <PlacedSymbol key={i.id} it={i} />)}
     </svg>

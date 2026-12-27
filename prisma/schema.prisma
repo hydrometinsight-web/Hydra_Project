@@ -230,6 +230,18 @@ model DemoDrawing {
   @@index([inviteId, updatedAt])
 }
 
+// Earlier versions of a drawing (Dec 2026). `label` is set when the user saved the version on purpose
+model DemoDrawingVersion {
+  id        String   @id @default(cuid())
+  drawingId String
+  name      String
+  label     String?
+  data      Json
+  createdAt DateTime @default(now())
+
+  @@index([drawingId, createdAt])
+}
+
 // HydroCore drawing library (Dec 2026): a user's own symbols, blocks and logo, one row per invite
 model DemoLibrary {
   inviteId  String   @id

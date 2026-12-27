@@ -33,7 +33,7 @@ export type ToolbarProps = {
   canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void
   lists: boolean; checking: boolean; findings: number; onLists: () => void; onCheck: () => void
   zoom: number; onZoom: (f: number) => void; onFit: () => void; onFitWidth: () => void; onFitDrawing: () => void; empty: boolean
-  paper: string; onPdf: () => void; onDxf: () => void; onSvg: () => void; onPng: () => void
+  paper: string; sheets: number; onPdf: () => void; onPdfAll: () => void; onDxf: () => void; onSvg: () => void; onPng: () => void
   /** Selection */
   count: number; items: number; title: string; isLine: boolean; grouped: boolean; canMirror: boolean; canSize: boolean
   onRotate: () => void; onMirror: () => void; onScale: (step: number) => void; onAlign: (a: AlignTo) => void; onGroup: (on: boolean) => void
@@ -78,7 +78,7 @@ export default function Toolbar(p: ToolbarProps) {
           {menu === 'fit' && <div className={drop}><Item run={p.onFit} note="The whole paper with its frame">Fit sheet</Item><Item run={p.onFitWidth} note="Larger; scroll to see the rest">Fit width</Item><button type="button" disabled={p.empty} onClick={() => { setMenu(''); p.onFitDrawing() }} className="block w-full rounded-md px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-white/10 disabled:opacity-40">Fit drawing<span className="block text-[10.5px] text-slate-400">Only the part that is drawn, as large as possible</span></button></div>}</div>
         <Sep />
         <div className="relative" data-menu><B icon="export" on={menu === 'export'} onClick={() => setMenu(menu === 'export' ? '' : 'export')} title="Export the sheet">Export ▾</B>
-          {menu === 'export' && <div className={drop}><Item run={p.onPdf}>Print / PDF ({p.paper})</Item><Item run={p.onDxf}>DXF for AutoCAD and other CAD</Item><Item run={p.onSvg}>SVG (vector)</Item><Item run={p.onPng}>PNG image</Item></div>}</div>
+          {menu === 'export' && <div className={drop}>{p.sheets > 1 && <Item run={p.onPdfAll} note="One document, each sheet on its own page">Print / PDF, all {p.sheets} sheets</Item>}<Item run={p.onPdf}>Print / PDF{p.sheets > 1 ? ', this sheet' : ''} ({p.paper})</Item><Item run={p.onDxf}>DXF for AutoCAD and other CAD</Item><Item run={p.onSvg}>SVG (vector)</Item><Item run={p.onPng}>PNG image</Item></div>}</div>
       </div>
 
       <div data-row="options" className="flex h-9 items-center gap-0.5 overflow-x-auto border-t border-[#1f2b45] bg-[#0b1220] px-2" style={{ scrollbarWidth: 'none' }}>

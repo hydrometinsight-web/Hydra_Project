@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { currentDemoInvite } from '@/lib/demoAuth'
 import { sanitizeDoc, type DrawingKind } from '@/lib/hydrocore/drawingModel'
+import { keepVersion } from '@/lib/hydrocore/versions'
 
 export const dynamic = 'force-dynamic'
 type Ctx = { params: { id: string } }
@@ -37,6 +38,8 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     projectId = p.id
   }
   const data = body.data !== undefined ? sanitizeDoc(body.data, r.drawing.kind as DrawingKind) : undefined
+  // What is about to be replaced stays available, at most once in ten minutes
+  if (data) await keepVersion(r.drawing).catch(() => null)
   const drawing = await prisma.demoDrawing.update({
     where: { id: r.drawing.id },
     data: {
@@ -53,5 +56,6 @@ export async function DELETE(_req: NextRequest, { params }: Ctx) {
   const r = await own(params.id)
   if ('error' in r) return r.error
   await prisma.demoDrawing.delete({ where: { id: r.drawing.id } })
+  await prisma.demoDrawingVersion.deleteMany({ where: { drawingId: r.drawing.id } }).catch(() => null)
   return NextResponse.json({ ok: true })
 }
