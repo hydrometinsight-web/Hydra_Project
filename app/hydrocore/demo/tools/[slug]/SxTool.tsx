@@ -3,10 +3,11 @@
 import { useMemo, useRef } from 'react'
 import { useCalc, useSaved } from '../../calc/store'
 import { isoOrg, isoAq, type IsoPoint } from '@/lib/hydrocore/calcs'
-import { extractionStages, stripStages, minOA, oaSweep, effectiveIso, impModel, r2, DEFAULT_MODEL, scrubChain, fillScrub, reagentText, hasStrength, DEFAULT_SCRUB, DEFAULT_STRIP2, type ScrubCase, type ScrubChain, type StripCase, type StageRow, type IsoModel } from '@/lib/hydrocore/sx'
+import { extractionStages, solveFront, testsFrom, payPoints, testOrg, dPoints, type ExtTests, type SxFront, type Impurity, stripStages, minOA, oaSweep, effectiveIso, impModel, r2, DEFAULT_MODEL, fillScrub, reagentText, hasStrength, DEFAULT_SCRUB, DEFAULT_STRIP2, type ScrubCase, type ScrubChain, type StripCase, type StageRow, type IsoModel } from '@/lib/hydrocore/sx'
 import { Num, Big, Pick, card, fmt, fmtS, EXAMPLE_ISO } from './Tools'
 import { toolVersion } from '@/lib/hydrocore/tools'
 import IsoTable from './IsoTable'
+import TestTable from './TestTable'
 import ScrubSection, { bankName, addButton, MAX_BANKS } from './ScrubSection'
 import SxCircuit, { type CircuitBank } from './SxCircuit'
 
@@ -17,7 +18,8 @@ const EXAMPLE_STRIP: IsoPoint[] = [
 
 type Case = {
   project: string; caseName: string; author: string; metal: string; extractant: string; notes: string
-  iso: IsoPoint[]; feed: number; raff: number; oa: number; barren: number; eff: number; flow: number; avail: number
+  /** Isotherm points of the pay metal. With `tests` they are worked out from its columns. */
+  iso: IsoPoint[]; tests?: ExtTests; feed: number; raff: number; oa: number; barren: number; eff: number; flow: number; avail: number
   strip: boolean; stripIso: IsoPoint[]; spent: number; advance: number; soa: number; seff: number
   isoModel: IsoModel; stripModel: IsoModel
   scrub: ScrubCase
@@ -148,13 +150,17 @@ export default function SxTool() {
   const eff = k.eff / 100
   // The scrub liquor can return to extraction, so the feed that extraction sees comes from the scrub balance
   const scrubsIn = useMemo(() => (k.scrub.mode === 'off' ? [] : [k.scrub, ...k.moreScrubs]), [k.scrub, k.moreScrubs])
-  const scrub = useMemo(() => scrubChain({ banks: scrubsIn, flow: k.flow, feed: k.feed, raff: k.raff, oa: k.oa, barren: k.barren }), [scrubsIn, k.flow, k.feed, k.raff, k.oa, k.barren])
+  const tests = useMemo(() => k.tests ?? testsFrom(k.iso), [k.tests, k.iso])
+  const front = useMemo(() => solveFront({
+    iso: (feedAq) => effectiveIso(k.iso, k.isoModel, Math.max(k.feed, feedAq)), tests, imps: k.scrub.imps, banks: scrubsIn,
+    flow: k.flow, feed: k.feed, raff: k.raff, oa: k.oa, barren: k.barren, eff,
+  }), [k.iso, k.isoModel, tests, k.scrub.imps, scrubsIn, k.flow, k.feed, k.raff, k.oa, k.barren, eff])
+  const { scrub, ext } = front
   const scrubOn = scrubsIn.length > 0 && scrub.ok
   const nScrub = scrub.banks.length
   const feedAq = scrub.feedAq, toStrip = scrub.metalOrg
   const isoUse = useMemo(() => effectiveIso(k.iso, k.isoModel, Math.max(k.feed, feedAq)), [k.iso, k.isoModel, k.feed, feedAq])
   const ideal = useMemo(() => extractionStages({ pts: isoUse, feedAq, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff: 1 }), [isoUse, feedAq, k.raff, k.oa, k.barren])
-  const ext = useMemo(() => extractionStages({ pts: isoUse, feedAq, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff }), [isoUse, feedAq, k.raff, k.oa, k.barren, eff])
   const oaMin = useMemo(() => minOA({ pts: isoUse, feedAq, raffAq: k.raff, barrenOrg: k.barren }), [isoUse, feedAq, k.raff, k.barren])
   const sweep = useMemo(() => oaSweep({ pts: isoUse, feedAq, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff }, oaMin), [isoUse, feedAq, k.raff, k.oa, k.barren, eff, oaMin])
   const orgFlow = scrub.orgFlow
@@ -233,12 +239,15 @@ export default function SxTool() {
       moreStrips: c.moreStrips.map((x) => (x.metal === at ? DEFAULT_STRIP2 : { ...x, metal: move(x.metal) })),
     }
   })
+  // The pay-metal points and the metals of the scrub are kept in step with the test table
+  const setTests = (t: ExtTests, imps: Impurity[]) => setK((c) => ({ ...c, tests: t, iso: payPoints(t), scrub: { ...fillScrub(c.scrub), imps, key: Math.min(fillScrub(c.scrub).key, imps.length - 1) } }))
+  const payName = k.metal === 'Other' ? 'Metal' : k.metal
   const setStrip = (i: number, v: StripCase) => (i ? set('moreStrips', k.moreStrips.map((x, j) => (j === i - 1 ? v : x))) : setK((c) => ({ ...c, stripIso: v.iso, stripModel: v.model, spent: v.spent, advance: v.advance, soa: v.oa, seff: v.eff })))
 
   // hidden print-theme charts, serialised into the report
   const printRef = useRef<HTMLDivElement>(null)
   const svgOf = (sel: string) => printRef.current?.querySelector(`${sel} svg`)?.outerHTML ?? ''
-  const report = () => buildReport({ k, ext, ideal, strips, oaMin, maxLoad, orgFlow, metalTd, metalTy, barrenMismatch, finalOrg, scrub, scrubOn, recovery, svg: svgOf })
+  const report = () => buildReport({ front, tests, payName, k, ext, ideal, strips, oaMin, maxLoad, orgFlow, metalTd, metalTy, barrenMismatch, finalOrg, scrub, scrubOn, recovery, svg: svgOf })
   const openReport = () => {
     const url = URL.createObjectURL(new Blob([report()], { type: 'text/html' }))
     const w = window.open(url, '_blank')
@@ -257,12 +266,13 @@ export default function SxTool() {
         <div className="flex gap-2">
           <button type="button" onClick={openReport} className="h-10 rounded-lg bg-[#93D419] px-4 text-sm font-bold text-[#0b1220] hover:brightness-110">Report (print / PDF)</button>
           <button type="button" onClick={() => download(`${fileBase(k)}.html`, report(), 'text/html')} className="h-10 rounded-lg border border-[#1f2b45] px-3 text-sm font-semibold text-slate-200 hover:bg-white/5">HTML</button>
-          <button type="button" onClick={() => download(`${fileBase(k)}.csv`, buildCsv(k, ext, strips, scrubOn ? scrub : null), 'text/csv')} className="h-10 rounded-lg border border-[#1f2b45] px-3 text-sm font-semibold text-slate-200 hover:bg-white/5">CSV</button>
+          <button type="button" onClick={() => download(`${fileBase(k)}.csv`, buildCsv(k, ext, strips, scrubOn ? scrub : null, front, tests, payName), 'text/csv')} className="h-10 rounded-lg border border-[#1f2b45] px-3 text-sm font-semibold text-slate-200 hover:bg-white/5">CSV</button>
           <button type="button" onClick={() => setK(DEFAULT)} title="Reset all inputs to the example" className="h-10 rounded-lg px-2 text-xs text-slate-500 hover:text-white">Reset</button>
         </div>
       </section>
 
       {/* ---------- extraction ---------- */}
+      <TestTable pay={payName} tests={tests} imps={k.scrub.imps} feed={k.feed} barren={k.barren} onFeed={(v) => set('feed', v)} onBarren={(v) => set('barren', v)} onChange={setTests} onRemoveMetal={(j) => setFirstScrub({ ...k.scrub, imps: k.scrub.imps.filter((_, q) => q !== j) })} />
       <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
         <div className="flex flex-col gap-5">
           <section className={`${card} flex flex-col gap-4`}>
@@ -279,7 +289,7 @@ export default function SxTool() {
             </div>
             <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">Extractant / diluent<input value={k.extractant} onChange={(e) => set('extractant', e.target.value)} className="h-10 rounded-lg border border-[#1f2b45] bg-[#0b1220] px-3 text-sm font-normal text-white focus:border-[#93D419] focus:outline-none" /></label>
           </section>
-          <IsoTable title="Extraction isotherm" pts={k.iso} onChange={(v) => set('iso', v)} onReset={() => set('iso', EXAMPLE_ISO)} model={k.isoModel} onModel={(m) => set('isoModel', m)} hint="Example points. Paste your own shake-out test results at several O/A ratios." />
+          <IsoTable modelOnly title={`${payName} isotherm`} pts={k.iso} onChange={() => {}} onReset={() => {}} model={k.isoModel} onModel={(m) => set('isoModel', m)} hint={`${k.iso.length} ${k.iso.length === 1 ? 'point' : 'points'} from the ${payName} columns of the tests above.`} />
         </div>
         <div className="flex flex-col gap-5 min-[1800px]:grid min-[1800px]:grid-cols-2 min-[1800px]:items-start">
           <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">
@@ -288,6 +298,7 @@ export default function SxTool() {
             {extChart('screen')}
             <p className="mt-1 text-[11px] text-slate-500">Steps drawn at {k.eff}% stage efficiency{k.eff < 99.5 ? ', so they land on the dashed line short of the isotherm' : ''}. Stage 1 is the PLS / loaded-organic end. The last step runs to its full length; the dotted line marks the target raffinate.</p>
           </section>
+          {ext.ok && <div className="order-2"><AllMetals pay={payName} front={front} k={k} orgFlow={orgFlow} isoE={isoE} /></div>}
           {sweep.length > 1 && (
             <section className={`${card} order-3`}>
               <h2 className="mb-2 text-sm font-bold">Stages against O/A</h2>
@@ -325,7 +336,7 @@ export default function SxTool() {
       </div>
 
       {/* ---------- scrub / wash ---------- */}
-      <ScrubSection first={k.scrub} more={k.moreScrubs} onFirst={setFirstScrub} onMore={(v) => set('moreScrubs', v)} chain={scrub} metal={k.metal === 'Other' ? 'Metal' : k.metal} extOk={ext.ok} loaded={ext.loaded} totalStages={k.strip ? totalStages : ext.ok && scrub.ok ? ext.wholeStages + scrub.banks.reduce((a, b) => a + b.s.stages, 0) : NaN} chart={(i) => scrubChart(i, 'screen')}
+      <ScrubSection linked={k.scrub.imps.map((c) => dPoints(tests, c.ext).length > 0)} first={k.scrub} more={k.moreScrubs} onFirst={setFirstScrub} onMore={(v) => set('moreScrubs', v)} chain={scrub} metal={k.metal === 'Other' ? 'Metal' : k.metal} extOk={ext.ok} loaded={ext.loaded} totalStages={k.strip ? totalStages : ext.ok && scrub.ok ? ext.wholeStages + scrub.banks.reduce((a, b) => a + b.s.stages, 0) : NaN} chart={(i) => scrubChart(i, 'screen')}
         stageTable={(i) => { const b = scrub.banks[i]; return b && <StageTable title={`${bankName(b.s, i, nScrub)} stage balance`} rows={b.size.rows} note={`${b.s.imps[Math.min(b.s.key, b.s.imps.length - 1)]?.name || 'Impurity'}, mg/L${b.s.size === 'target' ? ', at the removal target' : ''}. Flows run counter-current.`} /> }} />
 
       {/* ---------- stripping ---------- */}
@@ -494,6 +505,46 @@ function StageTable({ title, rows, note = 'g/L. Flows run counter-current: aqueo
   )
 }
 
+/** What every metal does in extraction: from the plant PLS to raffinate and loaded organic. */
+function AllMetals({ pay, front, k, orgFlow, isoE }: { pay: string; front: SxFront; k: Case; orgFlow: number; isoE: IsoPoint[] }) {
+  const { ext, scrub, co } = front, imps = k.scrub.imps
+  const known = imps.map((c, j) => ({ c, r: co[j] })).filter((x) => x.r && x.r.feed > 0), noPls = imps.filter((c, j) => co[j] && !(co[j]!.feed > 0)).map((c) => c.name || 'a metal'), missing = imps.filter((c, j) => !co[j] && c.name && (c.pls > 0 || c.org > 0)).map((c) => c.name)
+  // Separation factor where the loaded organic leaves
+  const first = ext.rows[0], dPay = first ? first.orgOut / isoAq(isoE, first.orgOut) : NaN
+  const mg = (v: number) => `${fmt(v * 1000, v * 1000 < 10 ? 2 : 1)} mg/L`, td = 'py-1.5 pl-3 text-right'
+  const out = known.filter((x) => x.r!.outside).map((x) => x.c.name || 'a metal')
+  return (
+    <section className={card} aria-label="All metals in extraction">
+      <h2 className="mb-2 text-sm font-bold">Extraction · all metals</h2>
+      <div className="overflow-x-auto">
+        <table className="w-full font-mono text-xs">
+          <thead><tr className="text-right font-sans text-slate-400"><th className="py-1 text-left font-semibold">Metal</th><th className="py-1 pl-3 font-semibold">Feed</th><th className="py-1 pl-3 font-semibold">Raffinate</th><th className="py-1 pl-3 font-semibold">Loaded organic</th><th className="py-1 pl-3 font-semibold">Extracted</th><th className="py-1 pl-3 font-semibold">On organic</th><th className="py-1 pl-3 font-semibold" title={`Distribution ratio of ${pay} over that of the metal, at stage 1`}>β {pay}/metal</th></tr></thead>
+          <tbody>
+            <tr className="border-t border-[#1f2b45] font-bold text-[#93D419]"><td className="py-1.5 font-sans">{pay}</td><td className={td}>{fmt(scrub.feedAq, 2)} g/L</td><td className={td}>{fmt(k.raff, 2)} g/L</td><td className={td}>{fmt(ext.loaded, 2)} g/L</td><td className={td}>{fmt((1 - k.raff / scrub.feedAq) * 100, 1)}%</td><td className={td}>{fmtS(orgFlow * ext.loaded * 0.024, 1)} t/d</td><td className={td}>–</td></tr>
+            {known.map(({ c, r }, j) => <tr key={j} className="border-t border-[#1f2b45] text-slate-200"><td className="py-1.5 font-sans font-semibold">{c.name || '—'}</td><td className={td}>{mg(r!.feed)}</td><td className={td}>{mg(r!.raff)}</td><td className={`${td} font-bold`}>{mg(r!.loaded)}</td><td className={td}>{isFinite(r!.extraction) ? `${fmt(r!.extraction, 2)}%` : '—'}</td><td className={td}>{fmtS(orgFlow * r!.loaded * 24, 1)} kg/d</td><td className={td}>{r!.stages[0].D > 0 ? fmtS(dPay / r!.stages[0].D, 0) : '—'}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
+      {known.length > 0
+        ? <p className="mt-2 text-[11px] text-slate-400">{ext.wholeStages} stages at {k.eff}% efficiency. Each metal takes its distribution ratio from the tests at the {pay} loading of the stage, because {pay} crowds the others off the organic.{k.scrub.mode !== 'off' ? ' These loadings go to the scrub.' : ''}</p>
+        : <p className="mt-2 text-xs text-slate-400">Fill in the other metals in the tests above to see how much of each one loads.</p>}
+      {noPls.length > 0 && <p className="mt-2 text-xs text-amber-200">⚠ Enter {noPls.join(', ')} in the plant PLS, first row of the tests, to see what loads.</p>}
+      {missing.length > 0 && known.length > 0 && <p className="mt-2 text-xs text-slate-400">No tests yet for {missing.join(', ')}.</p>}
+      {out.length > 0 && <p className="mt-2 text-xs text-amber-200">⚠ The {pay} loading of some stages is outside the tests for {out.join(', ')}; the nearest test is used there. Add tests between {fmt(Math.min(...ext.rows.map((r) => r.orgOut)), 1)} and {fmt(ext.loaded, 1)} g/L {pay} on the organic.</p>}
+      {!front.settled && <p className="mt-2 text-xs text-amber-200">⚠ The recycle of scrub liquor to the PLS does not settle: the stage counts jump between two values. Set the scrub stages by hand, or bleed the liquor.</p>}
+      {known.length > 0 && (
+        <details className="mt-3 border-t border-[#1f2b45] pt-3">
+          <summary className="cursor-pointer text-xs font-semibold text-slate-300 hover:text-white">Stage by stage</summary>
+          <div className="mt-2 overflow-x-auto"><table className="w-full font-mono text-xs">
+            <thead><tr className="text-right font-sans text-slate-400"><th className="py-1 text-left font-semibold">Stage</th><th className="py-1 pl-3 font-semibold">{pay} on organic</th>{known.map(({ c }, j) => [<th key={`${j}a`} className="py-1 pl-3 font-semibold">{c.name} aqueous</th>, <th key={`${j}o`} className="py-1 pl-3 font-semibold">{c.name} organic</th>, <th key={`${j}d`} className="py-1 pl-3 font-semibold">D {c.name}</th>])}</tr></thead>
+            <tbody>{ext.rows.map((s, n) => <tr key={s.n} className="border-t border-[#1f2b45] text-slate-200"><td className="py-1.5">{s.n}</td><td className={td}>{fmt(s.orgOut, 2)} g/L</td>{known.map(({ r }, j) => { const q = r!.stages[n]; return [<td key={`${j}a`} className={td}>{mg(q.aqOut)}</td>, <td key={`${j}o`} className={td}>{mg(q.orgOut)}</td>, <td key={`${j}d`} className={td}>{+q.D.toPrecision(3)}</td>] })}</tr>)}</tbody>
+          </table></div>
+        </details>
+      )}
+    </section>
+  )
+}
+
 /* ---------------- report & export ---------------- */
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
@@ -504,9 +555,16 @@ function download(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-function buildCsv(k: Case, ext: ReturnType<typeof extractionStages>, strips: StripRun[], scrub: ScrubChain | null) {
+function buildCsv(k: Case, ext: ReturnType<typeof extractionStages>, strips: StripRun[], scrub: ScrubChain | null, front: SxFront, tests: ExtTests, payName: string) {
   const L: (string | number)[][] = [[`HydroCore SX staging v${toolVersion('sx-staging')}`, k.project, k.caseName], [], ['Extraction stage', 'Aq in g/L', 'Aq out g/L', 'Org in g/L', 'Org out g/L']]
   ext.rows.forEach((r) => L.push([r.n, r.aqIn, r.aqOut, r.orgIn, r.orgOut]))
+  if (front.co.some(Boolean)) {
+    L.push([], ['Co-extracted metal', 'Feed mg/L', 'Raffinate mg/L', 'Loaded organic mg/L', 'Extracted %'])
+    k.scrub.imps.forEach((c, j) => { const r = front.co[j]; if (r) L.push([c.name, r.feed * 1000, r.raff * 1000, r.loaded * 1000, isFinite(r.extraction) ? r.extraction : '']) })
+    const got = k.scrub.imps.filter((c) => c.ext), val = (v: number | null | undefined, m = 1) => (v == null || !isFinite(v) || v < 0 ? '' : v * m)
+    L.push([], ['Test', 'O/A', `${payName} aq g/L`, `${payName} org g/L`, ...got.flatMap((c) => [`${c.name} aq mg/L`, `${c.name} org mg/L`])])
+    tests.rows.forEach((r, i) => L.push([i + 1, val(r.oa), val(r.aq), val(testOrg(tests, i, tests, r)), ...got.flatMap((c) => [val(c.ext!.rows[i]?.aq, 1000), val(testOrg(tests, i, c.ext!, c.ext!.rows[i]), 1000)])]))
+  }
   scrub?.banks.forEach((b, i) => {
     L.push([], [bankName(b.s, i, scrub.banks.length), 'Liquor', 'Stages', 'O/A', 'Liquor m3/h', 'Pay metal on organic out g/L'], ['', reagentText(b.s), b.s.stages, b.s.oa, b.liquorFlow, b.metalOrg])
     L.push(['Impurity', 'Before mg/L org', 'After mg/L org', 'Removed %', 'Leaving kg/d'])
@@ -520,6 +578,7 @@ function buildCsv(k: Case, ext: ReturnType<typeof extractionStages>, strips: Str
 }
 
 function buildReport(o: {
+  front: SxFront; tests: ExtTests; payName: string
   k: Case; ext: ReturnType<typeof extractionStages>; ideal: ReturnType<typeof extractionStages>; strips: StripRun[]
   oaMin: number; maxLoad: number; orgFlow: number; metalTd: number; metalTy: number; barrenMismatch: boolean; finalOrg: number; scrub: ScrubChain; scrubOn: boolean; recovery: number; svg: (sel: string) => string
 }) {
@@ -554,6 +613,14 @@ function buildReport(o: {
 <h3>Impurities on the organic</h3><table class="grid"><thead><tr><th>Metal</th>${isScrub ? '<th>Equilibrium</th>' : ''}<th>Co-extracted, in mg/L</th><th>Total before mg/L</th><th>Total after mg/L</th><th>Removed</th><th>Leaving kg/d</th></tr></thead><tbody>${b.rows.map((r, j) => `<tr><td>${esc(r.name || '—')}</td>${isScrub ? `<td>${impModel(c.imps[j]).kind === 'linear' ? `D = ${f(c.imps[j].D, 3)}` : { points: 'Test points', langmuir: 'Langmuir', freundlich: 'Freundlich', linear: '' }[impModel(c.imps[j]).kind]}</td>` : ''}<td>${f(c.imps[j].org * 1000, 2)}</td><td>${f(r.before * 1000, 2)}</td><td>${f(r.after * 1000, 2)}</td><td>${isFinite(r.removal) ? `${f(r.removal, 1)}%` : '—'}</td><td>${fs(r.toStripKgd, 2)}</td></tr>`).join('')}</tbody></table>
 <p class="cap">Totals are co-extracted metal plus metal in the entrained droplets, per litre of organic${c.size === 'target' ? `, with ${c.stages} whole stage${c.stages > 1 ? 's' : ''} installed` : ''}.</p>
 ${b.size.ok && svg ? `<div class="fig">${svg}</div><p class="cap">Figure ${++figure}. ${name} McCabe-Thiele diagram for ${esc(keyName)} at ${c.eff}% stage efficiency. Stage 1 is the loaded-organic end.</p><h3>Stage balance for ${esc(keyName)} (mg/L)</h3>${stageTable(b.size.rows)}` : ''}${isScrub ? c.imps.filter((q) => q.iso?.length && impModel(q).kind !== 'linear').map((q) => `<h3>Scrub isotherm for ${esc(q.name || 'impurity')} (mg/L)</h3><p class="note">${esc(modelText(impModel(q), q.iso!, 'mg/L'))}</p>${isoTable(q.iso!).replace(/ g\/L/g, ' mg/L')}`).join('') : ''}`
+  }
+  const metalsSection = () => {
+    const known = k.scrub.imps.map((c, j) => ({ c, r: o.front.co[j] })).filter((x) => x.r)
+    if (!known.length) return ''
+    const cell = (v: number, m: number) => (isFinite(v) && v >= 0 ? String(+(v * m).toPrecision(4)) : '—')
+    return `<h3>Co-extracted metals</h3><table class="grid"><thead><tr><th>Metal</th><th>PLS mg/L</th><th>Feed to extraction mg/L</th><th>Raffinate mg/L</th><th>Loaded organic mg/L</th><th>Extracted</th></tr></thead><tbody>${known.map(({ c, r }) => `<tr><td>${esc(c.name || '—')}</td><td>${f(c.pls * 1000, 1)}</td><td>${f(r!.feed * 1000, 1)}</td><td>${f(r!.raff * 1000, 1)}</td><td>${f(r!.loaded * 1000, 2)}</td><td>${f(r!.extraction, 2)}%</td></tr>`).join('')}</tbody></table>
+<h3>Extraction tests</h3><table class="grid"><thead><tr><th>Test</th><th>O/A</th><th>${esc(o.payName)} aq g/L</th><th>org g/L</th>${known.map(({ c }) => `<th>${esc(c.name || '—')} aq mg/L</th><th>org mg/L</th>`).join('')}</tr></thead><tbody>${o.tests.rows.map((r, i) => `<tr><td>${i + 1}</td><td>${r.oa ?? '—'}</td><td>${r.aq === null ? '—' : cell(r.aq, 1)}</td><td>${cell(testOrg(o.tests, i, o.tests, r), 1)}</td>${known.map(({ c }) => { const e = c.ext!, q = e.rows[i]; return `<td>${q?.aq == null ? '—' : cell(q.aq, 1000)}</td><td>${cell(testOrg(o.tests, i, e, q), 1000)}</td>` }).join('')}</tr>`).join('')}</tbody></table>
+<p class="cap">${o.tests.by === 'assay' ? 'Organic as analysed; where it was not analysed, from the mass balance of the test.' : 'Organic from the mass balance of each test.'}</p>`
   }
   const stripSection = (x: StripRun, i: number) => {
     const { c, res } = x, name = strips.length > 1 ? `Strip ${i + 1}` : 'Stripping', svg = o.svg(`[data-strip="${i}"]`)
@@ -630,6 +697,7 @@ ${issues.length ? `<div class="issues"><b>Issues to review</b><ul>${issues.map((
 ${svgExt ? `<div class="fig">${svgExt}</div><p class="cap">Figure 1. Extraction McCabe-Thiele diagram at ${k.eff}% stage efficiency. Stage 1 is the PLS / loaded-organic end.</p>` : ''}
 ${svgSweep ? `<div class="fig">${svgSweep}</div><p class="cap">Figure 2. Extraction stages against O/A for the same PLS, raffinate and barren organic. The dot is the design O/A.</p>` : ''}
 <div class="two"><div><h3>Stage balance (g/L)</h3>${ext.rows.length ? stageTable(ext.rows) : '<p class="note">—</p>'}</div><div><h3>Extraction isotherm test points</h3>${isoTable(k.iso)}</div></div>
+${metalsSection()}
 
 ${banks.map(scrubSection).join('\n')}
 ${k.strip ? strips.map(stripSection).join('\n') : ''}
@@ -639,8 +707,9 @@ ${k.strip ? strips.map(stripSection).join('\n') : ''}
 <li>Counter-current mixer-settlers, solved graphically by McCabe-Thiele. Isotherms are either interpolated linearly between the test points (held flat beyond the last point) or drawn from a fitted Langmuir, Freundlich or linear model, as stated in the inputs. Models are fitted by linearised least squares; R² is on organic loading.</li>
 <li>Extraction operating line: organic = barren + (aqueous − raffinate) / (O/A). Stripping operating line: organic = stripped + (aqueous − spent) / (strip O/A).</li>
 <li>Stage efficiency is a Murphree efficiency on the phase losing metal (aqueous in extraction, organic in stripping); the steps stop short of the isotherm by that fraction.</li>
-<li>Minimum O/A is the O/A at which the extraction operating line first touches the isotherm. ${scrubOn ? 'Organic losses and degradation are' : 'Entrainment, wash stages, aqueous recycle and organic degradation are'} not included.</li>${scrubOn ? `
-<li>Scrub and wash: counter-current stages with ideal dilution of the entrained PLS droplets, at the stage efficiency given. A scrub also uses, for each metal, either the scrub test points, a model fitted to them or a constant distribution ratio D, as listed; a wash leaves co-extracted metals on the organic. The number of stages is stepped off between the equilibrium line and the operating line, as in stripping. Entrainment is the same leaving every stage. Entrained pay metal is left out of the metal balance, and build-up of impurities through the liquor recycle is not modelled.</li>` : ''}${k.strip && strips.length > 1 ? `
+${o.front.co.some(Boolean) ? `<li>Co-extracted metals: counter-current balance over the same stages, efficiency and O/A. The distribution ratio of each metal is interpolated between the tests at the ${esc(o.payName)} loading of the organic in that stage. Outside the tested loadings the nearest test is used.</li>
+` : ''}<li>Minimum O/A is the O/A at which the extraction operating line first touches the isotherm. ${scrubOn ? 'Organic losses and degradation are' : 'Entrainment, wash stages, aqueous recycle and organic degradation are'} not included.</li>${scrubOn ? `
+<li>Scrub and wash: counter-current stages with ideal dilution of the entrained PLS droplets, at the stage efficiency given. A scrub also uses, for each metal, either the scrub test points, a model fitted to them or a constant distribution ratio D, as listed; a wash leaves co-extracted metals on the organic. The number of stages is stepped off between the equilibrium line and the operating line, as in stripping. Entrainment is the same leaving every stage. Entrained pay metal is left out of the metal balance. ${o.front.co.some(Boolean) ? 'Metals with extraction tests that return to the PLS with the scrub liquor are followed around the loop.' : 'Build-up of impurities through the liquor recycle is not modelled.'}</li>` : ''}${k.strip && strips.length > 1 ? `
 <li>Strips in series each take one metal; the other metals are assumed to stay on the organic through that strip.</li>` : ''}
 <li>These are screening estimates for sizing and test planning. Confirm stage counts, kinetics and phase disengagement with continuous pilot runs.</li>
 </ul>

@@ -16,7 +16,7 @@ export const addButton = 'h-10 self-start rounded-lg border border-dashed border
 /** "Scrub", or "Scrub 2" when there is more than one bank. */
 export const bankName = (s: ScrubCase, i: number, n: number) => `${s.mode === 'wash' ? 'Wash' : 'Scrub'}${n > 1 ? ` ${i + 1}` : ''}`
 
-type Shared = { chain: ScrubChain; metal: string; extOk: boolean; loaded: number; totalStages: number; chart: (i: number) => React.ReactNode; stageTable: (i: number) => React.ReactNode }
+type Shared = { /** Metals whose loading comes from the extraction tests. */ linked: boolean[]; chain: ScrubChain; metal: string; extOk: boolean; loaded: number; totalStages: number; chart: (i: number) => React.ReactNode; stageTable: (i: number) => React.ReactNode }
 
 /** Optional scrub and wash banks between extraction and stripping. */
 export default function ScrubSection({ first, more, onFirst, onMore, ...shared }: Shared & { first: ScrubCase; more: ScrubCase[]; onFirst: (s: ScrubCase) => void; onMore: (s: ScrubCase[]) => void }) {
@@ -38,7 +38,7 @@ export default function ScrubSection({ first, more, onFirst, onMore, ...shared }
   )
 }
 
-function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, loaded, totalStages, chart, stageTable }: Shared & { i: number; n: number; s: ScrubCase; names: Impurity[]; onChange: (s: ScrubCase) => void; onRemove?: () => void }) {
+function Bank({ linked, i, n, s, names, onChange, onRemove, chain, metal, extOk, loaded, totalStages, chart, stageTable }: Shared & { i: number; n: number; s: ScrubCase; names: Impurity[]; onChange: (s: ScrubCase) => void; onRemove?: () => void }) {
   const set = <K extends keyof ScrubCase>(key: K, v: ScrubCase[K]) => onChange({ ...s, [key]: v })
   const b: ScrubBank | undefined = chain.banks[i]
   // Later banks take their metals from the bank before; only D is typed in
@@ -49,6 +49,8 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, loaded,
   const key = imps[keyI], model = key && impModel(key)
   // Points only count once the isotherm is drawn from them, so the first points entered switch it over
   const setPoints = (iso: Impurity['iso']) => setImp(keyI, { iso, ...(model.kind === 'linear' && (key.iso?.length ?? 0) < 2 && (iso?.length ?? 0) >= 2 ? { model: { ...model, kind: 'points' as const } } : {}) })
+  // Metals that arrive from the extraction tests still need their own scrub equilibrium
+  const guessed = imps.filter((c, j) => linked[j] && c.D === 0.1 && !c.iso?.length && impModel(c).kind === 'linear').map((c) => c.name || `Impurity ${imps.indexOf(c) + 1}`)
   const addMetal = () => set('imps', [...s.imps, { name: '', pls: 0, org: 0, D: 0.1 }])
   const mg = (v: number) => +(v * 1000).toPrecision(6)
   const from = i ? (chain.banks[i - 1]?.s.mode === 'wash' ? 'the wash before' : 'the scrub before') : 'extraction'
@@ -85,7 +87,7 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, loaded,
                 ? <Num label="Removal target" unit="%" value={s.target} onChange={(v) => set('target', v)} min={0.1} max={99.9} />
                 : <Pick label="Stages, set by hand" value={String(s.stages)} onChange={(v) => set('stages', Number(v))} options={Array.from({ length: Math.max(10, s.stages) }, (_, j) => [String(j + 1), String(j + 1)])} />}
               {!i && (scrub
-                ? <Num label={`${keyName} on organic`} unit="mg/L" value={mg(key?.org ?? 0)} onChange={(v) => setImp(keyI, { org: v / 1000 })} />
+                ? linked[keyI] ? <div className="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">{keyName} on organic, from tests<span title="Calculated from the extraction tests" className="flex h-10 items-center justify-between rounded-lg border border-dashed border-[#1f2b45] px-3 font-mono text-sm font-normal text-slate-200">{extOk && key ? fmt(key.org * 1000, 2) : '—'}<span className="font-sans text-[11px] text-slate-400">mg/L</span></span></div> : <Num label={`${keyName} on organic`} unit="mg/L" value={mg(key?.org ?? 0)} onChange={(v) => setImp(keyI, { org: v / 1000 })} />
                 : <><Num label={`${keyName} in PLS`} unit="g/L" value={key?.pls ?? 0} onChange={(v) => setImp(keyI, { pls: v })} /><Num label="PLS entrained in organic" unit="ppm" value={s.ppm} onChange={(v) => set('ppm', v)} max={100000} /></>)}
               <Num label={`${scrub ? 'Scrub' : 'Wash'} O/A`} value={s.oa} onChange={(v) => set('oa', v)} />
               <Num label="Stage efficiency" unit="%" value={s.eff} onChange={(v) => set('eff', v)} min={1} max={100} />
@@ -150,6 +152,7 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, loaded,
                   <Big label="Total SX stages" value={isFinite(totalStages) ? String(totalStages) : '—'} />
                 </div>
               )}
+              {scrub && guessed.length > 0 && <p className="mt-3 text-xs text-amber-200">⚠ D of {guessed.join(', ')} in this scrub is still the starting value of 0.1. Choose the metal under Metal removed and enter its scrub tests, or type D under More results.</p>}
               {ok && size && !size.ok && size.errors.map((e) => <p key={e} className="mt-3 text-xs text-amber-200">⚠ {e}</p>)}
               {ok && size?.warnings.map((e) => <p key={e} className="mt-3 text-xs text-amber-200">⚠ {e}</p>)}
               {ok && s.to === 'bleed' && b.metalOutTd > 0.005 && <p className="mt-3 text-xs text-amber-200/80">⚠ {fmt(b.metalOutTd, 2)} t/d of {metal} leaves with the bleed. It is counted as lost unless the bleed returns to leaching.</p>}
@@ -182,7 +185,7 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, loaded,
                           {i ? <td className="h-10 py-1 text-left font-semibold text-slate-200">{c.name || '—'}</td> : <>
                           <td className="py-1"><input aria-label={`Impurity ${j + 1} name`} value={c.name} maxLength={12} onChange={(e) => setImp(j, { name: e.target.value })} className="h-8 w-full rounded-md border border-[#1f2b45] bg-[#0b1220] px-2 text-left text-xs text-white focus:border-[#93D419] focus:outline-none" /></td>
                           <td className="py-1 pl-2"><IsoIn value={c.pls} onChange={(v) => setImp(j, { pls: v })} label={`${c.name} in PLS`} /></td>
-                          <td className="py-1 pl-2"><IsoIn value={mg(c.org)} onChange={(v) => setImp(j, { org: v / 1000 })} label={`${c.name} on loaded organic`} /></td>
+                          <td className="py-1 pl-2">{linked[j] ? <span title="Calculated from the extraction tests" className="block pr-2 font-mono text-slate-200">{extOk ? fmt(c.org * 1000, 2) : '—'}</span> : <IsoIn value={mg(c.org)} onChange={(v) => setImp(j, { org: v / 1000 })} label={`${c.name} on loaded organic`} />}</td>
                           </>}
                           {scrub && <td className="py-1 pl-2">{impModel(c).kind === 'linear' ? <IsoIn value={c.D} onChange={(v) => setImp(j, { D: v })} label={`${c.name} D at scrub`} /> : <button type="button" onClick={() => set('key', j)} className="text-slate-300 underline decoration-dotted underline-offset-4 hover:text-white">{impModel(c).kind === 'points' ? 'Test points' : 'Model'}</button>}</td>}
                           <td className="py-1 pl-3 font-mono text-slate-200">{x ? fmt(x.before * 1000, 2) : '—'}</td>
@@ -197,7 +200,7 @@ function Bank({ i, n, s, names, onChange, onRemove, chain, metal, extOk, loaded,
                 </table>
               </div>
               {!i && s.imps.length < 8 && <button type="button" onClick={addMetal} className="mt-3 h-9 rounded-md border border-[#1f2b45] px-4 text-sm font-semibold text-[#38bdf8] hover:bg-white/5">+ Add metal</button>}
-              {!i && <p className="mt-3 text-[11px] text-slate-400">PLS g/L sets what the entrained droplets carry. On organic is the metal co-extracted by the reagent. Before and after add both, per litre of organic.</p>}
+              {!i && <p className="mt-3 text-[11px] text-slate-400">PLS g/L sets what the entrained droplets carry. On organic is the metal co-extracted by the reagent{linked.some(Boolean) ? '; metals in the extraction tests are calculated there' : ''}. Before and after add both, per litre of organic.</p>}
               {ok && imps.length > 0 && <>
                 <h3 className="mb-2 mt-5 text-sm font-bold">Removal by number of stages</h3>
                 <div className="overflow-x-auto">

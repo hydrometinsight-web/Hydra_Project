@@ -229,7 +229,7 @@ export type ScrubMode = 'off' | 'wash' | 'scrub'
  * pls: g/L in the PLS (carried over as entrained droplets); org: g/L co-extracted on the loaded organic; D: org/aq at scrub conditions.
  * iso: scrub test points in mg/L; model: how the equilibrium is drawn (a constant D when absent, as in older calculations).
  */
-export type Impurity = { name: string; pls: number; org: number; D: number; iso?: IsoPoint[]; model?: IsoModel }
+export type Impurity = { name: string; pls: number; org: number; D: number; iso?: IsoPoint[]; model?: IsoModel; /** Extraction tests of this metal; with them, `org` is calculated. */ ext?: MetalTests }
 /** Example scrub test points, mg/L. */
 export const EXAMPLE_SCRUB: IsoPoint[] = [{ aq: 50, org: 2.3 }, { aq: 100, org: 4.7 }, { aq: 200, org: 9.8 }, { aq: 300, org: 15.3 }, { aq: 400, org: 21.2 }]
 export const impModel = (c: Impurity): IsoModel => ({ ...DEFAULT_MODEL, kind: 'linear', ...c.model, D: c.D })
@@ -459,7 +459,7 @@ export type ScrubChain = {
  * Scrub and wash banks in series on the organic between extraction and stripping. Each has its own fresh liquor,
  * and its spent liquor goes back to the PLS or out as a bleed. With recycle, the extraction O/A applies to
  * PLS + scrub liquors, and the mixed feed grade is found by iteration.
- * Entrained pay metal is left out of the metal balance; impurity recycle does not build up in the PLS figures given.
+ * Entrained pay metal is left out of the metal balance. Impurities returned with the liquor are followed in solveFront.
  */
 export function scrubChain(p: { banks: ScrubCase[]; flow: number; feed: number; raff: number; oa: number; barren: number }): ScrubChain {
   const loadedAt = (feedAq: number) => p.barren + (feedAq - p.raff) / (p.oa || 1)
@@ -534,4 +534,134 @@ export function parsePoints(text: string): IsoPoint[] {
     const aq = num(c[0] ?? ''), org = num(c[1] ?? '')
     return c.length >= 2 && isFinite(aq) && isFinite(org) && aq >= 0 && org >= 0 ? [{ aq, org }] : []
   })
+}
+
+/* ---------------- Extraction tests with every metal ---------------- */
+
+type Maybe = number | null
+export type TestCell = { aq: Maybe; org: Maybe }
+/** One metal in the shake-out tests, g/L, row by row with ExtTests.rows. sol and fresh: test solution and fresh organic. unit is for display only. */
+export type MetalTests = { sol: Maybe; fresh: Maybe; barren: Maybe; rows: TestCell[]; unit?: 'g' | 'mg' }
+/** The tests themselves, with the pay metal. by: organic analysed, or from the mass balance of the test. */
+export type ExtTests = { by: 'assay' | 'balance'; sol: Maybe; fresh: Maybe; rows: (TestCell & { oa: Maybe })[] }
+
+/** Tests of a calculation that only has pay-metal isotherm points. */
+export const testsFrom = (iso: IsoPoint[]): ExtTests => ({ by: 'assay', sol: null, fresh: null, rows: iso.map((p) => ({ oa: null, aq: p.aq, org: p.org })) })
+export const emptyMetal = (n: number): MetalTests => ({ sol: null, fresh: null, barren: null, unit: 'mg', rows: Array.from({ length: n }, () => ({ aq: null, org: null })) })
+
+const isNum = (v: Maybe | undefined): v is number => typeof v === 'number' && isFinite(v)
+/** Organic of one test: as analysed, or fresh + (solution - aqueous) / (O/A). NaN when it cannot be known, negative when the assays contradict each other. */
+export function testOrg(t: ExtTests, i: number, m: { sol: Maybe; fresh: Maybe }, c: TestCell | undefined): number {
+  if (!c) return NaN
+  if (t.by === 'assay' && isNum(c.org)) return c.org
+  const oa = t.rows[i]?.oa
+  return isNum(c.aq) && isNum(m.sol) && isNum(oa) && oa > 0 ? (m.fresh ?? 0) + (m.sol - c.aq) / oa : NaN
+}
+/** Isotherm points of the pay metal. */
+export const payPoints = (t: ExtTests): IsoPoint[] => t.rows.flatMap((r, i) => { const org = testOrg(t, i, t, r); return isNum(r.aq) && org >= 0 ? [{ aq: r.aq, org: +org.toPrecision(12) }] : [] })
+
+/** Distribution ratio of a metal against the pay-metal loading of the organic in the same test. */
+export type DPoint = { load: number; D: number }
+export function dPoints(t: ExtTests, m: MetalTests | undefined): DPoint[] {
+  if (!m) return []
+  const all = t.rows.flatMap((r, i) => {
+    const load = testOrg(t, i, t, r), aq = m.rows[i]?.aq, org = testOrg(t, i, m, m.rows[i])
+    return load >= 0 && isNum(aq) && aq > 0 && org >= 0 ? [{ load, D: org / aq }] : []
+  }).sort((a, b) => a.load - b.load)
+  // Repeats at the same loading are averaged
+  const out: (DPoint & { n: number })[] = []
+  for (const p of all) { const l = out[out.length - 1]; if (l && Math.abs(l.load - p.load) < 1e-9) { l.D = (l.D * l.n + p.D) / (l.n + 1); l.n++ } else out.push({ ...p, n: 1 }) }
+  return out
+}
+export const dAt = (p: DPoint[], load: number) => {
+  if (load <= p[0].load) return p[0].D
+  for (let i = 1; i < p.length; i++) if (load <= p[i].load) return p[i - 1].D + ((p[i].D - p[i - 1].D) * (load - p[i - 1].load)) / (p[i].load - p[i - 1].load)
+  return p[p.length - 1].D
+}
+
+export type CoStage = { n: number; aqOut: number; orgOut: number; D: number }
+export type CoExtraction = {
+  /** Grade in the feed to extraction (with recycled scrub liquor), raffinate and loaded organic, g/L. */
+  feed: number; raff: number; loaded: number; extraction: number
+  stages: CoStage[]
+  /** A stage is loaded less or more than any test with this metal. */
+  outside: boolean
+}
+/**
+ * A metal that follows the pay metal through the extraction stages. The pay metal decides how much room is left on the
+ * organic, so D is read from the tests at the pay-metal loading of each stage. eff is the aqueous Murphree efficiency.
+ */
+export function coExtract(p: { stages: StageRow[]; d: DPoint[]; feed: number; barren: number; oa: number; eff: number }): CoExtraction | null {
+  const N = p.stages.length
+  if (!N || !p.d.length || !(p.feed >= 0) || !(p.oa > 0)) return null
+  const D = p.stages.map((s) => dAt(p.d, s.orgOut)), M: number[][] = [], b: number[] = []
+  const add = (t: [number, number][], rhs: number) => { const r = new Array<number>(2 * N).fill(0); t.forEach(([i, v]) => { r[i] += v }); M.push(r); b.push(rhs) }
+  for (let n = 0; n < N; n++) {
+    const x = 2 * n, y = x + 1
+    // D x_n = D (1 - eff) x_(n-1) + eff y_n, and the balance over the stage
+    const eq: [number, number][] = [[x, D[n]], [y, -p.eff]], bal: [number, number][] = [[x, 1], [y, p.oa]]
+    let re = 0, rb = 0
+    if (n) { eq.push([x - 2, -D[n] * (1 - p.eff)]); bal.push([x - 2, -1]) } else { re = D[n] * (1 - p.eff) * p.feed; rb += p.feed }
+    if (n < N - 1) bal.push([y + 2, -p.oa]); else rb += p.oa * p.barren
+    add(eq, re); add(bal, rb)
+  }
+  const s = solveLinear(M, b)
+  if (!s || s.some((v) => !isFinite(v))) return null
+  for (let i = 0; i < s.length; i++) if (Math.abs(s[i]) < 1e-15) s[i] = 0
+  const raff = s[2 * N - 2], lo = p.d[0].load, hi = p.d[p.d.length - 1].load
+  return {
+    feed: p.feed, raff, loaded: s[1], extraction: p.feed > 0 ? (1 - raff / p.feed) * 100 : NaN,
+    stages: p.stages.map((q, n) => ({ n: q.n, aqOut: s[2 * n], orgOut: s[2 * n + 1], D: D[n] })),
+    outside: p.stages.some((q) => q.orgOut < lo * 0.98 - 1e-9 || q.orgOut > hi * 1.02 + 1e-9),
+  }
+}
+
+export type SxFront = { ext: ReturnType<typeof extractionStages>; scrub: ScrubChain; co: (CoExtraction | null)[]; settled: boolean }
+/**
+ * Extraction of all metals together with the scrub banks after it. Metals with extraction tests get their loading from
+ * the stages; the rest keep the figure typed in. With scrub liquor returned to the PLS, the pay metal and the tested
+ * metals in it come back to extraction, so the two sections are solved in turns until nothing changes.
+ */
+export function solveFront(p: { iso: (feedAq: number) => IsoPoint[]; tests: ExtTests; imps: Impurity[]; banks: ScrubCase[]; flow: number; feed: number; raff: number; oa: number; barren: number; eff: number }): SxFront {
+  const d = p.imps.map((c) => dPoints(p.tests, c.ext)), linked = d.some((x) => x.length > 0)
+  const chainOf = (co: (CoExtraction | null)[]) => scrubChain({ banks: p.banks.map((b, i) => (i ? b : { ...b, imps: p.imps.map((c, j) => (co[j] ? { ...c, org: co[j]!.loaded } : c)) })), flow: p.flow, feed: p.feed, raff: p.raff, oa: p.oa, barren: p.barren })
+  const extOf = (feedAq: number) => extractionStages({ pts: p.iso(feedAq), feedAq, raffAq: p.raff, oa: p.oa, barrenOrg: p.barren, eff: p.eff })
+  let feedAq = linked ? p.feed : NaN, grades = p.imps.map((c) => c.pls)
+  if (!linked) { const scrub = chainOf([]); return { ext: extOf(scrub.feedAq), scrub, co: p.imps.map(() => null), settled: true } }
+  let out: SxFront | null = null
+  for (let i = 0; i < 80; i++) {
+    const ext = extOf(feedAq), co = p.imps.map((c, j) => (ext.ok && d[j].length ? coExtract({ stages: ext.rows, d: d[j], feed: grades[j], barren: c.ext?.barren ?? 0, oa: p.oa, eff: p.eff }) : null))
+    const scrub = chainOf(co), back = scrub.ok ? scrub.banks.filter((b) => b.s.to === 'pls') : []
+    const next = p.imps.map((c, j) => (co[j] ? (p.flow * c.pls + back.reduce((a, b) => a + b.liquorFlow * (b.rows[j]?.liquor ?? 0), 0)) / (scrub.aqFlow || 1) : c.pls))
+    const same = Math.abs(scrub.feedAq - feedAq) <= 1e-8 * Math.max(1e-6, feedAq) && next.every((g, j) => Math.abs(g - grades[j]) <= 1e-8 * Math.max(1e-6, grades[j]))
+    out = { ext, scrub, co, settled: same }
+    if (same || !scrub.ok || !ext.ok) break
+    feedAq = scrub.feedAq; grades = next
+  }
+  // Without extraction there is no loading to scrub
+  if (out && !out.ext.ok && p.banks.length) out = { ...out, scrub: { ...out.scrub, ok: false, errors: ['Extraction has to solve first: the metals on the organic are calculated from its stages.'], errorBank: 0 } }
+  return { ...out!, settled: out!.settled || !out!.scrub.ok || !out!.ext.ok }
+}
+
+/** Example tests, not design data: copper with an oxime, iron and manganese in the same solution. */
+export const EXAMPLE_TESTS: { tests: ExtTests; metals: { name: string; pls: number; D: number; ext: MetalTests }[] } = (() => {
+  const oa = [5.27, 1.93, 1.14, 0.85, 0.59, 0.45, 0.34, 0.16], aq = [0.1, 0.3, 0.6, 1, 2, 3, 4, 6], org = [1.5, 4, 6.5, 8.2, 10.2, 11.2, 11.8, 12.4]
+  const col = (sol: number, a: number[], o: number[]): MetalTests => ({ sol, fresh: 0, barren: 0, unit: 'mg', rows: a.map((v, i) => ({ aq: v, org: o[i] })) })
+  return {
+    tests: { by: 'assay', sol: 8, fresh: 0, rows: oa.map((r, i) => ({ oa: r, aq: aq[i], org: org[i] })) },
+    metals: [
+      { name: 'Fe', pls: 3, D: 0.05, ext: col(3, [2.663, 2.883, 2.941, 2.962, 2.979, 2.987, 2.992, 2.997], [0.0639, 0.0605, 0.0515, 0.0444, 0.0352, 0.0293, 0.0245, 0.0195]) },
+      { name: 'Mn', pls: 1.5, D: 0.02, ext: col(1.5, [1.491, 1.497, 1.498, 1.499, 1.499, 1.5, 1.5, 1.5], [0.00164, 0.0015, 0.00135, 0.0012, 0.0010500000000000002, 0.0009, 0.0009, 0.00075]) },
+    ],
+  }
+})()
+
+export type PastedTests = { heads: string[] | null; rows: Maybe[][] }
+/** A block copied from a spreadsheet, with or without a heading row. Empty cells stay empty. */
+export function parseGrid(text: string): PastedTests | null {
+  const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim() !== '').map((l) => l.split(/\t|;/).map((c) => c.trim()))
+  if (!lines.length) return null
+  const num = (c: string): Maybe => { const v = Number(c.replace(/\s/g, '').replace(',', '.')); return c !== '' && isFinite(v) && v >= 0 ? v : null }
+  const text0 = lines[0].some((c) => c !== '' && num(c) === null)
+  return { heads: text0 ? lines[0] : null, rows: (text0 ? lines.slice(1) : lines).map((l) => l.map(num)) }
 }

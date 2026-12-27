@@ -8,7 +8,7 @@ const MODEL_OPTS: [IsoKind, string][] = [['points', 'Test points'], ['langmuir',
 const MODEL_EQ: Record<IsoKind, string> = { points: '', langmuir: 'org = qmax·K·aq / (1 + K·aq)', freundlich: 'org = Kf · aq^(1/n)', linear: 'org = D · aq' }
 
 /** Test points of an isotherm, typed or pasted, with the model used to draw it. */
-export default function IsoTable({ title, pts, onChange, onReset, hint, model, onModel, unit = 'g/L' }: { unit?: string; title: string; pts: IsoPoint[]; onChange: (v: IsoPoint[]) => void; onReset: () => void; hint: string; model: IsoModel; onModel: (m: IsoModel) => void }) {
+export default function IsoTable({ title, pts, onChange, onReset, hint, model, onModel, unit = 'g/L', modelOnly }: { /** The points are entered elsewhere. */ modelOnly?: boolean; unit?: string; title: string; pts: IsoPoint[]; onChange: (v: IsoPoint[]) => void; onReset: () => void; hint: string; model: IsoModel; onModel: (m: IsoModel) => void }) {
   const [fitMsg, setFitMsg] = useState('')
   const fit = (kind: Exclude<IsoKind, 'points'>) => { const m = fitModel(pts, kind, model); if (m) { onModel(m); setFitMsg('') } else setFitMsg('These points do not support this model (check that organic rises with aqueous).') }
   const R2 = model.kind === 'points' ? NaN : r2(pts, model)
@@ -18,9 +18,9 @@ export default function IsoTable({ title, pts, onChange, onReset, hint, model, o
     <section className={card}>
       <div className="mb-3 flex items-center">
         <h2 className="text-sm font-bold">{title}</h2>
-        <button type="button" onClick={onReset} className="ml-auto text-xs text-slate-400 hover:text-white">Reset example</button>
+        {!modelOnly && <button type="button" onClick={onReset} className="ml-auto text-xs text-slate-400 hover:text-white">Reset example</button>}
       </div>
-      <table className="w-full text-xs">
+      {!modelOnly && <><table className="w-full text-xs">
         <thead><tr className="text-slate-500"><th className="pb-1 text-left font-semibold">#</th><th className="pb-1 text-right font-semibold">Aqueous {unit}</th><th className="pb-1 text-right font-semibold">Organic {unit}</th><th /></tr></thead>
         <tbody>
           {pts.map((p, i) => (
@@ -35,7 +35,8 @@ export default function IsoTable({ title, pts, onChange, onReset, hint, model, o
       </table>
       <button type="button" onClick={() => onChange([...pts, { aq: +((sorted[sorted.length - 1]?.aq ?? 0) * 1.2 + 0.5).toPrecision(3), org: sorted[sorted.length - 1]?.org ?? 0 }])} className="mt-3 h-9 w-full rounded-md border border-[#1f2b45] text-sm font-semibold text-[#38bdf8] hover:bg-white/5">+ Add point</button>
       <textarea rows={2} onPaste={(e) => { e.preventDefault(); paste(e.clipboardData.getData('text')) }} placeholder="Or paste two columns from Excel (aqueous, organic)" className="mt-2 w-full rounded-md border border-dashed border-[#1f2b45] bg-transparent px-2 py-1.5 text-xs text-slate-300 placeholder:text-slate-600 focus:border-[#93D419] focus:outline-none" />
-      <p className="mt-2 text-xs text-slate-500">{hint}</p>
+      </>}
+      <p className={modelOnly ? 'text-xs text-slate-500' : 'mt-2 text-xs text-slate-500'}>{hint}</p>
       <div className="mt-4 border-t border-[#1f2b45] pt-4">
         <div className="mb-2 text-xs font-semibold text-slate-300">Draw the isotherm from</div>
         <div role="radiogroup" aria-label={`${title} model`} className="grid grid-cols-4 gap-1">
