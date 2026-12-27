@@ -3,7 +3,7 @@
 // Two rows. The first always holds the same tools. The second shows the choices for what is being done:
 // line types, drawing shapes, actions for the selection, or how to start an empty sheet. The tip is at its end.
 import { useEffect, useState } from 'react'
-import { LINE_KINDS, type DrawingKind, type LineKind, type MarkColor, type MarkType } from '@/lib/hydrocore/drawingModel'
+import { LINE_KINDS, type DrawingKind, type LineKind, type MarkColor, type MarkType, type TableSrc } from '@/lib/hydrocore/drawingModel'
 import type { AlignTo } from '@/lib/hydrocore/drawingOps'
 import { SYM } from '@/lib/hydrocore/drawingModel'
 import { isInline } from '@/lib/hydrocore/drawingOps'
@@ -38,6 +38,7 @@ export type ToolbarProps = {
   lists: boolean; checking: boolean; findings: number; onLists: () => void; onCheck: () => void
   zoom: number; onZoom: (f: number) => void; onFit: () => void; onFitWidth: () => void; onFitDrawing: () => void; empty: boolean
   paper: string; sheets: number; onPdf: () => void; onPdfAll: () => void; onDxf: () => void; onSvg: () => void; onPng: () => void
+  inserts: { id: TableSrc; name: string; here: number; all: number }[]; onInsert: (src: TableSrc, all: boolean) => void; legend: boolean; onLegend: () => void; everywhere: boolean; onEverywhere: () => void; onTotal: () => void
   /** Selection */
   count: number; items: number; title: string; isLine: boolean; grouped: boolean; canMirror: boolean; canSize: boolean
   onRotate: () => void; onMirror: () => void; onScale: (step: number) => void; onAlign: (a: AlignTo) => void; onGroup: (on: boolean) => void
@@ -49,7 +50,7 @@ export type ToolbarProps = {
 } & StartProps
 
 export default function Toolbar(p: ToolbarProps) {
-  const [menu, setMenu] = useState<'' | 'fit' | 'export'>('')
+  const [menu, setMenu] = useState<'' | 'fit' | 'export' | 'insert'>('')
   useEffect(() => {
     if (!menu) return
     const off = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element).closest?.('[data-menu]')) setMenu('') }
@@ -74,6 +75,15 @@ export default function Toolbar(p: ToolbarProps) {
         <Sep />
         <B icon="lists" on={p.lists} onClick={p.onLists} title="Equipment, line, valve and instrument lists">Lists</B>
         <B icon="check" on={p.checking} onClick={p.onCheck} title="Find duplicate tags, open line ends and other mistakes">{`Check${p.findings ? ` ${p.findings}` : ''}`}</B>
+        <div className="relative" data-menu><B icon="notes" label="Insert" on={menu === 'insert'} onClick={() => setMenu(menu === 'insert' ? '' : 'insert')} title="Put a list on the sheet, or make a legend sheet"><span className="hidden min-[1440px]:inline">Insert</span> ▾</B>
+          {menu === 'insert' && <div className={`${drop.replace('right-0', 'left-0').replace('w-60', 'w-72')}`}>
+            <div className="flex items-center gap-1 px-3 pb-1 pt-1.5 text-[10.5px] font-semibold text-slate-400"><span className="flex-1">List on this sheet</span>{p.sheets > 1 && <><span className="w-16 text-center">This sheet</span><span className="w-16 text-center">All sheets</span></>}</div>
+            {p.inserts.map((x) => <div key={x.id} className="flex items-center gap-1 px-3 py-0.5 text-xs text-slate-200"><span className="flex-1">{x.name}</span>{([['this sheet', x.here, false], ...(p.sheets > 1 ? [['all sheets', x.all, true]] : [])] as [string, number, boolean][]).map(([w, n, all]) => <button key={w} type="button" disabled={!n} aria-label={`${x.name}, ${w}`} title={n ? `Put the list on this sheet: ${n} from ${w}` : 'Nothing for this list yet'} onClick={() => { setMenu(''); p.onInsert(x.id, all) }} className="h-6 w-16 rounded-md border border-[#1f2b45] text-[11px] font-semibold text-slate-200 hover:border-[#93D419] hover:text-white disabled:opacity-35">{n ? `+ ${n}` : '–'}</button>)}</div>)}
+            <div className="my-1 border-t border-[#1f2b45]" />
+            {p.sheets > 1 && <Item run={p.onEverywhere} note={p.everywhere ? 'Takes the equipment list off each sheet' : 'Each sheet gets the list of its own equipment'}>{p.everywhere ? 'Remove the equipment lists' : 'Equipment list on every sheet'}</Item>}
+            <Item run={p.onTotal} note="All equipment of the drawing, with its data, on a sheet of its own">Total equipment list, new sheet</Item>
+            <Item run={p.onLegend} note={p.legend ? 'Lays out the legend again with everything the drawing uses now' : 'Symbols, lines, letters, codes and sheets that the drawing uses'}>{p.legend ? 'Arrange the legend sheet' : 'New legend sheet'}</Item>
+          </div>}</div>
         <span className="min-w-0 flex-1" />
         <B onClick={() => p.onZoom(1 / 1.15)} title="Zoom out"><span className="text-sm leading-none">−</span></B>
         <span className="w-10 shrink-0 text-center font-mono text-slate-300">{Math.round(p.zoom * 100)}%</span>

@@ -11,7 +11,7 @@ import { Btn, Field, H, Section, inputCls, thinScroll } from './ui'
 
 export type SheetInfo = { id: string; name: string; offpage: { tag: string; toSheet?: string }[] }
 type P = {
-  open: boolean; onOpen: (on: boolean) => void; start: StartProps; table: boolean; onTable: (on: boolean) => void
+  codes?: string[][]; open: boolean; onOpen: (on: boolean) => void; start: StartProps; table: boolean; onTable: (on: boolean) => void
   kind: DrawingKind; d: Drawing; sel: Sel; count: number; item?: DItem; line?: DLine; mark?: DMark
   /** How many symbols of the same type are on the sheet. */
   same: number; onResize: (sx: number, sy: number, key?: string) => void; onSame: () => void; dataOpen: boolean; onDataOpen: (on: boolean) => void
@@ -54,7 +54,7 @@ function ItemPane(p: P & { item: DItem }) {
   return (
     <div className="space-y-3">
       <div><div className="text-[11px] text-slate-400">{def.cat}</div><H>{def.label}</H></div>
-      <TagFields item={item} onItem={p.onItem} />
+      <TagFields item={item} onItem={p.onItem} codes={p.codes} />
       {item.sym === 'offpage' && <OffPage {...p} />}
       {canSize(item.sym) && <div className="border-t border-[#1f2b45] pt-3"><SizeBox item={item} same={p.same} onSize={p.onResize} onSame={p.onSame} /></div>}
       {n > 0 && <div className="border-t border-[#1f2b45] pt-3">

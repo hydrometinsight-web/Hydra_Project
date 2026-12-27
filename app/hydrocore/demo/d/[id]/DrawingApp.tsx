@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../../hc-light.css'
 import { sanitizeFlowsheet, solveBalance, type Flowsheet } from '@/lib/hydrocore/flowsheet'
-import { EMPTY_LIBRARY, FRAME, MAX_SHEETS, MAX_SYMBOLS, SYM, dId, emptyDrawing, isCustomId, nextNumber, registerCustom, sanitizeDoc, sheetDims, type CustomSym, type DItem, type Drawing, type DrawingDoc, type DrawingKind, type Library } from '@/lib/hydrocore/drawingModel'
+import { allLists, isLegendSheet, legendItems, listFor } from '@/lib/hydrocore/drawingPlus'
+import { EMPTY_LIBRARY, FRAME, MAX_SHEETS, MAX_SYMBOLS, SYM, dId, emptyDrawing, isCustomId, nextNumber, registerCustom, sanitizeDoc, sheetDims, type CustomSym, type DItem, type Drawing, type DrawingDoc, type Sheet, type Tbl, type DrawingKind, type Library } from '@/lib/hydrocore/drawingModel'
 import { oneItem, reattach, type Sel } from '@/lib/hydrocore/drawingOps'
 import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
 import { tabFor } from '@/lib/hydrocore/tabs'
@@ -160,6 +161,46 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     go(sid)
     setEditing(sid)
   }
+  /** A sheet that explains the drawing: its parts read the symbols, codes and sheets in use. Again: lays the parts out anew, own wording stays. */
+  const legend = () => {
+    const old = doc.sheets.find(isLegendSheet)
+    if (old) {
+      const names: Record<string, Record<string, string>> = {}
+      old.items.forEach((i) => { if (i.tbl?.names) names[i.tbl.src] = i.tbl.names })
+      const rest = { ...old, items: old.items.filter((i) => i.sym !== 'autotable') }
+      setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((x) => (x.id === old.id ? { ...x, items: [...rest.items, ...legendItems(cur.sheets, x, names)] } : x)) }))
+      go(old.id)
+      return
+    }
+    if (doc.sheets.length >= MAX_SHEETS) { file.setNotice(`A drawing can have up to ${MAX_SHEETS} sheets.`); return }
+    let name = 'Legend'
+    for (let k = 2; doc.sheets.some((x) => x.name === name); k++) name = `Legend ${k}`
+    const sid = dId('s'), base = sheet.title
+    const s: Sheet = { ...emptyDrawing(kind), table: false, ...(sheet.size ? { size: sheet.size } : {}), title: { ...base, title: 'Legend, codes and sheet list', rev: 'A', number: nextNumber(base.number, doc.sheets.map((x) => x.title.number)) }, id: sid, name }
+    const all = [s, ...doc.sheets]
+    setDoc((cur) => ({ ...cur, sheets: [{ ...s, items: legendItems(all, s) }, ...cur.sheets] }))
+    go(sid)
+  }
+  // Sheets with equipment of their own, and the plain equipment lists on them
+  const own = (x: Sheet) => x.items.some((i) => i.sym === 'autotable' && i.tbl?.src === 'equipment' && !i.tbl.all), withEq = doc.sheets.filter((x) => allLists([x])[0].rows.length > 0)
+  const everywhere = withEq.length > 0 && withEq.every(own)
+  const onEverywhere = () => {
+    if (everywhere) { setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((x) => (own(x) ? { ...x, items: x.items.filter((i) => !(i.sym === 'autotable' && i.tbl?.src === 'equipment' && !i.tbl.all)) } : x)) })); file.setNotice('The equipment lists are off the sheets.'); return }
+    const put = new Map(withEq.filter((x) => !own(x)).map((x) => [x.id, listFor(doc.sheets, x, 'equipment', false)])), tight = doc.sheets.filter((x) => put.get(x.id)?.full).map((x) => x.name)
+    setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((x) => (put.has(x.id) ? { ...x, items: [...x.items, put.get(x.id)!.item] } : x)) }))
+    file.setNotice(`Equipment list added to ${put.size} ${put.size === 1 ? 'sheet' : 'sheets'}.${tight.length ? ` No free room on ${tight.join(', ')}: drag the list to its place.` : ''}`)
+  }
+  const onTotal = () => {
+    const old = doc.sheets.find((x) => x.items.length === 1 && x.items[0].tbl?.src === 'equipment' && x.items[0].tbl.all)
+    if (old) { go(old.id); return }
+    if (doc.sheets.length >= MAX_SHEETS) { file.setNotice(`A drawing can have up to ${MAX_SHEETS} sheets.`); return }
+    const n = allLists(doc.sheets)[0].rows.length, sid = dId('s'), base = sheet.title, e = emptyDrawing(kind), size = sheet.size ? { size: sheet.size } : {}, fits = n * 17 + 60 < sheetDims({ ...e, ...size }).h - 2 * FRAME - 230
+    let name = 'Equipment list'
+    for (let k = 2; doc.sheets.some((x) => x.name === name); k++) name = `Equipment list ${k}`
+    const tbl: Tbl = fits ? { src: 'equipment', all: true } : { src: 'equipment', all: true, list: true, per: 50 }
+    setDoc((cur) => ({ ...cur, sheets: [...cur.sheets, { ...e, table: false, ...size, title: { ...base, title: 'Equipment list', rev: 'A', number: nextNumber(base.number, cur.sheets.map((x) => x.title.number)) }, id: sid, name, items: [{ id: dId('i'), sym: 'autotable', rot: 0, x: FRAME + 50, y: FRAME + 46, tag: '', tbl }] }] }))
+    go(sid)
+  }
   const renameSheet = (sid: string, name: string) => {
     const v = name.trim().slice(0, 40)
     if (!v) return
@@ -270,6 +311,10 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
         onPatchItem={patchItem}
         onShow={show}
         onLogo={setLogo}
+        onLegend={legend}
+        everywhere={everywhere}
+        onEverywhere={onEverywhere}
+        onTotal={onTotal}
         panel={panel}
         onPanel={setPanel}
         linked={fs && result ? { fs, result } : null}

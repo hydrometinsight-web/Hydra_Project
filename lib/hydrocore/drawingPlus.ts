@@ -1,7 +1,7 @@
 // Engineering functions on top of the drawing: pipe runs, stream data, balance, comparison of two drawings,
 // extra checks, tables and label places. Pure functions, no React.
-import { SYM, itemBox, type DItem, type DLine, type Drawing, type DrawingDoc, type DrawingKind, type LineEnd, type PropKey, type Pt, type Sheet, type TableSrc } from './drawingModel'
-import { NONE, check, flowKind, groupOf, isInline, lists, type Issue, type ListId, type ListRow, type Sel, type TagSpot } from './drawingOps'
+import { FRAME, LINE_KINDS, SYMBOLS, SYM_CATS, dId, isCustomId, isLegend, sheetDims, SYM, itemBox, type DItem, type DLine, type Drawing, type DrawingDoc, type DrawingKind, type LineEnd, type PropKey, type Pt, type LineKind, type Sheet, type TableSrc, type Tbl } from './drawingModel'
+import { FLUIDS, INS, MATS, NONE, check, flowKind, groupOf, isInline, lists, type Issue, type ListId, type ListRow, type Sel, type TagSpot } from './drawingOps'
 
 // ---------- pipe runs ----------
 /** A run is one pipe from equipment to equipment, through valves, meters and plain bends. */
@@ -49,6 +49,27 @@ export function runsOf(s: Drawing): Run[] {
 }
 
 // ---------- streams and balance ----------
+/** A name for each stream number from where its pipe starts and ends: "R-103 to TK-102". */
+export function streamNames(s: Drawing): Map<string, string> {
+  const runs = runsOf(s), by = new Map(s.items.map((i) => [i.id, i])), out = new Map<string, string>()
+  const ends = (e: LineEnd | undefined, down: boolean, seen: Set<string>): string[] => {
+    const i = e && by.get(e.item)
+    if (!i || seen.has(i.id)) return []
+    if (i.sym !== 'node') return [i.tag.trim() || SYM[i.sym].label]
+    seen.add(i.id)
+    const on = runs.filter((r) => (down ? r.from : r.to)?.item === i.id)
+    if (on.length) return on.flatMap((r) => ends(down ? r.to : r.from, down, seen))
+    // A point on the wall of a unit is a nozzle of that unit
+    const c = itemBox(i), u = s.items.find((x) => { if (groupOf(SYM[x.sym].cat) !== 'equipment') return false; const b = itemBox(x); return c.cx > b.x - 6 && c.cx < b.x + b.w + 6 && c.cy > b.y - 6 && c.cy < b.y + b.h + 6 })
+    return u ? [u.tag.trim() || SYM[u.sym].label] : []
+  }
+  for (const r of runs) {
+    if (!r.no) continue
+    const a = uniq(ends(r.from, false, new Set())), b = uniq(ends(r.to, true, new Set())), few = (z: string[], l = [...z].sort((x, y) => x.localeCompare(y, 'en', { numeric: true }))) => (l.length > 3 ? `${l.slice(0, 2).join(', ')} and ${l.length - 2} more` : l.join(', '))
+    if (a.length || b.length) out.set(r.no.id, [few(a), few(b)].filter(Boolean).join(' to '))
+  }
+  return out
+}
 const num = (v?: string) => { const m = (v ?? '').replace(/\s/g, '').replace(',', '.').match(/^-?\d+(\.\d+)?/); return m ? Number(m[0]) : undefined }
 /** "Ag 1.2, Cu 3,4" → { Ag: 1.2, Cu: 3.4 } */
 export function parseComps(v?: string): Record<string, number> {
@@ -131,14 +152,125 @@ export function allLists(sheets: Sheet[]): MoreList[] {
 }
 
 /** Content of a table on the sheet. Columns that are empty in every row are left out. */
-export function tableOf(sheets: Sheet[], sheetId: string, tbl: { src: TableSrc; all?: true }): { title: string; head: string[]; rows: string[][] } {
+export type Table = { title: string; head: string[]; rows: string[][]; list?: true; per?: number; syms?: string[]; kinds?: LineKind[] }
+// Letters of an instrument tag, ANSI/ISA-5.1 in short form
+const FIRST: Record<string, string> = { A: 'Analysis', B: 'Flame', C: 'Conductivity', D: 'Density', E: 'Voltage', F: 'Flow', G: 'Position', H: 'Hand', I: 'Current', J: 'Power', K: 'Time or sequence', L: 'Level', M: 'Motor', P: 'Pressure', Q: 'Quantity', R: 'Radiation', S: 'Speed', T: 'Temperature', U: 'Several variables', V: 'Vibration', W: 'Weight', X: 'Status', Y: 'Event', Z: 'Position' }
+const NEXT: Record<string, string> = { A: 'alarm', C: 'controller', E: 'primary element', G: 'gauge', I: 'indicator', L: 'light', Q: 'total', R: 'recorder', S: 'switch', T: 'transmitter', V: 'valve', Y: 'relay or calculation', Z: 'actuator' }
+const WHOLE: Record<string, string> = { PSV: 'Pressure safety valve', XV: 'On/off valve', HV: 'Hand valve', US: 'Interlock, several variables', KS: 'Sequence logic', PSE: 'Rupture disc' }
+export function letterText(code: string) {
+  if (WHOLE[code]) return WHOLE[code]
+  const m = code.match(/^([A-Z]+?)(HH|LL|H|L)?$/)
+  let c = m && m[1].length > 1 ? m[1] : code
+  const lim = c === code ? '' : { HH: ', high-high', LL: ', low-low', H: ', high', L: ', low' }[code.slice(c.length)] ?? ''
+  let first = FIRST[c[0]] ?? c[0]
+  c = c.slice(1)
+  if (c.length > 1 && c[0] === 'D') { first += ' difference'; c = c.slice(1) } else if (c.length > 1 && c[0] === 'F') { first += ' ratio'; c = c.slice(1) } else if (c.length > 1 && c[0] === 'Q') { first += ' total'; c = c.slice(1) }
+  const w = c.split('').map((x) => NEXT[x] ?? x)
+  if (w.length > 1 && w[0] === 'indicator') w[0] = 'indicating'
+  return `${first} ${w.join(' ')}${lim}`.trim()
+}
+const uniq = (a: string[]) => Array.from(new Set(a))
+function legendOf(sheets: Sheet[], tbl: Tbl): Table {
+  const items = sheets.flatMap((s) => s.items), lines = sheets.flatMap((s) => s.lines), pid = items.some((i) => SYM[i.sym].cat === 'Instruments' || SYM[i.sym].cat === 'Valves')
+  const code = (title: string, codes: string[], text: (c: string) => string): Table => ({ title, head: ['Code', 'Meaning'], rows: uniq(codes.filter(Boolean)).sort((a, b) => a.localeCompare(b)).map((c) => [c, tbl.names?.[c] ?? text(c)]) })
+  // Connectors a user drew himself are kept as fittings: they are not symbols to explain
+  const kinds = uniq(items.map((i) => i.sym)).filter((k) => k !== 'node' && SYM[k].cat !== 'Annotation' && !(isCustomId(k) && SYM[k].cat === 'Fittings'))
+  const order = (k: string) => SYM_CATS.indexOf(SYM[k].cat) * 1000 + Math.max(0, SYMBOLS.findIndex((s) => s.id === k)), pics = (title: string, l: string[]): Table => { const syms = l.sort((a, b) => order(a) - order(b)); return { title, head: ['Symbol', 'Meaning'], rows: syms.map((k) => ['', SYM[k].label]), syms } }
+  switch (tbl.src) {
+    case 'symbols': return pics(pid ? 'Valves and fittings' : 'Equipment symbols', kinds.filter((k) => !SYM[k].inside && (!pid || ['Valves', 'Fittings', 'Instruments'].includes(SYM[k].cat))))
+    case 'bubbles': return pics('Instruments', kinds.filter((k) => SYM[k].inside && SYM[k].cat === 'Instruments'))
+    case 'linetypes': { const k = LINE_KINDS.filter((x) => lines.some((l) => l.kind === x.id)); return { title: 'Lines', head: ['Line', 'Meaning'], rows: k.map((x) => ['', x.label]), kinds: k.map((x) => x.id) } }
+    case 'letters': return code('Instrument letters', items.filter((i) => SYM[i.sym].cat === 'Instruments' || SYM[i.sym].cat === 'Valves').map((i) => i.tag.trim().toUpperCase().match(/^([A-Z]{2,5})[-\s]?\d/)?.[1] ?? ''), letterText)
+    case 'fluids': return code('Fluid codes', lines.map((l) => l.no?.fluid ?? ''), (c) => FLUIDS.find((x) => x[0] === c)?.[1] ?? '')
+    case 'materials': return code('Pipe material codes', lines.flatMap((l) => [l.no?.mat ?? '', l.no?.ins ?? '']), (c) => [...MATS, ...INS].find((x) => x[0] === c)?.[1] ?? '')
+    default: return { title: 'Sheets', head: ['Drawing', 'Title', 'Rev'], rows: sheets.map((s) => [s.title.number || s.name, s.title.title || s.name, s.title.rev]) }
+  }
+}
+/** What a table on the sheet shows now. */
+export function tableOf(sheets: Sheet[], sheetId: string, tbl: Tbl): Table {
+  const look = { ...(tbl.list ? { list: true as const } : {}), ...(tbl.per ? { per: tbl.per } : {}) }
+  if (isLegend(tbl.src)) return { ...legendOf(sheets, tbl), list: true, ...(tbl.per ? { per: tbl.per } : {}) }
   const l = allLists(tbl.all ? sheets : sheets.filter((s) => s.id === sheetId)).find((x) => x.id === tbl.src)!
-  const skip = new Set(['Type', 'Function', ...(tbl.all && sheets.length > 1 ? [] : ['Drawing'])]), rows = tbl.src === 'streams' ? l.rows.filter((r, i, z) => z.findIndex((x) => x.cells[0] === r.cells[0]) === i) : l.rows
+  const skip = new Set([...(tbl.src === 'equipment' && tbl.all ? [] : ['Type']), 'Function', ...(tbl.all && sheets.length > 1 ? [] : ['Drawing'])])
+  let rows = tbl.src === 'streams' ? l.rows.filter((r, i, z) => z.findIndex((x) => x.cells[0] === r.cells[0]) === i) : l.rows
+  if (tbl.src === 'equipment') {
+    // By area, 100, 200, 300, and by kind inside an area
+    const area = (t: string) => Math.floor(Number(t.match(/\d+/)?.[0] ?? 0) / 100)
+    const cat = new Map(sheets.flatMap((s) => s.items.map((i) => [i.id, ['Hydromet units', 'Heat transfer', 'Separation', 'Vessels & tanks', 'Size reduction & handling', 'Pumps & machines'].indexOf(SYM[i.sym].cat)] as const)))
+    rows = [...rows].sort((a, b) => area(a.cells[0]) - area(b.cells[0]) || (cat.get(a.id) ?? 0) - (cat.get(b.id) ?? 0))
+  }
+  if (tbl.src === 'streams' && rows.some((r) => !r.cells[1])) {
+    const auto = new Map(sheets.flatMap((s) => Array.from(streamNames(s))))
+    rows = rows.map((r) => (r.cells[1] ? r : { ...r, cells: r.cells.map((c, i) => (i === 1 ? auto.get(r.id) ?? '' : c)) }))
+  }
+  if (tbl.list) {
+    // A switch that only trips an interlock is explained by that interlock
+    if (tbl.src === 'interlocks') rows = rows.filter((r) => !/^trips /i.test(r.cells[3]))
+    const at = l.id === 'interlocks' ? [0, 1, 3] : l.id === 'holds' ? [0] : [0, 1]
+    return { title: l.title, head: at.map((i) => l.head[i]), rows: rows.map((r) => at.map((i) => r.cells[i] || (i === 1 && l.id === 'equipment' ? r.cells[2] : ''))), ...look }
+  }
   const cols = l.head.map((_, i) => i).filter((i) => !skip.has(l.head[i]) && (i === 0 || rows.some((r) => r.cells[i])))
-  return { title: l.title, head: cols.map((i) => l.head[i]), rows: rows.map((r) => cols.map((i) => r.cells[i])) }
+  return { title: tbl.src === 'equipment' && tbl.all ? `Equipment, ${rows.length} in total` : l.title, head: cols.map((i) => l.head[i]), rows: rows.map((r) => cols.map((i) => r.cells[i])) }
 }
 export const TABLE_ROW = 17
 export function tableWidths(t: { head: string[]; rows: string[][] }) { return t.head.map((h, i) => Math.round(Math.max(h.length * 6.1, ...t.rows.map((r) => Math.min(70, r[i].length) * 5.6)) + 14)) }
+/** Places of a plain list: columns of `per` rows. */
+export function listLayout(t: Table) {
+  const big = !!t.syms?.some((k) => ['equipment'].includes(groupOf(SYM[k].cat) ?? '')), pic = big ? 90 : t.syms ? 62 : t.kinds ? 84 : 0, row = big ? 64 : t.syms ? 34 : t.kinds ? 24 : 16, n = t.rows.length, per = Math.max(1, t.per ?? (pic ? 60 : 10))
+  const ws = t.head.map((_, i) => (pic && i === 0 ? pic : Math.round(Math.max(0, ...t.rows.map((r) => Math.min(90, r[i].length) * (i ? 5.7 : 7))) + 16)))
+  const col = ws.reduce((a, b) => a + b, 0) + 14, cols = Math.max(1, Math.ceil(n / per))
+  return { ws, row, col, per, big, w: Math.max(t.title.length * 8.5, cols * col - 14), h: 26 + row * Math.max(1, Math.min(n, per)) }
+}
+export const sizeOfTable = (t: Table) => (t.list ? (({ w, h }) => ({ w, h }))(listLayout(t)) : { w: Math.max(t.title.length * 8, tableWidths(t).reduce((a, b) => a + b, 0)), h: 22 + TABLE_ROW * (Math.max(1, t.rows.length) + 1) })
+
+/** A list for a sheet, in a shape and a place where nothing is covered. full: there was no such place. */
+export function listFor(sheets: Sheet[], s: Sheet, src: TableSrc, all: boolean): { item: DItem; full: boolean } {
+  const { w: W, h: H } = sheetDims(s), base: Tbl = { src, list: true, ...(all ? { all: true as const } : {}) }, n = tableOf(sheets, s.id, base).rows.length, per0 = src === 'interlocks' || src === 'holds' ? 60 : Math.max(10, Math.ceil(n / 5))
+  const boxes = [...s.items.map((i) => {
+    if (i.sym === 'autotable') { const z = sizeOfTable(tableOf(sheets, s.id, i.tbl ?? { src: 'equipment' })); return { x: i.x, y: i.y, ...z } }
+    const b = itemBox(i), l = (i.text ?? '').split('\n')
+    return i.sym === 'text' ? { x: b.x, y: b.y, w: Math.max(...l.map((q) => q.length)) * 6.2, h: l.length * 15 + 4 } : { ...b, y: b.y - 6, h: b.h + (i.tag && !SYM[i.sym].inside ? 34 : 12) }
+  }), ...s.lines.flatMap((l) => l.pts.slice(1).map((q, i) => ({ x: Math.min(q.x, l.pts[i].x), y: Math.min(q.y, l.pts[i].y), w: Math.abs(q.x - l.pts[i].x), h: Math.abs(q.y - l.pts[i].y) })))]
+  const room = (w: number, h: number): Pt | null => {
+    // From the bottom up: lists belong under the drawing
+    const lined = uniq(s.items.filter((i) => i.sym === 'text' && i.y > H * 0.7).map((i) => String(i.x))).map(Number).sort((a, b) => a - b), all: number[] = []
+    for (let x = FRAME + 30; x + w <= W - FRAME - 20; x += 20) all.push(x)
+    // In line with the notes that are there, then anywhere
+    for (const xs of [lined, all]) for (let y = H - FRAME - h - 24; y >= (xs === lined ? H * 0.7 : FRAME + 30); y -= 20) for (const x of xs) {
+      if (x + w > W - 440 && y + h > H - 180) continue
+      if (!boxes.some((b) => b.x < x + w + 14 && b.x + b.w > x - 14 && b.y < y + h + 14 && b.y + b.h > y - 14)) return { x: Math.round(x / 10) * 10, y: Math.round(y / 10) * 10 }
+    }
+    return null
+  }
+  // Other shapes when the usual one has no room: lower and wider, or higher and narrower
+  let tbl: Tbl = { ...base, per: per0 }, p: Pt | null = null
+  for (const per of uniq([per0, 8, 6, 15, 20, 30, 5].map(String)).map(Number)) { const z = sizeOfTable(tableOf(sheets, s.id, { ...base, per })); p = room(z.w, z.h); if (p) { tbl = { ...base, per }; break } }
+  const at = p ?? { x: FRAME + 40, y: Math.max(FRAME + 40, H - FRAME - 40 - sizeOfTable(tableOf(sheets, s.id, tbl)).h) }
+  return { item: { id: dId('i'), sym: 'autotable', rot: 0, ...at, tag: '', tbl }, full: !p }
+}
+const LEGEND_PARTS: TableSrc[] = ['symbols', 'bubbles', 'linetypes', 'letters', 'fluids', 'materials', 'sheets', 'equipment', 'streams', 'interlocks']
+export const isLegendSheet = (s: Sheet) => s.items.some((i) => i.sym === 'autotable' && !!i.tbl && isLegend(i.tbl.src))
+/** The parts of a legend, laid out in columns on an empty sheet. Parts with nothing to say are left out. */
+export function legendItems(sheets: Sheet[], d: Drawing, names: Partial<Record<TableSrc, Record<string, string>>> = {}): DItem[] {
+  const { w: W, h: H } = sheetDims(d), out: DItem[] = [], top = FRAME + 46, x0 = FRAME + 50
+  let x = x0, y = top, wide = 0
+  // Equipment and streams go on a PFD legend, unless a list of them is on a sheet already
+  const pid = sheets.some((s) => s.items.some((i) => SYM[i.sym].cat === 'Instruments')), there = new Set(sheets.flatMap((s) => (isLegendSheet(s) ? [] : s.items.map((i) => i.tbl?.src))))
+  for (const src of LEGEND_PARTS) {
+    if ((src === 'equipment' || src === 'streams') && (pid || there.has(src))) continue
+    const tbl: Tbl = { src, all: true, list: true, per: 60, ...(names[src] ? { names: names[src] } : {}) }
+    let t = tableOf(sheets, '', tbl)
+    if (!t.rows.length) continue
+    let s = sizeOfTable(t)
+    const room = () => H - FRAME - (x + s.w > W - FRAME - 440 ? 190 : 40)
+    if (y > top && y + s.h > room()) { x += wide + 50; y = top; wide = 0 }
+    // Too long for one column: split it
+    if (y + s.h > room()) { tbl.per = Math.max(5, Math.floor((room() - y - 30) / listLayout(t).row)); t = tableOf(sheets, '', tbl); s = sizeOfTable(t) }
+    out.push({ id: dId('i'), sym: 'autotable', rot: 0, x: Math.round(x), y: Math.round(y), tag: '', tbl })
+    y += s.h + 40; wide = Math.max(wide, s.w)
+  }
+  return out
+}
 
 // ---------- comparison of a PFD and a P&ID ----------
 export type Diff = { kind: 'missing' | 'extra' | 'type' | 'text' | 'link'; tag: string; text: string; here?: { sheet: string; sel: Sel }; item?: DItem }

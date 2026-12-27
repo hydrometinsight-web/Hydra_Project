@@ -2,7 +2,7 @@
 
 // Fields of one symbol. The panel on the right and the card that opens with a right-click use the same ones.
 import { useEffect, useState } from 'react'
-import { MAX_SIZE, MIN_SIZE, SYM, TABLE_SRC, canSize, canStretch, type DItem, type PropKey, type TableSrc } from '@/lib/hydrocore/drawingModel'
+import { MAX_SIZE, MIN_SIZE, SYM, LEGEND_SRC, LIST_SRC, canSize, canStretch, isLegend, type DItem, type PropKey, type TableSrc, type Tbl } from '@/lib/hydrocore/drawingModel'
 import { Btn, Field, inputCls } from './ui'
 
 const PROPS: Record<'equipment' | 'valve' | 'instrument' | 'stream', [PropKey, string, string][]> = {
@@ -14,16 +14,20 @@ const PROPS: Record<'equipment' | 'valve' | 'instrument' | 'stream', [PropKey, s
 export const propsFor = (it: DItem) => { const c = SYM[it.sym].cat; return it.sym === 'stream_no' ? PROPS.stream : c === 'Valves' ? PROPS.valve : c === 'Instruments' ? PROPS.instrument : c === 'Fittings' || c === 'Annotation' ? [] : PROPS.equipment }
 export type Patch = (p: Partial<DItem>, key?: string) => void
 
-export function TagFields({ item, onItem, first }: { item: DItem; onItem: Patch; first?: React.Ref<HTMLInputElement> }) {
+export const TABLE_NAME: Record<TableSrc, string> = { equipment: 'Equipment', streams: 'Streams', lines: 'Lines', valves: 'Valves', instruments: 'Instruments', interlocks: 'Interlocks', holds: 'Holds', symbols: 'Symbols', bubbles: 'Instrument symbols', linetypes: 'Line types', letters: 'Instrument letters', fluids: 'Fluid codes', materials: 'Pipe material codes', sheets: 'Sheets' }
+export function TagFields({ item, onItem, first, codes }: { item: DItem; onItem: Patch; first?: React.Ref<HTMLInputElement>; codes?: string[][] }) {
   const def = SYM[item.sym]
   if (item.sym === 'text') return <Field label="Text"><textarea value={item.text || ''} onChange={(e) => onItem({ text: e.target.value.slice(0, 600) }, 'text')} rows={3} className={`${inputCls} h-auto py-1.5`} /></Field>
   if (item.sym === 'node') return null
   if (item.sym === 'autotable') {
-    const t = item.tbl ?? { src: 'equipment' as TableSrc }, name: Record<TableSrc, string> = { equipment: 'Equipment', streams: 'Streams', lines: 'Lines', valves: 'Valves', instruments: 'Instruments', interlocks: 'Interlocks', holds: 'Holds' }
+    const t: Tbl = item.tbl ?? { src: 'equipment' }, lg = isLegend(t.src), put = (p: Partial<Tbl>) => { const n = { ...t, ...p }; (Object.keys(n) as (keyof Tbl)[]).forEach((k) => { if (!n[k]) delete n[k] }); onItem({ tbl: n }) }
     return <>
-      <Field label="Table shows"><select value={t.src} onChange={(e) => onItem({ tbl: { ...t, src: e.target.value as TableSrc } })} className={inputCls}>{TABLE_SRC.map((k) => <option key={k} value={k}>{name[k]}</option>)}</select></Field>
-      <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!t.all} onChange={(e) => onItem({ tbl: e.target.checked ? { ...t, all: true } : { src: t.src } })} className="accent-[#93D419]" /> Include all sheets</label>
-      <p className="text-[11px] leading-relaxed text-slate-400">The table follows the drawing. Fill in the data under Lists.</p>
+      <Field label="Shows"><select value={t.src} onChange={(e) => { const src = e.target.value as TableSrc, { names: _n, ...r } = t; onItem({ tbl: { ...r, src, ...(isLegend(src) ? { all: true as const, list: true as const } : {}) } }) }} className={inputCls}>{(lg ? LEGEND_SRC : LIST_SRC).map((k) => <option key={k} value={k}>{TABLE_NAME[k]}</option>)}</select></Field>
+      {!lg && <Field label="Look"><select value={t.list ? 'list' : 'table'} onChange={(e) => put({ list: e.target.value === 'list' ? true : undefined })} className={inputCls}><option value="list">Plain list</option><option value="table">Table with all columns</option></select></Field>}
+      {(t.list || lg) && <Field label="Rows in each column"><input key={t.per} type="number" min={3} max={60} defaultValue={t.per ?? 10} onBlur={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 3 && v <= 60 && v !== t.per) put({ per: v }) }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} className={inputCls} /></Field>}
+      {!lg && <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!t.all} onChange={(e) => put({ all: e.target.checked ? true : undefined })} className="accent-[#93D419]" /> Include all sheets</label>}
+      {['letters', 'fluids', 'materials'].includes(t.src) && codes && codes.length > 0 && <div className="space-y-1.5 border-t border-[#1f2b45] pt-2.5"><div className="text-[11px] font-semibold text-slate-400">Your own wording</div>{codes.map(([c, v]) => <label key={c} className="flex items-center gap-2 text-xs text-slate-300"><span className="w-12 shrink-0 font-semibold">{c}</span><input key={v} defaultValue={v} aria-label={`Meaning of ${c}`} onBlur={(e) => { const x = e.target.value.trim().slice(0, 80); if (x === v) return; const n = { ...t.names, [c]: x }; if (!x) delete n[c]; put({ names: Object.keys(n).length ? n : undefined }) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); (e.target as HTMLInputElement).blur() } }} className={inputCls} /></label>)}</div>}
+      <p className="text-[11px] leading-relaxed text-slate-400">Follows the drawing by itself.</p>
     </>
   }
   return (

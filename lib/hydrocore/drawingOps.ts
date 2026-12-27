@@ -456,7 +456,7 @@ export function check(doc: DrawingDoc, kind: DrawingKind): Issue[] {
 
 /** Codes offered by the line number builder. */
 export const DN = ['15', '20', '25', '40', '50', '65', '80', '100', '150', '200', '250', '300', '350', '400', '450', '500', '600', '750', '900']
-export const FLUIDS: [string, string][] = [['PL', 'Process liquor'], ['SL', 'Slurry'], ['AC', 'Acid'], ['CA', 'Caustic'], ['OR', 'Organic'], ['RE', 'Reagent'], ['PW', 'Process water'], ['CW', 'Cooling water'], ['DW', 'Demineralised water'], ['ST', 'Steam'], ['CO', 'Condensate'], ['PA', 'Plant air'], ['IA', 'Instrument air'], ['GA', 'Gas'], ['VT', 'Vent'], ['DR', 'Drain']]
+export const FLUIDS: [string, string][] = [['PL', 'Process liquor'], ['SL', 'Slurry'], ['SO', 'Solids'], ['AC', 'Acid'], ['CA', 'Caustic'], ['OR', 'Organic'], ['RE', 'Reagent'], ['PW', 'Process water'], ['CW', 'Cooling water'], ['DW', 'Demineralised water'], ['ST', 'Steam'], ['CO', 'Condensate'], ['PA', 'Plant air'], ['IA', 'Instrument air'], ['GA', 'Gas'], ['VT', 'Vent'], ['DR', 'Drain']]
 export const MATS: [string, string][] = [['CS', 'Carbon steel'], ['SS304', 'Stainless 304L'], ['SS316', 'Stainless 316L'], ['DX', 'Duplex steel'], ['TI', 'Titanium'], ['HAST', 'Nickel alloy'], ['RL', 'Rubber-lined steel'], ['PTFE', 'PTFE-lined steel'], ['HDPE', 'HDPE'], ['PP', 'Polypropylene'], ['PVC', 'PVC or CPVC'], ['FRP', 'Fibreglass']]
 export const INS: [string, string][] = [['', 'None'], ['H', 'Hot insulation'], ['C', 'Cold insulation'], ['P', 'Personnel protection'], ['ET', 'Electric tracing'], ['ST', 'Steam tracing']]
 

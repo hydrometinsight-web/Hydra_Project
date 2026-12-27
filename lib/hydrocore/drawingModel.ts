@@ -222,8 +222,14 @@ export type DItem = { id: string; sym: string; x: number; y: number; rot: Rot; t
   /** Connector at the battery limit: the flow comes from or goes to something outside these drawings. */
   ext?: true
   /** What a table shows, and whether it covers this sheet or all sheets. */
-  tbl?: { src: TableSrc; all?: true } }
-export const TABLE_SRC = ['equipment', 'streams', 'lines', 'valves', 'instruments', 'interlocks', 'holds'] as const
+  tbl?: Tbl }
+export const LIST_SRC = ['equipment', 'streams', 'lines', 'valves', 'instruments', 'interlocks', 'holds'] as const
+/** Parts of a legend: what the drawing uses, on all its sheets */
+export const LEGEND_SRC = ['symbols', 'bubbles', 'linetypes', 'letters', 'fluids', 'materials', 'sheets'] as const
+export const TABLE_SRC = [...LIST_SRC, ...LEGEND_SRC] as const
+export const isLegend = (s: string) => (LEGEND_SRC as readonly string[]).includes(s)
+/** list: plain columns instead of a table, `per` rows in each. names: the user's own wording for a code */
+export type Tbl = { src: TableSrc; all?: true; list?: true; per?: number; names?: Record<string, string> }
 export type TableSrc = (typeof TABLE_SRC)[number]
 /** End of a line: a nozzle by number, or a free place on the symbol as a fraction of its own width and height. */
 export type LineEnd = { item: string; port: number; u?: number; v?: number }
@@ -445,7 +451,8 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind, customs: Custom
     const stretch = isCustomId(sym) || canStretch(sym), x = k(i.sx), y = stretch ? k(i.sy) : x
     return note ? {} : { ...(x !== 1 ? { sx: x } : {}), ...(y !== 1 ? { sy: y } : {}) }
   }
-  const tblOf = (v: unknown) => { const o = obj(v); return { src: TABLE_SRC.find((x) => x === o.src) ?? 'equipment', ...(o.all ? { all: true as const } : {}) } as DItem['tbl'] }
+  const namesOf = (v: unknown) => { const e = Object.entries(obj(v)).slice(0, 60).map(([k, x]) => [str(k, 12), str(x, 80)] as const).filter(([k, x]) => /^[\w/]+$/.test(k) && x); return e.length ? { names: Object.fromEntries(e) } : {} }
+  const tblOf = (v: unknown) => { const o = obj(v); return { src: TABLE_SRC.find((x) => x === o.src) ?? 'equipment', ...(o.all ? { all: true as const } : {}), ...(o.list ? { list: true as const } : {}), ...(o.per !== undefined ? { per: Math.round(dec(o.per, 3, 60)) } : {}), ...namesOf(o.names) } as DItem['tbl'] }
   const tagAt = (i: Record<string, unknown>) => (typeof i.tx === 'number' || typeof i.ty === 'number' ? { tx: num(i.tx, -600, 600), ty: num(i.ty, -600, 600) } : {})
   const items: DItem[] = (Array.isArray(r.items) ? r.items : []).slice(0, MAX_ITEMS).flatMap((i0) => {
     const i = i0 as Record<string, unknown>

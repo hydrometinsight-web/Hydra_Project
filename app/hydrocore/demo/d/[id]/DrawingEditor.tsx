@@ -5,14 +5,14 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { BalanceResult, Flowsheet } from '@/lib/hydrocore/flowsheet'
-import {
+import { type Sheet, type TableSrc, type Tbl,
   SYMBOLS, SYM, FRAME, canSize, canStretch, dId, emptyDrawing, TABLE_BOX, isCustomId, itemBox, nextTag, portXY, relAt, registerCustom, routeLine, sheetDims, sized,
   type Block, type Clip, type CustomSym, type DItem, type DLine, type DMark, type Drawing, type DrawingDoc, type DrawingKind, type Library, type LineEnd, type LineKind, type MarkColor, type MarkType, type Pt,
 } from '@/lib/hydrocore/drawingModel'
 import {
   NONE, alignItems, copySel, groupOf, insertInline, isInline, handlesFor, inBox, linePaths, markBox, mirrored, moveSel, nextSeq, oneItem, pasteClip, sizeItems, tagSpots, removeSel, rerouteAll, resizeItem, rotated, scaleSel, selBox, selCount, seqsOf, setGroup, tagsOf, toggle, turnItems, usualSpot, withGroups, type Handle, type Sel, flowKind,
 } from '@/lib/hydrocore/drawingOps'
-import { checkAll, labelSpots } from '@/lib/hydrocore/drawingPlus'
+import { checkAll, labelSpots, allLists, isLegendSheet, listFor } from '@/lib/hydrocore/drawingPlus'
 import { pfdFromFlowsheet, pidFromPfd } from '@/lib/hydrocore/drawingAuto'
 import { thinOut } from '@/lib/hydrocore/svgGeom'
 import { toDxf } from '@/lib/hydrocore/dxf'
@@ -59,7 +59,7 @@ let clipboard: Clip | null = null
 export type Linked = { fs: Flowsheet; result: BalanceResult } | null
 type Ref = { id: string; name: string }
 
-export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author, sheets, sheetId, sheetNo, onGoSheet, onPair, focus, others, loadDoc, doc, library, onLibrary, onSymbol, onPatchItem, onShow, onLogo, panel, onPanel, tabs }: {
+export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author, sheets, sheetId, sheetNo, onGoSheet, onPair, focus, others, loadDoc, doc, library, onLibrary, onSymbol, onPatchItem, onShow, onLogo, onLegend, everywhere, onEverywhere, onTotal, panel, onPanel, tabs }: {
   kind: DrawingKind
   /** The sheet tabs, shown under the drawing. */
   tabs?: React.ReactNode
@@ -92,7 +92,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   onSymbol: (c: CustomSym) => Promise<string | null>
   onPatchItem: (sheet: string, id: string, p: Partial<DItem>) => void
   onShow: (sheet: string, sel: Sel) => void
-  onLogo: (l?: string) => void
+  onLegend: () => void; everywhere: boolean; onEverywhere: () => void; onTotal: () => void; onLogo: (l?: string) => void
   panel: PanelTab | null
   onPanel: (p: PanelTab | null) => void
 }) {
@@ -318,6 +318,16 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     if (cut) { set(cut); setSel(oneItem(it.id)); setTool('select'); setNote('Placed in the pipe. Delete it and the pipe closes again.'); return }
     set({ ...d, items: [...d.items, it] })
     setSel(oneItem(it.id)); setTool('select'); setNote('')
+  }
+  const inserts = useMemo(() => {
+    const count = (l: Sheet[]) => new Map(allLists(l).map((x) => [x.id, x.rows.length])), here = count(doc.sheets.filter((x) => x.id === sheetId)), all = count(doc.sheets)
+    const names: [TableSrc, string][] = kind === 'pfd' ? [['equipment', 'Equipment'], ['streams', 'Streams'], ['holds', 'Holds']] : [['equipment', 'Equipment'], ['valves', 'Valves'], ['instruments', 'Instruments'], ['interlocks', 'Interlocks'], ['holds', 'Holds']]
+    return names.map(([id, name]) => ({ id, name, here: here.get(id as 'equipment') ?? 0, all: all.get(id as 'equipment') ?? 0 }))
+  }, [doc.sheets, sheetId, kind])
+  /** A list that follows the drawing, where there is room for it. */
+  function addTable(src: TableSrc, all: boolean) {
+    const { item, full } = listFor(doc.sheets, { ...d, id: sheetId, name: '' }, src, all)
+    set({ ...d, items: [...d.items, item] }); setSel(oneItem(item.id)); setTool('select'); setNote(full ? 'No free room for the list. Drag it to its place.' : 'Added. It follows the drawing.')
   }
   function addClip(c: Clip, at: Pt) {
     registerCustom((c.customs ?? []).filter((x) => !SYM[x.id]))
@@ -703,7 +713,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
             ? draft ? 'Click to add a bend (Shift: straight segment). Click a blue port or press Enter / double-click to finish. Esc cancels.' : 'Click a blue port or anywhere on the sheet to start a line.'
             : tool === 'mark' ? (markType === 'delta' ? 'Click to place a revision triangle.' : 'Drag on the sheet to draw. Shift keeps lines straight. Esc returns to Select.')
             : tool === 'hand' ? 'Drag to move the sheet. The mouse wheel zooms.'
-            : one && selItem ? (canStretch(selItem.sym) ? 'Drag a corner to resize, a side to stretch.' : 'Drag a corner to resize, or the tag to move it.') : count > 1 ? 'Drag a corner to resize everything together. Right-click for more actions.' : selLine ? 'Drag a blue corner to move the line.' : 'Right-click for properties. Space + drag moves the sheet.')
+            : one && selItem?.sym === 'autotable' ? 'Drag it to its place.' : one && selItem ? (canStretch(selItem.sym) ? 'Drag a corner to resize, a side to stretch.' : 'Drag a corner to resize, or the tag to move it.') : count > 1 ? 'Drag a corner to resize everything together. Right-click for more actions.' : selLine ? 'Drag a blue corner to move the line.' : 'Right-click for properties. Space + drag moves the sheet.')
   const start = { sources: kind === 'pfd' ? projects : pfds, source: kind === 'pfd' ? srcProject : srcPfd, onSource: kind === 'pfd' ? setSrcProject : setSrcPfd, onStart: () => { void (kind === 'pfd' ? generatePfd() : startFromPfd()) }, busy }
 
   return (
@@ -717,7 +727,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
           canUndo={past.current.length > 0} canRedo={future.current.length > 0} onUndo={undo} onRedo={redo}
           lists={!!panel && panel !== 'check'} checking={panel === 'check'} findings={findings} onLists={() => onPanel(panel && panel !== 'check' ? null : 'equipment')} onCheck={() => onPanel(panel === 'check' ? null : 'check')}
           zoom={zoom} onZoom={zoomBy} onFit={fit} onFitWidth={fitWidth} onFitDrawing={fitDrawing} empty={bare}
-          paper={d.size ?? 'A3'} onPdf={printPdf} sheets={doc.sheets.length} onPdfAll={printAll} onDxf={exportDxf} onSvg={exportSvg} onPng={exportPng}
+          paper={d.size ?? 'A3'} onPdf={printPdf} inserts={inserts} onInsert={addTable} legend={doc.sheets.some(isLegendSheet)} onLegend={onLegend} everywhere={everywhere} onEverywhere={onEverywhere} onTotal={onTotal} sheets={doc.sheets.length} onPdfAll={printAll} onDxf={exportDxf} onSvg={exportSvg} onPng={exportPng}
           count={count} items={items} title={title} isLine={!!selLine} grouped={grouped} canMirror={canMirror} canSize={sizable.length > 0}
           onRotate={() => turn(rotated)} onMirror={() => turn(mirrored)} onScale={scaleBy} onAlign={(a) => set(alignItems(d, sel.items, a))} onGroup={group}
           onRoute={straighten} onDuplicate={duplicate} onDelete={remove}
@@ -805,7 +815,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
             })()}
           </svg></div>
         </div>
-        {panel && <ListsPanel height={panelH} onHeight={(h) => { const v = Math.max(120, Math.min(Math.round(window.innerHeight * 0.6), Math.round(h))); setPanelH(v); remember('lists', String(v)) }} doc={doc} kind={kind} tab={panel} onTab={onPanel} onClose={() => onPanel(null)} fileBase={fileBase()} download={download}
+        {panel && <ListsPanel sheetId={sheetId} height={panelH} onHeight={(h) => { const v = Math.max(120, Math.min(Math.round(window.innerHeight * 0.6), Math.round(h))); setPanelH(v); remember('lists', String(v)) }} doc={doc} kind={kind} tab={panel} onTab={onPanel} onClose={() => onPanel(null)} fileBase={fileBase()} download={download}
           onShow={(s, x) => { if (s !== sheetId) onShow(s, x); else { setTool('select'); setSel(x); reveal(x) } }}
           onItem={(s, id, p) => (s === sheetId ? patchItem(id, p) : onPatchItem(s, id, p))}
           others={others} loadDoc={loadDoc} onPlace={(i) => { const b = freeSpot(SYM[i.sym].w, SYM[i.sym].h), n: DItem = { id: dId('i'), sym: i.sym, rot: 0, x: b.x, y: b.y, tag: i.tag, ...(i.text ? { text: i.text } : {}) }; set({ ...d, items: [...d.items, n] }); setTool('select'); setSel(oneItem(n.id)); setTimeout(() => reveal(oneItem(n.id)), 0) }} />}
@@ -814,7 +824,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
         </div>
       </section>
 
-      <Inspector
+      <Inspector codes={selItem?.sym === 'autotable' ? tables.get(selItem.id)?.rows : undefined}
         open={side} onOpen={(on) => { setSide(on); remember('side', on ? '1' : '0') }} start={start} table={!!d.table} onTable={(table) => set({ ...d, table })}
         kind={kind} d={d} sel={sel} count={count} item={selItem} line={selLine} mark={selMark}
         onItem={(p, k) => selItem && patchItem(selItem.id, p, k)} onLine={(p, k) => selLine && patchLine(selLine.id, p, k)} onMark={(p, k) => selMark && patchMark(selMark.id, p, k)}

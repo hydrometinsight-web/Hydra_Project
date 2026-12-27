@@ -34,12 +34,12 @@ function grouped(issues: Issue[]): Group[] {
 }
 
 // Going to another sheet mounts the panel again: search and open note stay as they were
-let left: { tab: PanelTab | ''; q: string; openAt: number } = { tab: '', q: '', openAt: -1 }
+let left: { tab: PanelTab | ''; q: string; openAt: number; mine: boolean } = { tab: '', q: '', openAt: -1, mine: false }
 
 /** Lists and drawing check, docked under the sheet so a row can be found on the drawing. */
-export default function ListsPanel({ doc, kind, tab, onTab, onClose, onShow, onItem, fileBase, download, height, onHeight, others, loadDoc, onPlace }: {
+export default function ListsPanel({ sheetId, doc, kind, tab, onTab, onClose, onShow, onItem, fileBase, download, height, onHeight, others, loadDoc, onPlace }: {
   others: { id: string; name: string }[]; loadDoc: (id: string) => Promise<DrawingDoc | null>; onPlace: (i: DItem) => void
-  height: number; onHeight: (h: number) => void
+  sheetId: string; height: number; onHeight: (h: number) => void
   doc: DrawingDoc; kind: DrawingKind; tab: PanelTab; onTab: (t: PanelTab) => void; onClose: () => void
   onShow: (sheet: string, sel: Sel) => void; onItem: (sheet: string, id: string, p: Partial<DItem>) => void
   fileBase: string; download: (b: Blob, name: string) => void
@@ -49,10 +49,11 @@ export default function ListsPanel({ doc, kind, tab, onTab, onClose, onShow, onI
   const bal = useMemo(() => (kind === 'pfd' ? doc.sheets.flatMap(balance) : []), [doc.sheets, kind])
   const sname = (id: string) => doc.sheets.find((s) => s.id === id)?.name ?? ''
   const cur = all.find((l) => l.id === tab), groups = useMemo(() => grouped(issues), [issues])
+  const [mine, setMine] = useState(() => left.mine)
   const [q, setQ] = useState(() => (left.tab === tab ? left.q : '')), [openAt, setOpenAt] = useState(() => (left.tab === tab ? left.openAt : -1))
   useEffect(() => { if (left.tab !== tab) { setQ(''); setOpenAt(-1) } }, [tab])
-  useEffect(() => { left = { tab, q, openAt } }, [tab, q, openAt])
-  const ql = q.trim().toLowerCase(), rows = cur ? (ql ? cur.rows.filter((r) => r.cells.some((c) => c.toLowerCase().includes(ql))) : cur.rows) : []
+  useEffect(() => { left = { tab, q, openAt, mine } }, [tab, q, openAt, mine])
+  const ql = q.trim().toLowerCase(), scoped = cur ? (mine ? cur.rows.filter((r) => r.sheet === sheetId) : cur.rows) : [], rows = ql ? scoped.filter((r) => r.cells.some((c) => c.toLowerCase().includes(ql))) : scoped
   const item = (sheet: string, id: string) => doc.sheets.find((s) => s.id === sheet)?.items.find((i) => i.id === id)
   const save = (sheet: string, id: string, key: PropKey | 'tag' | 'text', v: string) => {
     const it = item(sheet, id)
@@ -76,7 +77,7 @@ export default function ListsPanel({ doc, kind, tab, onTab, onClose, onShow, onI
         <ToolBtn on={tab === 'compare'} onClick={() => onTab('compare')} title={`Compare the equipment with a ${kind === 'pfd' ? 'P&ID' : 'PFD'}`}>Compare with {kind === 'pfd' ? 'P&ID' : 'PFD'}</ToolBtn>
         <ToolBtn on={tab === 'check'} onClick={() => onTab('check')}>Check{groups.length ? ` ${groups.length}` : ''}</ToolBtn>
         <span className="ml-auto" />{cur && cur.rows.length > 8 && <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQ(''); e.stopPropagation() }} placeholder={`Search ${cur.title.toLowerCase()}…`} aria-label="Search this list" className={`${inputCls} !h-7 !w-36`} />}<ToolBtn accent onClick={excel} title="Export all lists and the check to one Excel workbook">Excel</ToolBtn>
-        <button type="button" onClick={() => { left = { tab: '', q: '', openAt: -1 }; onClose() }} aria-label="Close the lists" className="h-7 w-7 rounded-md text-base text-slate-300 hover:bg-white/10">×</button>
+        <button type="button" onClick={() => { left = { tab: '', q: '', openAt: -1, mine: false }; onClose() }} aria-label="Close the lists" className="h-7 w-7 rounded-md text-base text-slate-300 hover:bg-white/10">×</button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto" style={thinScroll}>
         {cur ? (
@@ -106,7 +107,10 @@ export default function ListsPanel({ doc, kind, tab, onTab, onClose, onShow, onI
           </ul>
         )}
       </div>
-      {cur?.hint && <p className="border-t border-[#1f2b45] px-3 py-1.5 text-[11px] text-slate-400">{cur.hint}</p>}
+      {cur && (doc.sheets.length > 1 || cur.hint) && <div className="flex items-center gap-3 border-t border-[#1f2b45] px-3 py-1 text-[11px] text-slate-400">
+        {doc.sheets.length > 1 && <span role="group" aria-label="Which sheets" className="flex shrink-0 rounded-md border border-[#1f2b45] p-0.5">{([[false, `All sheets ${cur.rows.length}`], [true, `This sheet ${cur.rows.filter((r) => r.sheet === sheetId).length}`]] as [boolean, string][]).map(([v, t]) => <button key={t} type="button" aria-pressed={mine === v} onClick={() => setMine(v)} className={`rounded px-2 py-0.5 font-semibold ${mine === v ? 'bg-[#1a2744] text-[#93D419]' : 'text-slate-300 hover:text-white'}`}>{t}</button>)}</span>}
+        {cur.hint && <span className="min-w-0 truncate">{cur.hint}</span>}
+      </div>}
       {tab === 'balance' && <p className="border-t border-[#1f2b45] px-3 py-1.5 text-[11px] text-slate-400">Total mass has to match. Single metals may differ, because reactions move them between streams. Units joined without a stream number are taken together. Utilities are left out.</p>}
       {tab === 'check' && <p className="border-t border-[#1f2b45] px-3 py-1.5 text-[11px] text-slate-400">The check looks at drawing rules only. It does not replace an engineering or safety review.</p>}
     </div>

@@ -4,7 +4,7 @@
 import { useMemo } from 'react'
 import { FRAME, SYM, itemBox, sheetDims, type DItem, type DLine, type Drawing, type DrawingDoc, type DrawingKind, type Sheet } from '@/lib/hydrocore/drawingModel'
 import { linePaths, tagSpots, type TagSpot } from '@/lib/hydrocore/drawingOps'
-import { TABLE_ROW, labelSpots, tableOf, tableWidths } from '@/lib/hydrocore/drawingPlus'
+import { TABLE_ROW, labelSpots, listLayout, sizeOfTable, tableOf, tableWidths, type Table } from '@/lib/hydrocore/drawingPlus'
 import { Frame, LINE_STYLE, MarkView, RevTable, TitleBlockView, lineMarks } from './SheetParts'
 import { INK, PAPER, PlacedSymbol } from './Symbols'
 
@@ -22,10 +22,10 @@ export function LineInk({ l, path, spot }: { l: DLine; path?: string; spot?: Tag
   )
 }
 
-export type Tables = (it: DItem) => ReturnType<typeof tableOf>
-export function ItemInk({ it, spot, sheetName, flowIn, table }: { it: DItem; spot?: TagSpot; sheetName?: string; flowIn?: boolean; table?: ReturnType<typeof tableOf> }) {
+export type Tables = (it: DItem) => Table
+export function ItemInk({ it, spot, sheetName, flowIn, table }: { it: DItem; spot?: TagSpot; sheetName?: string; flowIn?: boolean; table?: Table }) {
   const s = SYM[it.sym], b = itemBox(it), valve = s.cat === 'Valves' || s.cat === 'Fittings'
-  if (it.sym === 'autotable') return table ? <TableInk x={it.x} y={it.y} t={table} /> : null
+  if (it.sym === 'autotable') return table ? table.list ? <ListInk x={it.x} y={it.y} t={table} /> : <TableInk x={it.x} y={it.y} t={table} /> : null
   return (
     <>
       <PlacedSymbol it={it} />
@@ -44,8 +44,28 @@ export function ItemInk({ it, spot, sheetName, flowIn, table }: { it: DItem; spo
   )
 }
 
-export function tableSize(t: ReturnType<typeof tableOf>) { return { w: Math.max(t.title.length * 8, tableWidths(t).reduce((a, b) => a + b, 0)), h: 22 + TABLE_ROW * (Math.max(1, t.rows.length) + 1) } }
-function TableInk({ x, y, t }: { x: number; y: number; t: ReturnType<typeof tableOf> }) {
+export const tableSize = sizeOfTable
+/** Plain columns, as in a legend: a picture or a code, then what it means. */
+function ListInk({ x, y, t }: { x: number; y: number; t: Table }) {
+  const { ws, row, col, per, big } = listLayout(t), at = (i: number) => ws.slice(0, i).reduce((a, b) => a + b, 0)
+  return (
+    <g>
+      <text x={x} y={y + 12} fontSize={12} fill={INK}>{t.title.toUpperCase()}</text>
+      {t.rows.map((r, k) => {
+        const X = x + Math.floor(k / per) * col, Y = y + 26 + (k % per) * row, m = Y + row / 2, id = t.syms?.[k], kind = t.kinds?.[k]
+        return (
+          <g key={k}>
+            {id && (() => { const s = SYM[id], [mw, mh] = big ? [72, 54] : [48, 30], z = Math.min(1, mw / s.w, mh / s.h); return <PlacedSymbol it={{ id: `lg${k}`, sym: id, rot: 0, x: X + mw / 2 - (s.w * z) / 2, y: m - (s.h * z) / 2, tag: '', sx: z, sy: z }} /> })()}
+            {kind && <><path d={`M${X} ${m}H${X + 68}`} fill="none" stroke={INK} strokeWidth={LINE_STYLE[kind].w} strokeDasharray={LINE_STYLE[kind].dash} />{LINE_STYLE[kind].mark && lineMarks([{ x: X, y: m }, { x: X + 68, y: m }], LINE_STYLE[kind].mark!)}</>}
+            {r.map((c, i) => c && <text key={i} x={X + at(i)} y={m + 4} fontSize={11} fill={INK}>{c.length > 90 ? `${c.slice(0, 89)}…` : c}</text>)}
+          </g>
+        )
+      })}
+      {!t.rows.length && <text x={x} y={y + 36} fontSize={11} fill="#6b7280">Nothing on the drawing for this list yet</text>}
+    </g>
+  )
+}
+function TableInk({ x, y, t }: { x: number; y: number; t: Table }) {
   const ws = tableWidths(t), { w, h } = tableSize(t), xs = ws.map((_, i) => x + ws.slice(0, i).reduce((a, b) => a + b, 0)), y0 = y + 20
   return (
     <g>
