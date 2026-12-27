@@ -116,7 +116,7 @@ export function TitleBlockView({ w, h, t, kind, project, sheetNo, logo, size }: 
   return (
     <g data-layer="FRAME">
       {logo && <><rect x={x} y={y} width={LOGO_W} height={64} fill={PAPER} stroke={INK} strokeWidth={1} /><image href={logo} x={x + 6} y={y + 6} width={LOGO_W - 12} height={52} preserveAspectRatio="xMidYMid meet" /></>}
-      {cell(x1, y, w1 * 0.55, 26, 'PREPARED WITH', 'HydroMetInsight · HydroCore')}
+      {cell(x1, y, w1 * 0.55, 26, 'PREPARED WITH', '')}
       {cell(x1 + w1 * 0.55, y, w1 * 0.45, 26, 'CLIENT', (t.client || project || '').slice(0, logo ? 21 : 28))}
       {cell(x1, y + 26, w1, 38, kind === 'pfd' ? 'TITLE · PROCESS FLOW DIAGRAM' : 'TITLE · PIPING AND INSTRUMENTATION DIAGRAM', t.title.slice(0, 40), true)}
       {cell(x, y + 64, TB_W * 0.42, 28, 'DRAWING NO.', t.number)}
