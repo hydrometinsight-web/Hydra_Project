@@ -315,6 +315,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
         everywhere={everywhere}
         onEverywhere={onEverywhere}
         onTotal={onTotal}
+        onVersions={() => setVersions(true)}
         panel={panel}
         onPanel={setPanel}
         linked={fs && result ? { fs, result } : null}

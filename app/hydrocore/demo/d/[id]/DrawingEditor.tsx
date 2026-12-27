@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { BalanceResult, Flowsheet } from '@/lib/hydrocore/flowsheet'
-import { type Sheet, type TableSrc, type Tbl,
+import { lineNoText, type LineNo, type Sheet, type TableSrc, type Tbl,
   SYMBOLS, SYM, FRAME, canSize, canStretch, dId, emptyDrawing, TABLE_BOX, isCustomId, itemBox, nextTag, portXY, relAt, registerCustom, routeLine, sheetDims, sized,
   type Block, type Clip, type CustomSym, type DItem, type DLine, type DMark, type Drawing, type DrawingDoc, type DrawingKind, type Library, type LineEnd, type LineKind, type MarkColor, type MarkType, type Pt,
 } from '@/lib/hydrocore/drawingModel'
@@ -26,7 +26,7 @@ import Palette from './Palette'
 import Inspector, { type SheetInfo } from './Inspector'
 import ListsPanel, { type PanelTab } from './ListsPanel'
 import SymbolDesigner from './SymbolDesigner'
-import Toolbar, { type Tool } from './Toolbar'
+import Toolbar, { RIBBON_SYMBOLS, type Tool } from './Toolbar'
 import ContextCard, { type Act } from './ContextCard'
 
 export type { SheetInfo }
@@ -59,7 +59,8 @@ let clipboard: Clip | null = null
 export type Linked = { fs: Flowsheet; result: BalanceResult } | null
 type Ref = { id: string; name: string }
 
-export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author, sheets, sheetId, sheetNo, onGoSheet, onPair, focus, others, loadDoc, doc, library, onLibrary, onSymbol, onPatchItem, onShow, onLogo, onLegend, everywhere, onEverywhere, onTotal, panel, onPanel, tabs }: {
+export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author, sheets, sheetId, sheetNo, onGoSheet, onPair, focus, others, loadDoc, doc, library, onLibrary, onSymbol, onPatchItem, onShow, onLogo, onLegend, everywhere, onEverywhere, onTotal, onVersions, panel, onPanel, tabs }: {
+  onVersions: () => void
   kind: DrawingKind
   /** The sheet tabs, shown under the drawing. */
   tabs?: React.ReactNode
@@ -121,6 +122,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   const [note, setNote] = useState('')
   // A message makes room for the tip again after a while
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(''), 7000); return () => clearTimeout(t) }, [note])
+  useEffect(() => { if (tool === 'line' || tool === 'mark' || tool === 'text') setNote('') }, [tool])
   const [side, setSide] = useState(() => { try { return localStorage.getItem('hc-draw-side') !== '0' } catch { return true } })
   const [space, setSpace] = useState(false)
   const past = useRef<Drawing[]>([])
@@ -302,7 +304,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   }
   // The quick row keeps its order. A symbol that is not in it yet takes the first place, the last one leaves
   const [quick, setQuick] = useState<string[]>(() => { const std = kind === 'pid' ? ['v_ball', 'v_gate', 'v_check', 'v_control', 'i_field', 'i_dcs', 'pump'] : ['tank_agitated', 'tank', 'pump', 'filter_press', 'hx', 'stream_no', 'offpage']; try { const got: string[] = JSON.parse(localStorage.getItem(`hc-draw-quick-${kind}`) ?? '[]'); return [...got, ...std].filter((x, n, z) => SYM[x] && z.indexOf(x) === n).slice(0, 7) } catch { return std } })
-  const used = (sym: string) => { if (sym === 'text' || sym === 'node' || quick.includes(sym) || SYM[sym]?.shapes) return; const n = [sym, ...quick].slice(0, 7); setQuick(n); remember(`quick-${kind}`, JSON.stringify(n)) }
+  const used = (sym: string) => { if (sym === 'text' || sym === 'node' || RIBBON_SYMBOLS(kind).includes(sym) || quick.includes(sym) || SYM[sym]?.shapes) return; const n = [sym, ...quick].slice(0, 7); setQuick(n); remember(`quick-${kind}`, JSON.stringify(n)) }
   function place(sym: string, at?: Pt) {
     used(sym)
     const s = SYM[sym]
@@ -725,13 +727,14 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
         <Toolbar kind={kind} tool={tool} onTool={(t) => { setTool(t); if (t !== 'line') setDraft(null) }}
           lineKind={lineKind} onLineKind={setLineKind} markType={markType} onMarkType={setMarkType} markColor={markColor} onMarkColor={setMarkColor}
           canUndo={past.current.length > 0} canRedo={future.current.length > 0} onUndo={undo} onRedo={redo}
-          lists={!!panel && panel !== 'check'} checking={panel === 'check'} findings={findings} onLists={() => onPanel(panel && panel !== 'check' ? null : 'equipment')} onCheck={() => onPanel(panel === 'check' ? null : 'check')}
+          panel={panel} onPanel={onPanel} findings={findings} onVersions={onVersions}
+          symbolsOpen={pal.open} onSymbols={() => { const on = !pal.open; setPal({ open: on, pinned: on }); remember('pin', on ? '1' : '0') }} sideOpen={side} onSide={() => { setSide(!side); remember('side', side ? '0' : '1') }} onOwnSymbol={() => setDesign({})}
           zoom={zoom} onZoom={zoomBy} onFit={fit} onFitWidth={fitWidth} onFitDrawing={fitDrawing} empty={bare}
           paper={d.size ?? 'A3'} onPdf={printPdf} inserts={inserts} onInsert={addTable} legend={doc.sheets.some(isLegendSheet)} onLegend={onLegend} everywhere={everywhere} onEverywhere={onEverywhere} onTotal={onTotal} sheets={doc.sheets.length} onPdfAll={printAll} onDxf={exportDxf} onSvg={exportSvg} onPng={exportPng}
-          count={count} items={items} title={title} isLine={!!selLine} grouped={grouped} canMirror={canMirror} canSize={sizable.length > 0}
+          count={count} items={items} line={selLine ? { kind: selLine.kind, pipe: flowKind(selLine.kind), no: selLine.no, label: selLine.label } : null} onSetLine={(k) => patchLine(selLine!.id, { kind: k })} onNo={(c) => { const n: LineNo = { dn: '', fluid: '', seq: '', mat: '', ins: '', ...selLine!.no, ...c }; if (!n.seq) n.seq = nextSeq(doc.sheets); patchLine(selLine!.id, { no: n, label: lineNoText(n) }) }} grouped={grouped} canMirror={canMirror} canSize={sizable.length > 0}
           onRotate={() => turn(rotated)} onMirror={() => turn(mirrored)} onScale={scaleBy} onAlign={(a) => set(alignItems(d, sel.items, a))} onGroup={group}
           onRoute={straighten} onDuplicate={duplicate} onDelete={remove}
-          {...start} quick={quick} pipe={!!selLine && flowKind(selLine.kind)} onAdd={(id) => place(id)} tip={note || tip} said={!!note} />
+          {...start} recent={quick.filter((x) => !RIBBON_SYMBOLS(kind).includes(x)).slice(0, 3)} onAdd={(id) => place(id)} tip={note || tip} said={!!note} />
 
         <div ref={boxRef} onContextMenu={onMenu} className="flex min-h-0 flex-1 overflow-auto bg-[#0b1220]" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }}
           onDragOver={(e) => { if (e.dataTransfer.types.includes('text/hc-sym')) e.preventDefault() }}
