@@ -1,8 +1,8 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { DItem, DrawingDoc, DrawingKind, PropKey } from '@/lib/hydrocore/drawingModel'
-import { NONE, type Sel } from '@/lib/hydrocore/drawingOps'
+import { NONE, type Issue, type Sel } from '@/lib/hydrocore/drawingOps'
 import { allLists, balance, checkAll, compareDocs, type Balance, type Diff, type MoreId } from '@/lib/hydrocore/drawingPlus'
 import { toXlsx } from '@/lib/hydrocore/xlsx'
 import { ToolBtn, inputCls, thinScroll } from './ui'
@@ -10,6 +10,31 @@ import { ToolBtn, inputCls, thinScroll } from './ui'
 export type PanelTab = MoreId | 'check' | 'balance' | 'compare'
 const DOT = { error: 'bg-red-400', warn: 'bg-amber-400', info: 'bg-sky-400' }
 const WORD = { error: 'Error', warn: 'Warning', info: 'Note' }
+
+// The same note about several places is shown once and opens into its places.
+type Group = { text: string; note?: string; level: Issue['level']; list: Issue[] }
+const SAME: [RegExp, (n: number, sum: number) => string][] = [
+  [/^Connector .* is not linked to a sheet$/, (n) => `${n} connectors are not linked to a sheet`],
+  [/^\d+ process lines? (has|have) no line number$/, (_, s) => `${s} process lines have no line number`],
+  [/^\d+ interlocks? (has|have) no action written$/, (_, s) => `${s} interlocks have no action written`],
+  [/ is fed straight from /, (n) => `${n} filter presses have no buffer tank in front`],
+  [/^Title block: /, (n) => `Title block is not complete on ${n} sheets`],
+]
+function grouped(issues: Issue[]): Group[] {
+  const out: Group[] = [], at = new Map<number, Group>()
+  for (const i of issues) {
+    const k = i.level === 'info' ? SAME.findIndex(([re]) => re.test(i.text)) : -1, g = at.get(k)
+    if (k >= 0 && g) { g.list.push(i); continue }
+    const n: Group = { text: i.text, note: i.note, level: i.level, list: [i] }
+    out.push(n)
+    if (k >= 0) at.set(k, n)
+  }
+  at.forEach((g, k) => { if (g.list.length > 1) g.text = SAME[k][1](g.list.length, g.list.reduce((s, x) => s + (parseInt(x.text) || 0), 0)) })
+  return out
+}
+
+// Going to another sheet mounts the panel again: search and open note stay as they were
+let left: { tab: PanelTab | ''; q: string; openAt: number } = { tab: '', q: '', openAt: -1 }
 
 /** Lists and drawing check, docked under the sheet so a row can be found on the drawing. */
 export default function ListsPanel({ doc, kind, tab, onTab, onClose, onShow, onItem, fileBase, download, height, onHeight, others, loadDoc, onPlace }: {
@@ -23,9 +48,11 @@ export default function ListsPanel({ doc, kind, tab, onTab, onClose, onShow, onI
   const issues = useMemo(() => checkAll(doc, kind), [doc, kind])
   const bal = useMemo(() => (kind === 'pfd' ? doc.sheets.flatMap(balance) : []), [doc.sheets, kind])
   const sname = (id: string) => doc.sheets.find((s) => s.id === id)?.name ?? ''
-  const cur = all.find((l) => l.id === tab)
-  const n = { error: 0, warn: 0, info: 0 }
-  for (const i of issues) n[i.level]++
+  const cur = all.find((l) => l.id === tab), groups = useMemo(() => grouped(issues), [issues])
+  const [q, setQ] = useState(() => (left.tab === tab ? left.q : '')), [openAt, setOpenAt] = useState(() => (left.tab === tab ? left.openAt : -1))
+  useEffect(() => { if (left.tab !== tab) { setQ(''); setOpenAt(-1) } }, [tab])
+  useEffect(() => { left = { tab, q, openAt } }, [tab, q, openAt])
+  const ql = q.trim().toLowerCase(), rows = cur ? (ql ? cur.rows.filter((r) => r.cells.some((c) => c.toLowerCase().includes(ql))) : cur.rows) : []
   const item = (sheet: string, id: string) => doc.sheets.find((s) => s.id === sheet)?.items.find((i) => i.id === id)
   const save = (sheet: string, id: string, key: PropKey | 'tag' | 'text', v: string) => {
     const it = item(sheet, id)
@@ -44,35 +71,37 @@ export default function ListsPanel({ doc, kind, tab, onTab, onClose, onShow, onI
         onPointerDown={(e) => { const el = e.currentTarget, y0 = e.clientY; e.preventDefault(); el.setPointerCapture(e.pointerId); const mv = (q: PointerEvent) => onHeight(height + y0 - q.clientY), up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up) }; el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up) }}><span className="mt-0.5 h-1 w-10 rounded-full bg-slate-600" /></div>
       <div className="flex flex-wrap items-center gap-1 border-b border-[#1f2b45] px-2 py-1.5 text-xs">
         {all.map((l) => <ToolBtn key={l.id} on={tab === l.id} onClick={() => onTab(l.id)}>{l.title} {l.rows.length}</ToolBtn>)}
+        <span aria-hidden="true" className="mx-1 h-5 w-px bg-[#1f2b45]" />
         {kind === 'pfd' && <ToolBtn on={tab === 'balance'} onClick={() => onTab('balance')} title="Mass in and out of each unit, from the stream data">Balance</ToolBtn>}
         <ToolBtn on={tab === 'compare'} onClick={() => onTab('compare')} title={`Compare the equipment with a ${kind === 'pfd' ? 'P&ID' : 'PFD'}`}>Compare with {kind === 'pfd' ? 'P&ID' : 'PFD'}</ToolBtn>
-        <ToolBtn on={tab === 'check'} onClick={() => onTab('check')}>Check{issues.length ? ` ${issues.length}` : ''}</ToolBtn>
-        <span className="ml-auto" /><ToolBtn accent onClick={excel} title="All lists and the check in one workbook">Export to Excel</ToolBtn>
-        <button type="button" onClick={onClose} aria-label="Close the lists" className="h-7 w-7 rounded-md text-base text-slate-300 hover:bg-white/10">×</button>
+        <ToolBtn on={tab === 'check'} onClick={() => onTab('check')}>Check{groups.length ? ` ${groups.length}` : ''}</ToolBtn>
+        <span className="ml-auto" />{cur && cur.rows.length > 8 && <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQ(''); e.stopPropagation() }} placeholder={`Search ${cur.title.toLowerCase()}…`} aria-label="Search this list" className={`${inputCls} !h-7 !w-36`} />}<ToolBtn accent onClick={excel} title="Export all lists and the check to one Excel workbook">Excel</ToolBtn>
+        <button type="button" onClick={() => { left = { tab: '', q: '', openAt: -1 }; onClose() }} aria-label="Close the lists" className="h-7 w-7 rounded-md text-base text-slate-300 hover:bg-white/10">×</button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto" style={thinScroll}>
         {cur ? (
           <table className="w-full text-left text-xs">
             <thead><tr className="text-slate-400">{cur.head.map((h) => <th key={h} className="sticky top-0 whitespace-nowrap bg-[#111c33] px-2.5 py-2 font-semibold">{h}</th>)}<th className="sticky top-0 bg-[#111c33]" /></tr></thead>
             <tbody>
-              {cur.rows.map((r, k0) => (
+              {rows.map((r, k0) => (
                 <tr key={`${r.sheet}:${r.id}:${k0}`} className="border-t border-[#1f2b45] hover:bg-white/5">
                   {r.cells.map((c, i) => { const k = r.edit[i]; return <td key={i} className="px-1 py-0.5">{k ? <input aria-label={`${cur.head[i]} of ${r.cells[0] || 'untagged'}`} key={c} defaultValue={c} onBlur={(e) => save(r.sheet, r.id, k, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} className={`h-7 w-full min-w-[80px] rounded border border-transparent bg-transparent px-1.5 text-white hover:border-[#1f2b45] focus:border-[#93D419] focus:outline-none ${i === 0 ? 'font-bold' : ''}`} /> : <span className={`block whitespace-nowrap px-1.5 ${i === 0 ? 'font-bold text-white' : 'text-slate-300'}`}>{c || '–'}</span>}</td> })}
                   <td className="px-2 text-right"><button type="button" onClick={() => onShow(r.sheet, r.kind === 'item' ? { ...NONE, items: [r.id] } : { ...NONE, lines: [r.id] })} className="font-semibold text-[#93D419] hover:underline">Show</button></td>
                 </tr>
               ))}
-              {!cur.rows.length && <tr><td colSpan={10} className="px-3 py-6 text-center text-slate-400">Nothing on the drawing for this list yet.</td></tr>}
+              {!rows.length && <tr><td colSpan={10} className="px-3 py-6 text-center text-slate-400">{ql ? `Nothing found for “${q.trim()}”.` : 'Nothing on the drawing for this list yet.'}</td></tr>}
             </tbody>
           </table>
         ) : tab === 'balance' ? <BalanceTable rows={bal} sname={sname} onShow={onShow} /> : tab === 'compare' ? <Compare doc={doc} kind={kind} others={others} loadDoc={loadDoc} onShow={onShow} onPlace={onPlace} sname={sname} /> : (
           <ul className="divide-y divide-[#1f2b45]">
-            {issues.map((i, k) => (
-              <li key={k}><button type="button" onClick={() => onShow(i.sheet, i.sel)} className="flex w-full items-start gap-3 px-3 py-2 text-left hover:bg-white/5">
-                <span aria-hidden="true" className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${DOT[i.level]}`} /><span className="w-14 shrink-0 text-xs text-slate-400">{WORD[i.level]}</span>
-                <span className="min-w-0 flex-1 text-xs"><b className="font-semibold text-white">{i.text}</b>{i.note && <span className="ml-2 text-slate-400">{i.note}</span>}</span>
-                <span className="shrink-0 text-xs text-slate-400">{doc.sheets.find((s) => s.id === i.sheet)?.name}</span>
-              </button></li>
-            ))}
+            {groups.map((g, k) => { const many = g.list.length > 1, on = openAt === k; return (
+              <li key={k}><button type="button" aria-expanded={many ? on : undefined} onClick={() => (many ? setOpenAt(on ? -1 : k) : onShow(g.list[0].sheet, g.list[0].sel))} className="flex w-full items-start gap-3 px-3 py-2 text-left text-xs hover:bg-white/5">
+                <span aria-hidden="true" className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${DOT[g.level]}`} /><span className="w-14 shrink-0 text-slate-400">{WORD[g.level]}</span>
+                <span className="min-w-0 flex-1"><b className="font-semibold text-white">{g.text}</b>{g.note && <span className="ml-2 text-slate-400">{g.note}</span>}</span>
+                {many ? <span className="shrink-0 font-semibold text-[#93D419]">{on ? 'Close' : `Show all ${g.list.length}`}</span> : <span className="shrink-0 text-slate-400">{sname(g.list[0].sheet)}</span>}
+              </button>
+              {many && on && <ul className="pb-2">{g.list.map((i, j) => <li key={j}><button type="button" onClick={() => onShow(i.sheet, i.sel)} className="flex w-full items-center gap-3 py-1.5 pl-[106px] pr-3 text-left text-xs text-slate-300 hover:bg-white/5 hover:text-white"><span className="min-w-0 flex-1">{i.text}</span><span className="shrink-0 text-slate-400">{sname(i.sheet)}</span></button></li>)}</ul>}</li>
+            ) })}
             {!issues.length && <li className="px-3 py-6 text-center text-xs text-slate-300">No findings. Tags, line ends, control valves and sheet links are in order.</li>}
           </ul>
         )}

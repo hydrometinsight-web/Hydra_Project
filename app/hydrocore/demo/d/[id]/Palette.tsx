@@ -12,7 +12,7 @@ import { Btn, thinScroll } from './ui'
 type Tab = SymCat | 'mine' | 'blocks' | 'search'
 const ICON: Record<SymCat, IconName> = { 'Vessels & tanks': 'vessels', 'Separation': 'separation', 'Size reduction & handling': 'solids', 'Hydromet units': 'hydromet', 'Pumps & machines': 'pumps', 'Heat transfer': 'heat', 'Valves': 'valves', 'Instruments': 'instruments', 'Fittings': 'fittings', 'Annotation': 'notes' }
 
-function Thumb({ s, big }: { s: SymDef; big?: boolean }) {
+export function Thumb({ s, big }: { s: SymDef; big?: boolean }) {
   const W = big ? 88 : 44, H = big ? 62 : 40, k = Math.min((W - 8) / s.w, (H - 4) / s.h, 1)
   return (
     <svg width={W} height={H} viewBox={`${-(W / k - s.w) / 2} ${-(H / k - s.h) / 2} ${W / k} ${H / k}`} aria-hidden="true">
@@ -98,7 +98,7 @@ export default function Palette({ open, pinned, onOpen, onPinned, kind, symbols,
           </div>
         ) : (
           tab === 'Hydromet units' && !ql ? <div className="space-y-3">{HYDRO_SUBS.map((h) => <section key={h}><h3 className="mb-1.5 px-1 text-[11px] font-semibold text-slate-300">{h}</h3><div className="grid grid-cols-2 gap-1.5">{list.filter((s) => s.sub === h).map((s) => tile(s, true))}</div></section>)}</div>
-          : <div className="grid grid-cols-3 gap-1.5">{list.map((s) => tile(s))}{!list.length && <p className="col-span-3 px-1 py-4 text-center text-xs text-slate-500">No symbols match.</p>}</div>
+          : <div className="grid grid-cols-3 gap-1.5">{list.map((s) => tile(s))}{!list.length && <p className="col-span-3 px-1 py-4 text-center text-xs text-slate-400">No symbols match.</p>}</div>
         )}
       </div>
     </aside>}

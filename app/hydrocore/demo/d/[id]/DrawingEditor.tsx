@@ -10,7 +10,7 @@ import {
   type Block, type Clip, type CustomSym, type DItem, type DLine, type DMark, type Drawing, type DrawingDoc, type DrawingKind, type Library, type LineEnd, type LineKind, type MarkColor, type MarkType, type Pt,
 } from '@/lib/hydrocore/drawingModel'
 import {
-  NONE, alignItems, copySel, groupOf, insertInline, isInline, handlesFor, inBox, linePaths, markBox, mirrored, moveSel, nextSeq, oneItem, pasteClip, sizeItems, tagSpots, removeSel, rerouteAll, resizeItem, rotated, scaleSel, selBox, selCount, seqsOf, setGroup, tagsOf, toggle, turnItems, usualSpot, withGroups, type Handle, type Sel,
+  NONE, alignItems, copySel, groupOf, insertInline, isInline, handlesFor, inBox, linePaths, markBox, mirrored, moveSel, nextSeq, oneItem, pasteClip, sizeItems, tagSpots, removeSel, rerouteAll, resizeItem, rotated, scaleSel, selBox, selCount, seqsOf, setGroup, tagsOf, toggle, turnItems, usualSpot, withGroups, type Handle, type Sel, flowKind,
 } from '@/lib/hydrocore/drawingOps'
 import { checkAll, labelSpots } from '@/lib/hydrocore/drawingPlus'
 import { pfdFromFlowsheet, pidFromPfd } from '@/lib/hydrocore/drawingAuto'
@@ -119,6 +119,9 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   }, [])
   const [design, setDesign] = useState<{ edit?: CustomSym } | null>(null)
   const [note, setNote] = useState('')
+  // A message makes room for the tip again after a while
+  useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(''), 7000); return () => clearTimeout(t) }, [note])
+  const [side, setSide] = useState(() => { try { return localStorage.getItem('hc-draw-side') !== '0' } catch { return true } })
   const [space, setSpace] = useState(false)
   const past = useRef<Drawing[]>([])
   const future = useRef<Drawing[]>([])
@@ -297,7 +300,11 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     for (let y = FRAME + 26; y <= y1; y += 40) for (let x = FRAME + 26; x <= x1; x += 40) { const k = Math.hypot(x - mid.x, y - mid.y); if (k < far && free({ x, y })) { best = { x: snap(x), y: snap(y) }; far = k } }
     return best
   }
+  // The quick row keeps its order. A symbol that is not in it yet takes the first place, the last one leaves
+  const [quick, setQuick] = useState<string[]>(() => { const std = kind === 'pid' ? ['v_ball', 'v_gate', 'v_check', 'v_control', 'i_field', 'i_dcs', 'pump'] : ['tank_agitated', 'tank', 'pump', 'filter_press', 'hx', 'stream_no', 'offpage']; try { const got: string[] = JSON.parse(localStorage.getItem(`hc-draw-quick-${kind}`) ?? '[]'); return [...got, ...std].filter((x, n, z) => SYM[x] && z.indexOf(x) === n).slice(0, 7) } catch { return std } })
+  const used = (sym: string) => { if (sym === 'text' || sym === 'node' || quick.includes(sym) || SYM[sym]?.shapes) return; const n = [sym, ...quick].slice(0, 7); setQuick(n); remember(`quick-${kind}`, JSON.stringify(n)) }
   function place(sym: string, at?: Pt) {
+    used(sym)
     const s = SYM[sym]
     const p = at ? { x: snap(at.x - s.w / 2), y: snap(at.y - s.h / 2) } : freeSpot(s.w, s.h)
     const n = d.items.filter((i) => i.sym === 'stream_no').length + 1
@@ -310,7 +317,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     const cut = at ? insertInline(d, it, at) : mid ? insertInline(d, it, { x: (mid.a.x + mid.b.x) / 2, y: (mid.a.y + mid.b.y) / 2 }, 12, pipe!.id) : null
     if (cut) { set(cut); setSel(oneItem(it.id)); setTool('select'); setNote('Placed in the pipe. Delete it and the pipe closes again.'); return }
     set({ ...d, items: [...d.items, it] })
-    setSel(oneItem(it.id)); setTool('select')
+    setSel(oneItem(it.id)); setTool('select'); setNote('')
   }
   function addClip(c: Clip, at: Pt) {
     registerCustom((c.customs ?? []).filter((x) => !SYM[x.id]))
@@ -674,7 +681,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   const sb = tool === 'select' && count ? selBox(d, sel) : null
   const sizable = d.items.filter((i) => sel.items.includes(i.id) && canSize(i.sym))
   const handles = !sb || !sizable.length || (drag?.kind === 'move' && drag.moved) || drag?.kind === 'tag' ? [] : handlesFor(one && !!selItem && canStretch(selItem.sym) && Math.min(sb.x1 - sb.x0, sb.y1 - sb.y0) * zoom > 30)
-  const badge = selItem && canSize(selItem.sym) && (selItem.sx || selItem.sy || drag?.kind === 'size') ? ((a: number, b: number) => (a === b ? `${a}%` : `${a} × ${b}%`))(Math.round((selItem.sx ?? 1) * 100), Math.round((selItem.sy ?? 1) * 100)) : ''
+  const badge = selItem && canSize(selItem.sym) && drag?.kind === 'size' ? ((a: number, b: number) => (a === b ? `${a}%` : `${a} × ${b}%`))(Math.round((selItem.sx ?? 1) * 100), Math.round((selItem.sy ?? 1) * 100)) : ''
   const px = 1 / zoom // one screen pixel on the sheet
   const markName = { line: 'Line', arrow: 'Arrow', rect: 'Box', ellipse: 'Ellipse', cloud: 'Revision cloud', pen: 'Freehand', delta: 'Revision triangle' }
   const title = selItem ? (selItem.tag && selItem.sym !== 'offpage' ? selItem.tag : SYM[selItem.sym].label) : selLine ? selLine.label || 'Line' : selMark ? markName[selMark.t] : `${count} selected`
@@ -691,9 +698,16 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
     ]
   const cursor = drag?.kind === 'pan' ? 'cursor-grabbing' : space || tool === 'hand' ? 'cursor-grab' : tool === 'line' || tool === 'mark' ? 'cursor-crosshair' : tool === 'text' ? 'cursor-text' : 'cursor-default'
   const pickable = tool === 'select' && !space
+  const bare = !d.items.length && !d.lines.length
+  const tip: string = (tool === 'line'
+            ? draft ? 'Click to add a bend (Shift: straight segment). Click a blue port or press Enter / double-click to finish. Esc cancels.' : 'Click a blue port or anywhere on the sheet to start a line.'
+            : tool === 'mark' ? (markType === 'delta' ? 'Click to place a revision triangle.' : 'Drag on the sheet to draw. Shift keeps lines straight. Esc returns to Select.')
+            : tool === 'hand' ? 'Drag to move the sheet. The mouse wheel zooms.'
+            : one && selItem ? (canStretch(selItem.sym) ? 'Drag a corner to resize, a side to stretch.' : 'Drag a corner to resize, or the tag to move it.') : count > 1 ? 'Drag a corner to resize everything together. Right-click for more actions.' : selLine ? 'Drag a blue corner to move the line.' : 'Right-click for properties. Space + drag moves the sheet.')
+  const start = { sources: kind === 'pfd' ? projects : pfds, source: kind === 'pfd' ? srcProject : srcPfd, onSource: kind === 'pfd' ? setSrcProject : setSrcPfd, onStart: () => { void (kind === 'pfd' ? generatePfd() : startFromPfd()) }, busy }
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)_260px]">
+    <div className={`grid min-h-0 flex-1 grid-cols-1 ${side ? 'lg:grid-cols-[auto_minmax(0,1fr)_260px]' : 'lg:grid-cols-[auto_minmax(0,1fr)_32px]'}`}>
       <Palette open={pal.open} pinned={pal.pinned} onOpen={(open) => { setPal({ open, pinned: open && pal.pinned }); if (!open && pal.pinned) remember('pin', '0') }} onPinned={(pinned) => { setPal({ open: true, pinned }); remember('pin', pinned ? '1' : '0') }} kind={kind} symbols={shown} mine={library.symbols} blocks={library.blocks} onPick={(id) => place(id)} onBlock={placeBlock} onDraw={() => setDesign({})} onEdit={(c) => setDesign({ edit: c })}
         onDelete={(id) => { void onLibrary({ ...library, symbols: library.symbols.filter((s) => s.id !== id) }).then((err) => setNote(err ?? 'Deleted. Drawings that use the symbol keep it.')) }}
         onDeleteBlock={(id) => { void onLibrary({ ...library, blocks: library.blocks.filter((b) => b.id !== id) }).then((err) => setNote(err ?? 'Block deleted.')) }} />
@@ -702,13 +716,12 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
           lineKind={lineKind} onLineKind={setLineKind} markType={markType} onMarkType={setMarkType} markColor={markColor} onMarkColor={setMarkColor}
           canUndo={past.current.length > 0} canRedo={future.current.length > 0} onUndo={undo} onRedo={redo}
           lists={!!panel && panel !== 'check'} checking={panel === 'check'} findings={findings} onLists={() => onPanel(panel && panel !== 'check' ? null : 'equipment')} onCheck={() => onPanel(panel === 'check' ? null : 'check')}
-          zoom={zoom} onZoom={zoomBy} onFit={fit} onFitWidth={fitWidth} onFitDrawing={fitDrawing} empty={!d.items.length && !d.lines.length}
+          zoom={zoom} onZoom={zoomBy} onFit={fit} onFitWidth={fitWidth} onFitDrawing={fitDrawing} empty={bare}
           paper={d.size ?? 'A3'} onPdf={printPdf} sheets={doc.sheets.length} onPdfAll={printAll} onDxf={exportDxf} onSvg={exportSvg} onPng={exportPng}
           count={count} items={items} title={title} isLine={!!selLine} grouped={grouped} canMirror={canMirror} canSize={sizable.length > 0}
           onRotate={() => turn(rotated)} onMirror={() => turn(mirrored)} onScale={scaleBy} onAlign={(a) => set(alignItems(d, sel.items, a))} onGroup={group}
           onRoute={straighten} onDuplicate={duplicate} onDelete={remove}
-          sources={kind === 'pfd' ? projects : pfds} source={kind === 'pfd' ? srcProject : srcPfd} onSource={kind === 'pfd' ? setSrcProject : setSrcPfd} onStart={() => { void (kind === 'pfd' ? generatePfd() : startFromPfd()) }} busy={busy}
-          table={!!d.table} onTable={(table) => set({ ...d, table })} />
+          {...start} quick={quick} pipe={!!selLine && flowKind(selLine.kind)} onAdd={(id) => place(id)} tip={note || tip} said={!!note} />
 
         <div ref={boxRef} onContextMenu={onMenu} className="flex min-h-0 flex-1 overflow-auto bg-[#0b1220]" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }}
           onDragOver={(e) => { if (e.dataTransfer.types.includes('text/hc-sym')) e.preventDefault() }}
@@ -735,6 +748,8 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
             <TitleBlockView w={W} h={H} t={d.title} kind={kind} project={linked?.fs.info?.client} sheetNo={sheetNo} logo={doc.logo} size={d.size ?? 'A3'} />
             <RevTable w={W} h={H} revs={d.revs ?? []} />
             {kind === 'pfd' && d.table && <StreamTable w={W} h={H} cols={streamCols} fs={linked?.fs} result={linked?.result} fmt={fmt} />}
+
+            {bare && !draft && <g data-ui="1" pointerEvents="none" textAnchor="middle" fill="#64748b"><text x={W / 2} y={H / 2 - 10} fontSize={24} fontWeight={700}>Click a symbol on the left, or drag it here</text><text x={W / 2} y={H / 2 + 20} fontSize={16}>Blocks has ready parts, such as a reactor with its instruments</text></g>}
 
             {d.lines.map((l) => {
               const st = LINE_STYLE[l.kind]
@@ -796,16 +811,11 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
           others={others} loadDoc={loadDoc} onPlace={(i) => { const b = freeSpot(SYM[i.sym].w, SYM[i.sym].h), n: DItem = { id: dId('i'), sym: i.sym, rot: 0, x: b.x, y: b.y, tag: i.tag, ...(i.text ? { text: i.text } : {}) }; set({ ...d, items: [...d.items, n] }); setTool('select'); setSel(oneItem(n.id)); setTimeout(() => reveal(oneItem(n.id)), 0) }} />}
         <div className="flex h-9 shrink-0 border-t border-[#2a3a5c] bg-[#0b1220]">
         {tabs}
-        <p role="status" title="Tip" className="ml-auto flex min-w-[180px] flex-1 items-center justify-end px-3 text-right text-[11px] leading-tight text-slate-400"><span className="line-clamp-2">
-          {note || (tool === 'line'
-            ? draft ? 'Click to add a bend (Shift: straight segment). Click a blue port or press Enter / double-click to finish. Esc cancels.' : 'Click a blue port or anywhere on the sheet to start a line.'
-            : tool === 'mark' ? (markType === 'delta' ? 'Click to place a revision triangle.' : 'Drag on the sheet to draw. Shift keeps lines straight. Esc returns to Select.')
-            : tool === 'hand' ? 'Drag to move the sheet. The mouse wheel zooms.'
-            : one && selItem ? (canStretch(selItem.sym) ? 'Right-click for properties. Drag a corner to resize, a side to stretch, or the tag to move it.' : 'Right-click for properties. Drag a corner to resize, or the tag to move it.') : count > 1 ? 'Drag a corner to resize everything together. Right-click for more actions.' : 'Right-click a symbol for its properties. Drag a box to select, Shift+click adds. Hold Space to move the sheet, wheel to zoom.')}
-        </span></p></div>
+        </div>
       </section>
 
       <Inspector
+        open={side} onOpen={(on) => { setSide(on); remember('side', on ? '1' : '0') }} start={start} table={!!d.table} onTable={(table) => set({ ...d, table })}
         kind={kind} d={d} sel={sel} count={count} item={selItem} line={selLine} mark={selMark}
         onItem={(p, k) => selItem && patchItem(selItem.id, p, k)} onLine={(p, k) => selLine && patchLine(selLine.id, p, k)} onMark={(p, k) => selMark && patchMark(selMark.id, p, k)}
         same={selItem ? sameType(selItem).length : 0} onResize={resize} onSame={resizeSame} dataOpen={dataOpen} onDataOpen={(on) => { setDataOpen(on); remember('data', on ? '1' : '0') }}

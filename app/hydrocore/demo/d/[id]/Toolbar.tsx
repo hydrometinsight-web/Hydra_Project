@@ -1,11 +1,14 @@
 'use client'
 
 // Two rows. The first always holds the same tools. The second shows the choices for what is being done:
-// line types, drawing shapes, actions for the selection, or how to start the sheet.
+// line types, drawing shapes, actions for the selection, or how to start an empty sheet. The tip is at its end.
 import { useEffect, useState } from 'react'
 import { LINE_KINDS, type DrawingKind, type LineKind, type MarkColor, type MarkType } from '@/lib/hydrocore/drawingModel'
 import type { AlignTo } from '@/lib/hydrocore/drawingOps'
+import { SYM } from '@/lib/hydrocore/drawingModel'
+import { isInline } from '@/lib/hydrocore/drawingOps'
 import { Icon, type IconName } from './icons'
+import { Thumb } from './Palette'
 import { LINE_STYLE, MARK_COLOR } from './SheetParts'
 
 export type Tool = 'select' | 'hand' | 'line' | 'text' | 'mark'
@@ -13,9 +16,9 @@ const LINE_NAME: Record<LineKind, string> = { process: 'Process', secondary: 'Se
 const MARKS: [MarkType, string, IconName][] = [['arrow', 'Arrow', 'arrow'], ['line', 'Line', 'mline'], ['rect', 'Box', 'rect'], ['ellipse', 'Ellipse', 'ellipse'], ['pen', 'Freehand', 'pen'], ['cloud', 'Revision cloud', 'cloud'], ['delta', 'Revision triangle', 'delta']]
 const ALIGN: [AlignTo, string][] = [['left', 'Align left'], ['centre', 'Align centres'], ['right', 'Align right'], ['top', 'Align top'], ['middle', 'Align middles'], ['bottom', 'Align bottom'], ['spreadH', 'Space evenly across'], ['spreadV', 'Space evenly down']]
 
-function B({ icon, on, off, onClick, title, danger, accent, children }: { icon?: IconName; on?: boolean; off?: boolean; onClick: () => void; title: string; danger?: boolean; accent?: boolean; children?: React.ReactNode }) {
+function B({ icon, on, off, onClick, title, danger, accent, label, children }: { label?: string; icon?: IconName; on?: boolean; off?: boolean; onClick: () => void; title: string; danger?: boolean; accent?: boolean; children?: React.ReactNode }) {
   return (
-    <button type="button" title={title} aria-label={children ? undefined : title} aria-pressed={on} disabled={off} onClick={onClick}
+    <button type="button" title={title} aria-label={label ?? (children ? undefined : title)} aria-pressed={on} disabled={off} onClick={onClick}
       className={`flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md font-semibold disabled:opacity-40 ${children ? 'px-2' : 'w-7 justify-center'} ${on ? 'bg-[#93D419] text-[#0b1220]' : accent ? 'border border-[#93D419]/60 text-[#93D419] hover:bg-[#93D419]/10' : danger ? 'text-red-300 hover:bg-red-500/10' : 'text-slate-300 hover:bg-white/10'}`}>
       {icon && <Icon n={icon} />}{children}
     </button>
@@ -24,6 +27,7 @@ function B({ icon, on, off, onClick, title, danger, accent, children }: { icon?:
 const Sep = () => <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[#1f2b45]" />
 const Lead = ({ children }: { children: React.ReactNode }) => <span className="mr-1 shrink-0 truncate pl-1 text-[11px] font-semibold text-slate-400">{children}</span>
 
+export type StartProps = { sources: { id: string; name: string }[]; source: string; onSource: (id: string) => void; onStart: () => void; busy: boolean }
 export type ToolbarProps = {
   kind: DrawingKind
   tool: Tool; onTool: (t: Tool) => void
@@ -38,10 +42,11 @@ export type ToolbarProps = {
   count: number; items: number; title: string; isLine: boolean; grouped: boolean; canMirror: boolean; canSize: boolean
   onRotate: () => void; onMirror: () => void; onScale: (step: number) => void; onAlign: (a: AlignTo) => void; onGroup: (on: boolean) => void
   onRoute: () => void; onDuplicate: () => void; onDelete: () => void
-  /** Sheet start */
-  sources: { id: string; name: string }[]; source: string; onSource: (id: string) => void; onStart: () => void; busy: boolean
-  table: boolean; onTable: (on: boolean) => void
-}
+  /** What to do next, or what just happened */
+  tip: string; said: boolean
+  /** Symbols that go in with one click; with a pipe selected, the ones that go into it */
+  quick: string[]; pipe: boolean; onAdd: (id: string) => void
+} & StartProps
 
 export default function Toolbar(p: ToolbarProps) {
   const [menu, setMenu] = useState<'' | 'fit' | 'export'>('')
@@ -53,8 +58,7 @@ export default function Toolbar(p: ToolbarProps) {
   }, [menu])
   const Item = ({ run, children, note }: { run: () => void; children: React.ReactNode; note?: string }) => <button type="button" onClick={() => { setMenu(''); run() }} className="block w-full rounded-md px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-white/10">{children}{note && <span className="block text-[10.5px] text-slate-400">{note}</span>}</button>
   const drop = 'absolute right-0 top-8 z-30 w-60 rounded-lg border border-[#2a3a5c] bg-[#111c33] p-1 shadow-xl'
-  const T = ({ t, icon, name, title }: { t: Tool; icon: IconName; name: string; title: string }) => <B icon={icon} on={p.tool === t} onClick={() => p.onTool(t)} title={title}>{name}</B>
-  const field = 'h-7 rounded-md border border-[#1f2b45] bg-[#0b1220] px-1.5 text-xs text-slate-200'
+  const T = ({ t, icon, name, title }: { t: Tool; icon: IconName; name: string; title: string }) => <B icon={icon} on={p.tool === t} onClick={() => p.onTool(t)} title={title} label={name}>{t === 'select' || t === 'hand' ? <span className="hidden min-[1440px]:inline">{name}</span> : name}</B>
   return (
     <div className="border-b border-[#1f2b45] bg-[#111c33] text-xs">
       <div data-row="tools" className="flex h-10 items-center gap-0.5 px-2">
@@ -93,11 +97,38 @@ export default function Toolbar(p: ToolbarProps) {
           {p.isLine && <B icon="route" onClick={p.onRoute} title="Route the line again, square to the symbols">Re-route</B>}
           {(p.count > 1 || p.grouped) && <><Sep />{p.grouped ? <B icon="ungroup" onClick={() => p.onGroup(false)} title="Ungroup (Ctrl+Shift+G)">Ungroup</B> : <B icon="group" onClick={() => p.onGroup(true)} title="Group (Ctrl+G)">Group</B>}</>}
           <Sep /><B icon="copy" onClick={p.onDuplicate} title="Duplicate (Ctrl+D)">Duplicate</B><B icon="bin" danger onClick={p.onDelete} title="Delete (Del)">Delete</B></>
-        : <><Lead>{p.kind === 'pfd' ? 'Build from a project' : 'Start from a PFD'}</Lead>
-          <select aria-label={p.kind === 'pfd' ? 'Flowsheet project' : 'PFD to start from'} value={p.source} onChange={(e) => p.onSource(e.target.value)} className={`${field} w-48`}><option value="">{p.kind === 'pfd' ? 'Choose a project…' : 'Choose a PFD…'}</option>{p.sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-          <span className="w-1" /><B accent off={p.busy} onClick={p.onStart} title={p.kind === 'pfd' ? 'Build the PFD from the units and streams of the project, and link the stream table to its mass balance' : 'Copy the equipment and process lines from the chosen PFD'}>{p.kind === 'pfd' ? 'Generate PFD' : 'Copy to this sheet'}</B>
-          {p.kind === 'pfd' && <><Sep /><label className="flex shrink-0 items-center gap-1.5 px-1 text-slate-300"><input type="checkbox" checked={p.table} onChange={(e) => p.onTable(e.target.checked)} className="accent-[#93D419]" /> Stream table</label></>}</>}
+        : p.empty ? <><Lead>{p.kind === 'pfd' ? 'Build from a project' : 'Start from a PFD'}</Lead><StartFrom {...p} /></>
+        : null}
+        <p role="status" title={p.tip} className={`min-w-0 flex-1 truncate px-2 text-[11px] ${p.said ? 'font-semibold text-slate-200' : 'text-slate-400'}`}>{p.tip}</p>
+        {p.tool !== 'line' && p.tool !== 'mark' && p.items < 2 && <QuickAdd ids={p.pipe ? IN_LINE : p.quick} inLine={p.pipe} onAdd={p.onAdd} />}
       </div>
+    </div>
+  )
+}
+
+const IN_LINE = ['v_ball', 'v_gate', 'v_check', 'v_control', 'magmeter']
+const SHORT: Record<string, string> = { v_ball: 'Ball', v_gate: 'Gate', v_check: 'Check', v_control: 'Control', magmeter: 'Flowmeter', i_field: 'Field', i_dcs: 'DCS', pump: 'Pump', tank_agitated: 'Agitated', filter_press: 'Press', hx: 'Exchanger', tank: 'Tank', stream_no: 'Stream', offpage: 'Connector' }
+function QuickAdd({ ids, inLine, onAdd }: { ids: string[]; inLine: boolean; onAdd: (id: string) => void }) {
+  return (
+    <div role="group" aria-label={inLine ? 'Insert in the line' : 'Quick add'} className="flex shrink-0 items-center gap-1">
+      <Lead>{inLine ? 'Insert in the line' : 'Quick add'}</Lead>
+      {ids.filter((id) => SYM[id] && (!inLine || isInline(id))).map((id) => { const s = SYM[id], n = SHORT[id] ?? s.label.replace(/[(,/].*$/, '').trim(); return (
+        <button key={id} type="button" draggable={!inLine} onDragStart={(e) => { e.dataTransfer.setData('text/hc-sym', id); e.dataTransfer.effectAllowed = 'copy' }} onClick={() => onAdd(id)} title={inLine ? `Insert: ${s.label}` : `${s.label}: click to place, or drag onto the sheet`} aria-label={s.label}
+          className="flex h-7 shrink-0 items-center gap-1.5 rounded-md pr-1 text-slate-300 hover:bg-white/10 hover:text-white">
+          <span className="flex h-7 w-9 items-center justify-center rounded-md border border-[#1f2b45] bg-white [&>svg]:h-6 [&>svg]:w-8"><Thumb s={s} /></span><span className="hidden max-w-[84px] truncate pr-1 text-[11px] font-semibold 2xl:inline">{n}</span>
+        </button>) })}
+    </div>
+  )
+}
+
+/** Fills the sheet from a flowsheet project or a PFD. Beside the tip on an empty sheet, in the side panel later on. */
+export function StartFrom({ kind, sources, source, onSource, onStart, busy, stacked }: StartProps & { kind: DrawingKind; stacked?: boolean }) {
+  const pfd = kind === 'pfd'
+  return (
+    <div className={stacked ? 'space-y-2' : 'flex shrink-0 items-center gap-1.5'}>
+      <select aria-label={pfd ? 'Flowsheet project' : 'PFD to start from'} value={source} onChange={(e) => onSource(e.target.value)} className={`rounded-md border border-[#1f2b45] bg-[#0b1220] px-1.5 text-xs text-slate-200 ${stacked ? 'h-8 w-full' : 'h-7 w-48'}`}><option value="">{pfd ? 'Choose a project…' : 'Choose a PFD…'}</option>{sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+      <button type="button" disabled={busy} onClick={onStart} title={pfd ? 'Build the PFD from the units and streams of the project, and link the stream table to its mass balance' : 'Copy the equipment and process lines from the chosen PFD'}
+        className={`rounded-md border border-[#93D419]/60 px-2 text-xs font-semibold text-[#93D419] hover:bg-[#93D419]/10 disabled:opacity-40 ${stacked ? 'h-8 w-full' : 'h-7'}`}>{pfd ? 'Generate PFD' : 'Copy to this sheet'}</button>
     </div>
   )
 }

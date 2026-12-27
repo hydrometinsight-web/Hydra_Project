@@ -6,10 +6,12 @@ import { DN, FLUIDS, INS, MATS, type Sel } from '@/lib/hydrocore/drawingOps'
 import { INK, PAPER } from './Symbols'
 import { LINE_STYLE, lineMarks, pathOf } from './SheetParts'
 import { DataFields, SizeBox, TagFields, propsFor, type Patch } from './ItemForm'
-import { Btn, Field, H, inputCls, thinScroll } from './ui'
+import { StartFrom, type StartProps } from './Toolbar'
+import { Btn, Field, H, Section, inputCls, thinScroll } from './ui'
 
 export type SheetInfo = { id: string; name: string; offpage: { tag: string; toSheet?: string }[] }
 type P = {
+  open: boolean; onOpen: (on: boolean) => void; start: StartProps; table: boolean; onTable: (on: boolean) => void
   kind: DrawingKind; d: Drawing; sel: Sel; count: number; item?: DItem; line?: DLine; mark?: DMark
   /** How many symbols of the same type are on the sheet. */
   same: number; onResize: (sx: number, sy: number, key?: string) => void; onSame: () => void; dataOpen: boolean; onDataOpen: (on: boolean) => void
@@ -22,6 +24,7 @@ type P = {
 
 export default function Inspector(p: P) {
   const { item, line, mark } = p
+  if (!p.open) return <aside className="hidden border-l border-[#1f2b45] bg-[#0b1220] lg:block"><button type="button" onClick={() => p.onOpen(true)} title="Show the properties panel" aria-label="Show the properties panel" className="flex h-full w-full flex-col items-center gap-2 pt-3 text-slate-400 hover:bg-white/5 hover:text-white"><span aria-hidden="true">‹</span><span className="text-[11px] font-semibold [writing-mode:vertical-rl]">Properties</span></button></aside>
   return (
     <aside className="hidden min-h-0 overflow-y-auto border-l border-[#1f2b45] bg-[#0b1220] p-4 lg:block" style={thinScroll}>
       {p.count > 1 ? <Many {...p} /> : item ? <ItemPane {...p} item={item} /> : line ? <LinePane {...p} line={line} /> : mark ? <MarkPane {...p} mark={mark} /> : <SheetPane {...p} />}
@@ -59,7 +62,7 @@ function ItemPane(p: P & { item: DItem }) {
         {p.dataOpen && <div className="mt-2 space-y-2"><DataFields item={item} onItem={p.onItem} /></div>}
       </div>}
       {(item.tx !== undefined || item.ty !== undefined) && <Btn wide onClick={() => p.onItem({ tx: undefined, ty: undefined })} title="The tag was moved by hand">Place the tag automatically</Btn>}
-      {item.link && <p className="text-[11px] text-slate-500">Linked to the flowsheet project{item.sym === 'stream_no' ? ': the stream table reads this stream from the mass balance.' : '.'}</p>}
+      {item.link && <p className="text-[11px] text-slate-400">Linked to the flowsheet project{item.sym === 'stream_no' ? ': the stream table reads this stream from the mass balance.' : '.'}</p>}
     </div>
   )
 }
@@ -69,11 +72,11 @@ function OffPage({ item, sheets, flowIn, onItem, onGoSheet, onPair }: P & { item
   return (
     <div className="space-y-2 rounded-lg border border-[#1f2b45] p-3">
       <Field label={flowIn ? 'Flow continues on sheet' : 'Flow comes from sheet'}><select value={item.ext ? '*' : item.toSheet || ''} onChange={(e) => onItem(e.target.value === '*' ? { ext: true, toSheet: undefined } : { ext: undefined, toSheet: e.target.value || undefined })} className={inputCls}><option value="">Not linked</option><option value="*">Battery limit, outside these drawings</option>{sheets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
-      {!sheets.length && <p className="text-[11px] text-slate-500">Add another sheet with the + tab below to link process areas.</p>}
+      {!sheets.length && <p className="text-[11px] text-slate-400">Add another sheet with the + tab below to link process areas.</p>}
       {t && <>
-        <p className="text-[11px] text-slate-500">{paired ? <>Paired with connector <b className="text-slate-300">{item.tag}</b> on {t.name}.</> : <>No connector tagged <b className="text-slate-300">{item.tag}</b> on {t.name} yet.</>}</p>
+        <p className="text-[11px] text-slate-400">{paired ? <>Paired with connector <b className="text-slate-300">{item.tag}</b> on {t.name}.</> : <>No connector tagged <b className="text-slate-300">{item.tag}</b> on {t.name} yet.</>}</p>
         <div className="flex gap-1.5">{!paired && <Btn accent onClick={() => onPair?.(item)}>Create matching connector</Btn>}<Btn onClick={() => onGoSheet?.(t.id, item.tag)}>Go to {t.name.slice(0, 16)}</Btn></div>
-        <p className="text-[11px] text-slate-500">Tip: double-click a linked connector on the sheet to jump to its pair.</p>
+        <p className="text-[11px] text-slate-400">Tip: double-click a linked connector on the sheet to jump to its pair.</p>
       </>}
     </div>
   )
@@ -104,7 +107,7 @@ function LinePane(p: P & { line: DLine }) {
       )}
       <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!line.arrow} onChange={(e) => p.onLine({ arrow: e.target.checked || undefined })} className="accent-[#93D419]" /> Flow arrow at the end</label>
       {(line.lx !== undefined || line.ly !== undefined) && <Btn wide onClick={() => p.onLine({ lx: undefined, ly: undefined })} title="The label was moved by hand">Place the label automatically</Btn>}
-      <p className={`text-[11px] ${line.from && line.to ? 'text-slate-500' : 'text-amber-300'}`}>{line.from ? 'Start is connected.' : 'Start is not connected.'} {line.to ? 'End is connected.' : 'End is not connected.'}</p>
+      <p className={`text-[11px] ${line.from && line.to ? 'text-slate-400' : 'text-amber-300'}`}>{line.from ? 'Start is connected.' : 'Start is not connected.'} {line.to ? 'End is connected.' : 'End is not connected.'}</p>
     </div>
   )
 }
@@ -149,23 +152,26 @@ function SheetPane(p: P) {
     img.src = url
   }
   return (
-    <div className="space-y-3">
-      <H>Sheet and title block</H>
+    <div>
+      <div className="mb-1 flex items-center justify-between"><H>Sheet</H><button type="button" onClick={() => p.onOpen(false)} title="Hide this panel" aria-label="Hide the properties panel" className="h-7 w-7 rounded-md text-slate-400 hover:bg-white/10 hover:text-white">›</button></div>
+      <Section id="title" title="Title block" first>
       <Field label="Title"><input {...txt('title', 80)} /></Field>
       <div className="grid grid-cols-[1fr_70px] gap-2"><Field label="Drawing no."><input {...txt('number', 30)} /></Field><Field label="Rev"><input {...txt('rev', 6)} /></Field></div>
       <Field label="Date"><input type="date" {...txt('date', 20)} /></Field>
       <Field label="Client"><input {...txt('client', 60)} /></Field>
       <div className="grid grid-cols-2 gap-2"><Field label="Drawn"><input {...txt('drawn', 40)} /></Field><Field label="Checked"><input {...txt('checked', 40)} /></Field></div>
+      </Section>
+      <Section id="paper" title="Paper and logo" value={d.size ?? 'A3'}>
       <Field label="Paper size"><select value={d.size ?? 'A3'} onChange={(e) => p.onSize(e.target.value as PaperSize)} className={inputCls}>{(Object.keys(PAPERS) as PaperSize[]).map((k) => <option key={k} value={k}>{k} landscape, {PAPERS[k].mm[0]} × {PAPERS[k].mm[1]} mm</option>)}</select></Field>
-      <div className="space-y-1.5 border-t border-[#1f2b45] pt-3">
-        <div className="text-[11px] font-semibold text-slate-400">Logo in the title block, on every sheet</div>
+      <div className="space-y-1.5">
+        <div className="text-[11px] font-semibold text-slate-400">Logo, on every sheet</div>
         {p.logo && <div className="flex h-16 items-center justify-center rounded-md bg-white p-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={p.logo} alt="Logo" className="max-h-full max-w-full object-contain" /></div>}
         <div className="flex gap-1.5"><Btn onClick={() => file.current?.click()}>{p.logo ? 'Change' : 'Add logo'}</Btn>{p.logo ? <Btn onClick={() => p.onLogo(undefined)}>Remove</Btn> : p.savedLogo ? <Btn onClick={() => p.onLogo(p.savedLogo)}>Use last logo</Btn> : null}</div>
         <input ref={file} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" aria-label="Logo file" className="hidden" onChange={(e) => { void logo(e.target.files); e.target.value = '' }} />
         {msg && <p role="alert" className="text-[11px] text-amber-300">{msg}</p>}
       </div>
-      <div className="space-y-2 border-t border-[#1f2b45] pt-3">
-        <div className="text-[11px] font-semibold text-slate-400">Revisions</div>
+      </Section>
+      <Section id="revs" title="Revisions" value={revs.length ? String(revs.length) : ''}>
         {revs.map((r, i) => (
           <div key={i} className="space-y-1.5 rounded-lg border border-[#1f2b45] p-2">
             <div className="grid grid-cols-[44px_1fr_20px] items-center gap-1.5"><input aria-label="Revision" value={r.rev} onChange={(e) => edit(i, { rev: e.target.value.slice(0, 6) })} className={inputCls} /><input aria-label="Revision date" type="date" value={r.date} onChange={(e) => edit(i, { date: e.target.value })} className={inputCls} /><button type="button" aria-label={`Remove revision ${r.rev}`} onClick={() => p.onRevs(revs.filter((_, k) => k !== i))} className="text-slate-400 hover:text-red-300">×</button></div>
@@ -175,16 +181,21 @@ function SheetPane(p: P) {
         ))}
         <Btn wide disabled={revs.length >= MAX_REVS} onClick={addRev}>+ Add revision</Btn>
         {revs.length >= MAX_REVS && <p className="text-[11px] text-slate-400">Eight revisions fit on a sheet. Remove the oldest to add another.</p>}
-      </div>
-      <p className="pt-1 text-[11px] text-slate-500">{d.items.length} symbols · {d.lines.length} lines</p>
+      </Section>
+      {(d.items.length > 0 || d.lines.length > 0) && <Section id="start" title={kind === 'pfd' ? 'Build from a project' : 'Start from a PFD'}>
+        <StartFrom kind={kind} {...p.start} stacked />
+      </Section>}
+      <Section id="lines" title="Lines and tables">
+        {kind === 'pfd' && <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={p.table} onChange={(e) => p.onTable(e.target.checked)} className="accent-[#93D419]" /> Stream table on the sheet</label>}
       {d.lines.length > 0 && <Btn wide onClick={p.onRerouteAll} title="Re-route every line that ends on a symbol so it meets the nozzle square to the symbol side">Re-route all lines</Btn>}
-      <div className="rounded-lg border border-[#1f2b45] p-3">
+      <div>
         <div className="mb-2 text-[11px] font-semibold text-slate-400">Line legend</div>
         <svg width="100%" viewBox={`0 0 220 ${kinds.length * 20}`} aria-hidden="true" style={{ background: PAPER, borderRadius: 6 }}>
           {kinds.map((k, i) => { const st = LINE_STYLE[k.id], pts = [{ x: 8, y: 10 + i * 20 }, { x: 78, y: 10 + i * 20 }]; return <g key={k.id}><path d={pathOf(pts)} stroke={INK} strokeWidth={st.w} strokeDasharray={st.dash} />{st.mark && lineMarks(pts, st.mark)}<text x={86} y={14 + i * 20} fontSize={9.5} fill={INK}>{k.label}</text></g> })}
         </svg>
       </div>
-      <p className="text-[11px] leading-relaxed text-slate-500">Symbols follow ISO 10628 and ISA-5.1 in simplified form. Instrument bubbles read their letters and loop number from the tag.</p>
+      <p className="text-[11px] leading-relaxed text-slate-400">Symbols follow ISO 10628 and ISA-5.1 in simplified form.</p>
+      </Section>
     </div>
   )
 }
