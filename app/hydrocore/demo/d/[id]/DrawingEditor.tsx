@@ -10,7 +10,7 @@ import {
   type Block, type Clip, type CustomSym, type DItem, type DLine, type DMark, type Drawing, type DrawingDoc, type DrawingKind, type Library, type LineKind, type MarkColor, type MarkType, type Pt,
 } from '@/lib/hydrocore/drawingModel'
 import {
-  NONE, alignItems, check, copySel, handlesFor, inBox, markBox, mirrored, moveSel, nextSeq, oneItem, pasteClip, sizeItems, tagSpots, removeSel, rerouteAll, resizeItem, rotated, scaleSel, selBox, selCount, seqsOf, setGroup, tagsOf, toggle, turnItems, usualSpot, withGroups, type Handle, type Sel,
+  NONE, alignItems, check, copySel, handlesFor, inBox, linePaths, markBox, mirrored, moveSel, nextSeq, oneItem, pasteClip, sizeItems, tagSpots, removeSel, rerouteAll, resizeItem, rotated, scaleSel, selBox, selCount, seqsOf, setGroup, tagsOf, toggle, turnItems, usualSpot, withGroups, type Handle, type Sel,
 } from '@/lib/hydrocore/drawingOps'
 import { pfdFromFlowsheet, pidFromPfd } from '@/lib/hydrocore/drawingAuto'
 import { thinOut } from '@/lib/hydrocore/svgGeom'
@@ -602,6 +602,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   }, [kind, d.table, d.items, linked])
   const findings = useMemo(() => check(doc, kind).filter((i) => i.level !== 'info').length, [doc, kind])
   const spots = useMemo(() => tagSpots(d), [d])
+  const paths = useMemo(() => linePaths(d.lines), [d.lines])
   const shown = SYMBOLS.filter((s) => kind === 'pid' || !s.pid)
   const sb = tool === 'select' && count ? selBox(d, sel) : null
   const sizable = d.items.filter((i) => sel.items.includes(i.id) && canSize(i.sym))
@@ -673,7 +674,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
               return (
                 <g key={l.id} data-line={l.id} data-layer={l.kind === 'process' || l.kind === 'secondary' ? 'PROCESS' : l.kind === 'utility' ? 'UTILITY' : 'SIGNAL'} className={pickable ? 'cursor-pointer' : ''}>
                   <path data-ui="1" d={pathOf(l.pts)} fill="none" stroke="transparent" strokeWidth={12} />
-                  <path d={pathOf(l.pts)} fill="none" stroke={INK} strokeWidth={st.w} strokeDasharray={st.dash} strokeLinejoin="round" markerEnd={l.arrow ? 'url(#dArr)' : undefined} />
+                  <path d={paths.get(l.id)} fill="none" stroke={INK} strokeWidth={st.w} strokeDasharray={st.dash} strokeLinejoin="round" markerEnd={l.arrow ? 'url(#dArr)' : undefined} />
                   {st.mark && lineMarks(l.pts, st.mark)}
                   {lp && <text x={lp.x} y={lp.y} textAnchor={lp.anchor} fontSize={10} fill={INK}>{l.label}</text>}
                   {sel.lines.includes(l.id) && <path data-ui="1" d={pathOf(l.pts)} fill="none" stroke={SEL} strokeWidth={st.w + 5} strokeOpacity={0.35} />}

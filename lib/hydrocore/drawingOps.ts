@@ -399,3 +399,40 @@ export const DN = ['15', '20', '25', '40', '50', '65', '80', '100', '150', '200'
 export const FLUIDS: [string, string][] = [['PL', 'Process liquor'], ['SL', 'Slurry'], ['AC', 'Acid'], ['CA', 'Caustic'], ['OR', 'Organic'], ['RE', 'Reagent'], ['PW', 'Process water'], ['CW', 'Cooling water'], ['DW', 'Demineralised water'], ['ST', 'Steam'], ['CO', 'Condensate'], ['PA', 'Plant air'], ['IA', 'Instrument air'], ['GA', 'Gas'], ['VT', 'Vent'], ['DR', 'Drain']]
 export const MATS: [string, string][] = [['CS', 'Carbon steel'], ['SS304', 'Stainless 304L'], ['SS316', 'Stainless 316L'], ['DX', 'Duplex steel'], ['TI', 'Titanium'], ['HAST', 'Nickel alloy'], ['RL', 'Rubber-lined steel'], ['PTFE', 'PTFE-lined steel'], ['HDPE', 'HDPE'], ['PP', 'Polypropylene'], ['PVC', 'PVC or CPVC'], ['FRP', 'Fibreglass']]
 export const INS: [string, string][] = [['', 'None'], ['H', 'Hot insulation'], ['C', 'Cold insulation'], ['P', 'Personnel protection'], ['ET', 'Electric tracing'], ['ST', 'Steam tracing']]
+
+// ---------- crossings ----------
+/** Radius of the small bridge that shows two lines cross without being connected. */
+export const HOP_R = 6
+/**
+ * SVG path of every line, where a horizontal run bridges the vertical runs of other lines it crosses.
+ * Ends that meet a line (tees, nozzles) are not crossings. Crossings close together share one bridge.
+ */
+export function linePaths(lines: DLine[]): Map<string, string> {
+  const up: { id: string; x: number; y0: number; y1: number }[] = []
+  for (const l of lines) for (let i = 1; i < l.pts.length; i++) {
+    const a = l.pts[i - 1], b = l.pts[i]
+    if (a.x === b.x && a.y !== b.y) up.push({ id: l.id, x: a.x, y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) })
+  }
+  up.sort((a, b) => a.x - b.x)
+  return new Map(lines.map((l) => {
+    let d = l.pts.length ? `M${l.pts[0].x} ${l.pts[0].y}` : ''
+    for (let i = 1; i < l.pts.length; i++) {
+      const a = l.pts[i - 1], b = l.pts[i]
+      if (a.y === b.y && a.x !== b.x) {
+        const lo = Math.min(a.x, b.x) + HOP_R + 2, hi = Math.max(a.x, b.x) - HOP_R - 2, spans: [number, number][] = []
+        for (const v of up) {
+          if (v.id === l.id || v.x < lo || v.x > hi || v.y0 > a.y - 3 || v.y1 < a.y + 3) continue
+          const last = spans[spans.length - 1]
+          if (last && v.x - last[1] < 2 * HOP_R + 4) last[1] = v.x; else spans.push([v.x, v.x])
+        }
+        const right = b.x > a.x
+        for (const [p, q] of right ? spans : spans.reverse()) {
+          const s = right ? p - HOP_R : q + HOP_R, e = right ? q + HOP_R : p - HOP_R
+          d += `L${s} ${a.y}A${Math.abs(e - s) / 2} ${HOP_R} 0 0 ${right ? 1 : 0} ${e} ${a.y}`
+        }
+      }
+      d += `L${b.x} ${b.y}`
+    }
+    return [l.id, d]
+  }))
+}
