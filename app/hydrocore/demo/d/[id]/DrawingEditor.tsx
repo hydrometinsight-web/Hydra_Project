@@ -59,13 +59,14 @@ let clipboard: Clip | null = null
 export type Linked = { fs: Flowsheet; result: BalanceResult } | null
 type Ref = { id: string; name: string }
 
-export default function DrawingEditor({ kind, drawing, onChange, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author, sheets, sheetId, sheetNo, onGoSheet, onPair, focus, others, loadDoc, doc, library, onLibrary, onSymbol, onPatchItem, onShow, onLogo, onLegend, everywhere, onEverywhere, onTotal, onVersions, panel, onPanel, tabs }: {
+export default function DrawingEditor({ kind, drawing, onChange, history, linked, projectId, projects, onLinkProject, pfds, loadPfd, fmt, author, sheets, sheetId, sheetNo, onGoSheet, onPair, focus, others, loadDoc, doc, library, onLibrary, onSymbol, onPatchItem, onShow, onLogo, onLegend, everywhere, onEverywhere, onTotal, onVersions, panel, onPanel, tabs }: {
   onVersions: () => void
   kind: DrawingKind
   /** The sheet tabs, shown under the drawing. */
   tabs?: React.ReactNode
   drawing: Drawing
   onChange: (d: Drawing) => void
+  history: { mark: (orig?: Drawing) => void; undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean }
   /** Flowsheet the PFD is linked to (stream table and generation), or null. */
   linked: Linked
   projectId: string | null
@@ -125,8 +126,6 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   useEffect(() => { if (tool === 'line' || tool === 'mark' || tool === 'text') setNote('') }, [tool])
   const [side, setSide] = useState(() => { try { return localStorage.getItem('hc-draw-side') !== '0' } catch { return true } })
   const [space, setSpace] = useState(false)
-  const past = useRef<Drawing[]>([])
-  const future = useRef<Drawing[]>([])
   const svgRef = useRef<SVGSVGElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const pasted = useRef(0)
@@ -143,12 +142,12 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
   const set = useCallback((next: Drawing, key = '') => {
     const now = Date.now(), same = !!key && last.current.key === key && now - last.current.t < 1500
     last.current = { key, t: now }
-    if (!same) past.current = [...past.current.slice(-60), dRef.current]
-    future.current = []; onChange(next)
-  }, [onChange])
-  const keep = (orig: Drawing) => { last.current.key = ''; past.current = [...past.current.slice(-60), orig]; future.current = [] }
-  const undo = () => { last.current.key = ''; const p = past.current.pop(); if (p) { future.current.push(dRef.current); onChange(p) } }
-  const redo = () => { const f = future.current.pop(); if (f) { past.current.push(dRef.current); onChange(f) } }
+    if (!same) history.mark()
+    onChange(next)
+  }, [onChange, history])
+  const keep = (orig: Drawing) => { last.current.key = ''; history.mark(orig) }
+  const undo = () => { last.current.key = ''; history.undo() }
+  const redo = () => { last.current.key = ''; history.redo() }
 
   // ----- view. The sheet sits in the middle of the area when it is smaller than it.
   const view = useRef<'sheet' | 'drawing' | ''>('sheet')
@@ -726,7 +725,7 @@ export default function DrawingEditor({ kind, drawing, onChange, linked, project
       <section className="flex min-h-0 min-w-0 flex-col">
         <Toolbar kind={kind} tool={tool} onTool={(t) => { setTool(t); if (t !== 'line') setDraft(null) }}
           lineKind={lineKind} onLineKind={setLineKind} markType={markType} onMarkType={setMarkType} markColor={markColor} onMarkColor={setMarkColor}
-          canUndo={past.current.length > 0} canRedo={future.current.length > 0} onUndo={undo} onRedo={redo}
+          canUndo={history.canUndo} canRedo={history.canRedo} onUndo={undo} onRedo={redo}
           panel={panel} onPanel={onPanel} findings={findings} onVersions={onVersions}
           symbolsOpen={pal.open} onSymbols={() => { const on = !pal.open; setPal({ open: on, pinned: on }); remember('pin', on ? '1' : '0') }} sideOpen={side} onSide={() => { setSide(!side); remember('side', side ? '0' : '1') }} onOwnSymbol={() => setDesign({})}
           zoom={zoom} onZoom={zoomBy} onFit={fit} onFitWidth={fitWidth} onFitDrawing={fitDrawing} empty={bare}

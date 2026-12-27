@@ -2,6 +2,7 @@
 // extra checks, tables and label places. Pure functions, no React.
 import { FRAME, LINE_KINDS, SYMBOLS, SYM_CATS, dId, isCustomId, isLegend, sheetDims, SYM, itemBox, type DItem, type DLine, type Drawing, type DrawingDoc, type DrawingKind, type LineEnd, type PropKey, type Pt, type LineKind, type Sheet, type TableSrc, type Tbl } from './drawingModel'
 import { FLUIDS, INS, MATS, NONE, check, flowKind, groupOf, isInline, lists, type Issue, type ListId, type ListRow, type Sel, type TagSpot } from './drawingOps'
+import { ELEMENTS } from './elements'
 
 // ---------- pipe runs ----------
 /** A run is one pipe from equipment to equipment, through valves, meters and plain bends. */
@@ -70,14 +71,31 @@ export function streamNames(s: Drawing): Map<string, string> {
   }
   return out
 }
-const num = (v?: string) => { const m = (v ?? '').replace(/\s/g, '').replace(',', '.').match(/^-?\d+(\.\d+)?/); return m ? Number(m[0]) : undefined }
+const ELEMENT_SET = new Set(ELEMENTS.map((e) => e.sym))
+const PD = new Set(['pump_pd', 'pu_metering', 'pu_cavity', 'pu_gear', 'pump_peristaltic'])
+const isPump = (sym: string) => (sym.startsWith('pump') && sym !== 'pump_vacuum') || ['pu_metering', 'pu_sump', 'pu_cavity', 'pu_gear'].includes(sym)
+/** Reads a number as people type it: 1150, 1,150, 1.150,5 or 0,5. A comma before exactly three digits separates thousands. */
+export function readNumber(v: string): number | undefined {
+  let s = v.replace(/\s/g, '')
+  const c = s.lastIndexOf(','), p = s.lastIndexOf('.')
+  if (c >= 0 && p >= 0) s = c > p ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')
+  else if (c >= 0) s = /^-?[1-9]\d{0,2}(,\d{3})+(?!\d)/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.')
+  else if ((s.match(/\./g) ?? []).length > 1) s = s.replace(/\./g, '')
+  const m = s.match(/^-?\d+(\.\d+)?/)
+  return m ? Number(m[0]) : undefined
+}
+/** A flow in kg/h; t/h and g/h behind the number are converted. */
+export function flowOf(v?: string): number | undefined {
+  const n = readNumber(v ?? ''), u = (v ?? '').match(/(?<![a-z])(kg|t|g)\s*\/\s*h/i)?.[1].toLowerCase() ?? (v ?? '').match(/\d\s*(kg|t|g)\s*\/\s*h/i)?.[1].toLowerCase()
+  return n === undefined ? undefined : u === 't' ? n * 1000 : u === 'g' ? n / 1000 : n
+}
 /** "Ag 1.2, Cu 3,4" → { Ag: 1.2, Cu: 3.4 } */
 export function parseComps(v?: string): Record<string, number> {
   const out: Record<string, number> = {}
-  for (const m of Array.from((v ?? '').matchAll(/([A-Za-z][A-Za-z0-9()]*)\s*[:=]?\s*(\d+(?:[.,]\d+)?)/g))) out[m[1]] = Number(m[2].replace(',', '.'))
+  for (const m of Array.from((v ?? '').matchAll(/([A-Za-z][A-Za-z0-9()]*)\s*[:=]?\s*(\d+(?:[.,]\d+)*)/g))) out[m[1]] = readNumber(m[2]) ?? 0
   return out
 }
-export type Balance = { name: string; sheet: string; sel: Sel; in: number; out: number; diff: number; state: 'ok' | 'off' | 'wait'; note: string; comps: string }
+export type Balance = { name: string; sheet: string; sel: Sel; in: number; out: number; diff: number; state: 'ok' | 'off' | 'wait'; note: string; comps: string; loss: string[] }
 const show = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.0+$|(\.\d*?)0+$/, '$1')
 /** Mass balance around equipment. Units joined by a pipe without a stream number are balanced together. */
 export function balance(s: Sheet): Balance[] {
@@ -94,13 +112,15 @@ export function balance(s: Sheet): Balance[] {
     if (b) { const x = g(b); if (r.no) x.ins.push(r); else x.bare++ }
   }
   const row = (name: string, sel: Sel, ins: Run[], outs: Run[], bare: number): Balance => {
-    const f = (r: Run) => num(r.no!.props?.flow), miss = [...ins, ...outs].filter((r) => f(r) === undefined).map((r) => r.no!.tag), sum = (x: Run[]) => x.reduce((t, r) => t + (f(r) ?? 0), 0)
+    const f = (r: Run) => flowOf(r.no!.props?.flow), miss = [...ins, ...outs].filter((r) => f(r) === undefined).map((r) => r.no!.tag), sum = (x: Run[]) => x.reduce((t, r) => t + (f(r) ?? 0), 0)
     const i = sum(ins), o = sum(outs), diff = i ? ((o - i) / i) * 100 : 0, wait = miss.length > 0 || bare > 0 || !ins.length || !outs.length
     const ci: Record<string, number> = {}, co: Record<string, number> = {}
     for (const [list, t] of [[ins, ci], [outs, co]] as const) for (const r of list) for (const [k, v] of Object.entries(parseComps(r.no!.props?.comps))) t[k] = (t[k] ?? 0) + v
     const comps = Array.from(new Set([...Object.keys(ci), ...Object.keys(co)])).map((k) => `${k} ${show(ci[k] ?? 0)} → ${show(co[k] ?? 0)}`).join(', ')
-    const note = miss.length ? `Flow missing: stream ${miss.join(', ')}` : bare ? `${bare} ${bare === 1 ? 'line has' : 'lines have'} no stream number` : !ins.length || !outs.length ? 'No inlet or no outlet' : Math.abs(diff) > 1 ? 'In and out do not match' : 'Balanced'
-    return { name, sheet: s.id, sel, in: i, out: o, diff, state: wait ? 'wait' : Math.abs(diff) > 1 ? 'off' : 'ok', note, comps }
+    // An element is neither made nor lost, whatever reacts
+    const loss = wait || bare ? [] : Object.keys(ci).filter((k) => ELEMENT_SET.has(k) && k in co && Math.abs(co[k] - ci[k]) > 0.02 * Math.max(ci[k], co[k])).map((k) => `${k} ${show(ci[k])} in, ${show(co[k])} out`)
+    const note = miss.length ? `Flow missing: stream ${miss.join(', ')}` : bare ? `${bare} ${bare === 1 ? 'line has' : 'lines have'} no stream number` : !ins.length || !outs.length ? 'No inlet or no outlet' : Math.abs(diff) > 1 ? 'In and out do not match' : loss.length ? `Elements do not match: ${loss.join('; ')}` : 'Balanced'
+    return { name, sheet: s.id, sel, in: i, out: o, diff, state: wait ? 'wait' : Math.abs(diff) > 1 || loss.length ? 'off' : 'ok', note, comps, loss }
   }
   const out: Balance[] = []
   groups.forEach((x) => {
@@ -156,7 +176,7 @@ export type Table = { title: string; head: string[]; rows: string[][]; list?: tr
 // Letters of an instrument tag, ANSI/ISA-5.1 in short form
 const FIRST: Record<string, string> = { A: 'Analysis', B: 'Flame', C: 'Conductivity', D: 'Density', E: 'Voltage', F: 'Flow', G: 'Position', H: 'Hand', I: 'Current', J: 'Power', K: 'Time or sequence', L: 'Level', M: 'Motor', P: 'Pressure', Q: 'Quantity', R: 'Radiation', S: 'Speed', T: 'Temperature', U: 'Several variables', V: 'Vibration', W: 'Weight', X: 'Status', Y: 'Event', Z: 'Position' }
 const NEXT: Record<string, string> = { A: 'alarm', C: 'controller', E: 'primary element', G: 'gauge', I: 'indicator', L: 'light', Q: 'total', R: 'recorder', S: 'switch', T: 'transmitter', V: 'valve', Y: 'relay or calculation', Z: 'actuator' }
-const WHOLE: Record<string, string> = { PSV: 'Pressure safety valve', XV: 'On/off valve', HV: 'Hand valve', US: 'Interlock, several variables', KS: 'Sequence logic', PSE: 'Rupture disc' }
+const WHOLE: Record<string, string> = { PSV: 'Pressure safety valve', PRV: 'Pressure relief valve', MV: 'Motorised valve', TW: 'Thermowell', FO: 'Restriction orifice', ZSO: 'Position switch, open', ZSC: 'Position switch, closed', ZIO: 'Position indicator, open', ZIC: 'Position indicating controller', XV: 'On/off valve', HV: 'Hand valve', US: 'Interlock, several variables', KS: 'Sequence logic', PSE: 'Rupture disc' }
 export function letterText(code: string) {
   if (WHOLE[code]) return WHOLE[code]
   const m = code.match(/^([A-Z]+?)(HH|LL|H|L)?$/)
@@ -165,6 +185,7 @@ export function letterText(code: string) {
   let first = FIRST[c[0]] ?? c[0]
   c = c.slice(1)
   if (c.length > 1 && c[0] === 'D') { first += ' difference'; c = c.slice(1) } else if (c.length > 1 && c[0] === 'F') { first += ' ratio'; c = c.slice(1) } else if (c.length > 1 && c[0] === 'Q') { first += ' total'; c = c.slice(1) }
+  if (c === 'CV') return `${first} control valve`
   const w = c.split('').map((x) => NEXT[x] ?? x)
   if (w.length > 1 && w[0] === 'indicator') w[0] = 'indicating'
   return `${first} ${w.join(' ')}${lim}`.trim()
@@ -315,11 +336,54 @@ export function checkAll(doc: DrawingDoc, kind: DrawingKind): Issue[] {
   const nm = (i: DItem) => i.tag || SYM[i.sym].label
   for (const { s, by, runs } of data) {
     if (kind === 'pid') for (const p of s.items) {
-      if (!p.sym.startsWith('pump') || p.sym === 'pump_vacuum') continue
+      if (!isPump(p.sym)) continue
+      const ports = new Set(s.lines.flatMap((l) => [l.from, l.to]).filter((e) => e?.item === p.id).map((e) => e!.port))
+      if (ports.size === 1) add('warn', s.id, [p.id], `${nm(p)} has no ${ports.has(0) ? 'discharge' : 'suction'} line`)
       const r = runs.find((x) => x.from?.item === p.id)
       if (r && !r.parts.some((i) => i.sym === 'v_check')) add('warn', s.id, [p.id], `${nm(p)} has no check valve in its discharge`, 'A stopped pump can run backwards')
       const u = runs.find((x) => x.to?.item === p.id)
       if (u && !u.parts.some((i) => SYM[i.sym].cat === 'Valves') && u.from && by.get(u.from.item)?.sym !== 'node') add('info', s.id, [p.id], `${nm(p)} has no valve in its suction`, 'It cannot be isolated for maintenance')
+    }
+    if (kind === 'pid') {
+      const inline = (i?: DItem) => !!i && (SYM[i.sym].cat === 'Valves' || SYM[i.sym].cat === 'Fittings')
+      /** Everything a pipe reaches from one side of a symbol, through valves, fittings and branches. */
+      const reach = (r0: Run[], stop: (i: DItem) => boolean) => {
+        const seen = new Set<Run>(), q = [...r0]
+        while (q.length) {
+          const r = q.pop()!
+          if (seen.has(r)) continue
+          seen.add(r)
+          if (r.parts.some(stop)) return true
+          for (const e of [r.from, r.to]) { const i = e && by.get(e.item); if (!i) continue; if (stop(i)) return true; if (inline(i)) q.push(...runs.filter((x) => x.from?.item === i.id || x.to?.item === i.id)) }
+        }
+        return false
+      }
+      const relief = (i: DItem) => i.sym === 'v_relief' || i.sym === 'rupture_disc'
+      // A positive displacement pump builds pressure until something gives
+      for (const p of s.items) {
+        if (!PD.has(p.sym)) continue
+        const out = runs.filter((r) => r.from?.item === p.id)
+        if (out.length && !reach(out, relief)) add('info', s.id, [p.id], `${nm(p)} has no relief valve in its discharge`, 'A positive displacement pump keeps building pressure against a closed valve. Add one, or note that it is built in')
+      }
+      // Nothing may close the way to a safety valve
+      for (const v of s.items) {
+        if (!relief(v)) continue
+        const r = runs.find((x) => x.to?.item === v.id || x.parts.includes(v)), up = r?.parts.slice(0, r.parts.includes(v) ? r.parts.indexOf(v) : undefined).filter((i) => SYM[i.sym].cat === 'Valves' && !relief(i)) ?? []
+        const from = r?.from && by.get(r.from.item)
+        // Only a pipe of its own counts: in a through pipe the valve sits beside the flow
+        if (up.length && from && groupOf(SYM[from.sym].cat) === 'equipment' && !isPump(from.sym) && !up.some((i) => /\b(LO|CSO|LOCKED)\b/i.test(`${i.tag} ${i.text ?? ''} ${i.props?.remark ?? ''}`))) add('warn', s.id, [v.id, ...up.map((i) => i.id)], `${nm(v)} can be shut off by ${up.map(nm).join(' and ')}`, 'Remove the valve, or write LO (locked open) in its description')
+      }
+      // A controller needs something to measure
+      for (const c of s.items) {
+        const m = SYM[c.sym].inside && SYM[c.sym].cat === 'Instruments' && c.tag.trim().toUpperCase().match(/^([A-Z])[A-Z]*C[-\s]?(\d+)/)
+        if (!m || m[1] === 'H' || m[1] === 'K' || m[1] === 'U') continue
+        const wired = s.lines.some((l) => l.to?.item === c.id || (l.from?.item === c.id && !l.arrow))
+        if (!wired && !doc.sheets.some((q) => q.items.some((x) => x.id !== c.id && new RegExp(`^${m[1]}[A-Z]*[TE][-\\s]?${m[2]}`, 'i').test(x.tag.trim())))) add('info', s.id, [c.id], `${nm(c)} has no measurement`, 'Connect a transmitter, or give it the same loop number')
+      }
+      // Acid in plain or stainless steel
+      const acid = s.lines.filter((l) => l.no?.fluid === 'AC' && ['CS', 'SS304', 'SS316'].includes(l.no.mat))
+      const names = uniq(acid.map((l) => l.label ?? ''))
+      if (acid.length) out.push({ level: 'warn', sheet: s.id, sel: { ...NONE, lines: acid.map((l) => l.id) }, text: `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}: acid in ${acid.some((l) => l.no!.mat === 'CS') ? 'carbon' : 'stainless'} steel`, note: 'Confirm the material. Hydrochloric acid attacks both, dilute sulphuric acid attacks carbon steel' })
     }
     // Two control valves in one pipe work against each other
     if (kind === 'pid') for (const r of runs) {
@@ -346,7 +410,14 @@ export function checkAll(doc: DrawingDoc, kind: DrawingKind): Issue[] {
       if (bare.length) out.push({ level: 'info', sheet: s.id, sel: { ...NONE, lines: bare.flatMap((r) => r.lines.map((l) => l.id)) }, text: `${bare.length} process ${bare.length === 1 ? 'line has' : 'lines have'} no line number` })
       const empty = s.items.filter((i) => isBubble(i) && /^U[A-Z][-\s]?\d/i.test(i.tag) && !i.props?.action)
       if (empty.length) add('info', s.id, empty.map((i) => i.id), `${empty.length} ${empty.length === 1 ? 'interlock has' : 'interlocks have'} no action written`, 'Fill in cause and action under Interlocks')
-    } else for (const b of balance(s)) if (b.state === 'off') add('warn', s.id, b.sel.items, `${b.name}: in ${show(b.in)} and out ${show(b.out)} kg/h`, `Difference ${show(b.diff)} %`)
+    } else {
+      for (const b of balance(s)) if (b.state === 'off') { if (Math.abs(b.diff) > 1) add('warn', s.id, b.sel.items, `${b.name}: in ${show(b.in)} and out ${show(b.out)} kg/h`, `Difference ${show(b.diff)} %`); else add('warn', s.id, b.sel.items, `${b.name}: elements do not match`, b.loss.join('; ')) }
+      for (const i of s.items) {
+        if (i.sym !== 'stream_no') continue
+        const f = flowOf(i.props?.flow), t = Object.values(parseComps(i.props?.comps)).reduce((a, b) => a + b, 0)
+        if (f !== undefined && t > f * 1.01) add('warn', s.id, [i.id], `Stream ${nm(i)}: components add up to ${show(t)} kg/h, the flow is ${show(f)}`)
+      }
+    }
   }
   const rank = { error: 0, warn: 1, info: 2 }
   return [...check(doc, kind).filter((i) => !/no line number$/.test(i.text)), ...out].sort((a, b) => rank[a.level] - rank[b.level])

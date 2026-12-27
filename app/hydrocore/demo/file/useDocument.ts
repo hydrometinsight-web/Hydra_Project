@@ -18,7 +18,7 @@ async function post(type: DocType, body: object): Promise<{ id?: string; error?:
  * `body` is what an ordinary save sends; `content` is everything a copy or a file needs besides the name.
  * The editor calls `touch` after each change.
  */
-export function useDocument({ type, id, name, list, body, content }: { type: DocType; id: string; name: string; list: string; body: () => object; content: () => object }) {
+export function useDocument({ type, id, name, list, body, content, stamp }: { stamp?: string; type: DocType; id: string; name: string; list: string; body: () => object; content: () => object }) {
   const { api, noun, app } = DOCS[type]
   const [status, setStatus] = useState<SaveStatus>('saved')
   const [error, setError] = useState('')
@@ -29,6 +29,8 @@ export function useDocument({ type, id, name, list, body, content }: { type: Doc
   const [asking, setAsking] = useState(false)
   const [pending, setPending] = useState<{ go: () => void } | null>(null)
 
+  // Time of the stored state this page works on, and the time of a newer one found on the server
+  const base = useRef(stamp), [newer, setNewer] = useState(''), blocked = useRef(false)
   // `rev` counts changes and `done` is the one that is stored
   const rev = useRef(0), done = useRef(0), away = useRef(false), autoRef = useRef(true)
   const busy = useRef<Promise<boolean> | null>(null), timer = useRef<ReturnType<typeof setTimeout>>()
@@ -36,17 +38,21 @@ export function useDocument({ type, id, name, list, body, content }: { type: Doc
   now.current = { name, body, content }
   const clean = () => away.current || done.current === rev.current
 
-  const save = useCallback(async (): Promise<boolean> => {
+  const save = useCallback(async (force?: boolean): Promise<boolean> => {
     clearTimeout(timer.current)
     // One request at a time, so an older version never arrives after a newer one
     while (busy.current) await busy.current
-    if (away.current) return false
+    if (away.current || (blocked.current && force !== true)) return false
     if (done.current === rev.current) { setStatus('saved'); return true }
     const run = (async () => {
       const r = rev.current
       setStatus('saving')
-      const res = await fetch(`${api}/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(now.current.body()) }).catch(() => null)
-      if (!res?.ok) { const j = res ? await res.json().catch(() => ({})) : {}; setError(j.error || NO_NET); setStatus('error'); return false }
+      const res = await fetch(`${api}/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...now.current.body(), ...(base.current ? { base: base.current } : {}), ...(force === true ? { force: true } : {}) }) }).catch(() => null)
+      const j = res ? await res.json().catch(() => ({})) : {}
+      if (res?.status === 409 && j.changed) { blocked.current = true; setNewer(j.changed); setError(''); setStatus('error'); return false }
+      if (!res?.ok) { setError(j.error || NO_NET); setStatus('error'); return false }
+      if (base.current && j.drawing?.updatedAt) base.current = j.drawing.updatedAt
+      blocked.current = false; setNewer('')
       done.current = Math.max(done.current, r)
       setError(''); setSavedAt(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))
       setStatus(done.current === rev.current ? 'saved' : 'dirty')
@@ -65,7 +71,7 @@ export function useDocument({ type, id, name, list, body, content }: { type: Doc
     // A page that closes or reloads right after a change would come back with the old values. The browser asks first, and the save starts meanwhile
     const ask = (e: BeforeUnloadEvent) => { if (clean()) return; if (autoRef.current) void save(); e.preventDefault(); e.returnValue = '' }
     // A small last save may still finish after the page is gone
-    const hide = () => { if (clean() || !autoRef.current) return; const b = JSON.stringify(now.current.body()); if (b.length < 40_000) fetch(`${api}/${id}`, { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: b }).catch(() => {}) }
+    const hide = () => { if (clean() || !autoRef.current) return; if (blocked.current) return; const b = JSON.stringify({ ...now.current.body(), ...(base.current ? { base: base.current } : {}) }); if (b.length < 40_000) fetch(`${api}/${id}`, { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: b }).catch(() => {}) }
     const online = () => plan()
     window.addEventListener('beforeunload', ask); window.addEventListener('pagehide', hide); window.addEventListener('online', online)
     return () => {
@@ -87,6 +93,15 @@ export function useDocument({ type, id, name, list, body, content }: { type: Doc
   useEffect(() => { const t = name || 'Untitled'; document.title = window.matchMedia('(display-mode: browser)').matches ? `${t} · HydroCore` : t }, [name])
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 8000); return () => clearTimeout(t) }, [notice])
 
+  /** A small change outside the ordinary save, such as linking a project. */
+  const linkTo = useCallback(async (part: object) => {
+    while (busy.current) await busy.current
+    const res = await fetch(`${api}/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(part) }).catch(() => null)
+    const j = res?.ok ? await res.json().catch(() => ({})) : {}
+    // Only this change was added, so an older state found before stays found
+    if (base.current && j.drawing?.updatedAt && !blocked.current) base.current = j.drawing.updatedAt
+  }, [api, id])
+  const keepMine = () => save(true)
   const drop = () => { done.current = rev.current; clearTimeout(timer.current) }
   /** Goes somewhere else once the work is safe, and asks when it cannot be saved by itself. */
   const leave = async (go: () => void) => { if (clean() || (autoRef.current && (await save()))) go(); else setPending({ go }) }
@@ -134,6 +149,6 @@ export function useDocument({ type, id, name, list, body, content }: { type: Doc
     return () => window.removeEventListener('keydown', k, true)
   }, [save])
 
-  return { type, noun, list, status, error, savedAt, auto, setAuto, elsewhere, notice, setNotice, asking, setAsking, pending, setPending, touch, save, saveAs, download, openFile, leave, close, drop }
+  return { type, noun, list, status, error, savedAt, auto, setAuto, elsewhere, newer, keepMine, linkTo, notice, setNotice, asking, setAsking, pending, setPending, touch, save, saveAs, download, openFile, leave, close, drop }
 }
 export type Doc = ReturnType<typeof useDocument>

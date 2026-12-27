@@ -32,7 +32,7 @@ function openDoc(doc: DrawingDoc, lib: Library): DrawingDoc {
 const LIST = '/hydrocore/demo/tools/pfd-pid'
 type Ref = { id: string; name: string }
 
-export default function DrawingApp({ id, kind, initialName, initial, projectId: pid0, linkedFlowsheet, projects, pfds, others = [], library: library0 = EMPTY_LIBRARY, settings = DEFAULT_SETTINGS }: {
+export default function DrawingApp({ id, kind, initialName, initial, projectId: pid0, linkedFlowsheet, projects, pfds, others = [], library: library0 = EMPTY_LIBRARY, settings = DEFAULT_SETTINGS, savedOn }: {
   id: string
   kind: DrawingKind
   initialName: string
@@ -44,6 +44,8 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
   others?: Ref[]
   library?: Library
   settings?: HcSettings
+  /** When the drawing was last saved, as this page got it. */
+  savedOn?: string
 }) {
   const [doc, setDoc] = useState<DrawingDoc>(() => openDoc(initial, library0))
   const [library, setLibrary] = useState<Library>(library0)
@@ -56,13 +58,35 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
   const [projectId, setProjectId] = useState<string | null>(pid0)
   const [fs, setFs] = useState<Flowsheet | null>(linkedFlowsheet)
 
+  // ----- undo: one history for the whole drawing, so it survives a change of sheet and covers added and deleted sheets
+  type Snap = { doc: DrawingDoc; active: string }
+  const now = useRef<Snap>({ doc, active })
+  now.current = { doc, active: sheet.id }
+  const past = useRef<Snap[]>([]), future = useRef<Snap[]>([])
+  /** Remembers the drawing before a change. `orig` is the open sheet as it was, when it has already moved on. */
+  const mark = useCallback((orig?: Drawing) => {
+    const { doc: cur, active: at } = now.current
+    past.current = [...past.current.slice(-60), { doc: orig ? { ...cur, sheets: cur.sheets.map((x) => (x.id === at ? { ...orig, id: x.id, name: x.name } : x)) } : cur, active: at }]
+    future.current = []
+  }, [])
+  const step = useCallback((from: typeof past, to: typeof past) => {
+    const s = from.current.pop()
+    if (!s) return
+    to.current.push(now.current)
+    setDoc(s.doc); setFocus(null)
+    setActive(s.doc.sheets.some((x) => x.id === s.active) ? s.active : s.doc.sheets[0].id)
+  }, [])
+  const undo = useCallback(() => step(past, future), [step]), redo = useCallback(() => step(future, past), [step])
+  const canUndo = past.current.length > 0, canRedo = future.current.length > 0
+  const history = useMemo(() => ({ mark, undo, redo, canUndo, canRedo }), [mark, undo, redo, canUndo, canRedo])
+
   const result = useMemo(() => (fs ? solveBalance(fs) : null), [fs])
   const num = makeNum(settings)
   const U = units(settings.units)
 
   // ----- saving
   const file = useDocument({
-    type: 'd', id, name, list: LIST,
+    type: 'd', id, name, list: LIST, stamp: savedOn,
     body: () => ({ name, data: { ...doc, customs: customsOf(doc) } }),
     content: () => ({ kind, projectId, data: { ...doc, customs: customsOf(doc) } }),
   })
@@ -73,9 +97,10 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     touch()
   }, [doc, name, touch])
 
+  const { linkTo } = file
   const onLinkProject = useCallback(async (pid: string | null) => {
     if (!pid) {
-      await fetch(`/api/hydrocore/drawings/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: null }) }).catch(() => null)
+      await linkTo({ projectId: null })
       setProjectId(null); setFs(null)
       return null
     }
@@ -83,10 +108,10 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     if (!r || !r.ok) return null
     const j = await r.json()
     const f = sanitizeFlowsheet(j.project?.data)
-    await fetch(`/api/hydrocore/drawings/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: pid }) }).catch(() => null)
+    await linkTo({ projectId: pid })
     setProjectId(pid); setFs(f)
     return f
-  }, [id])
+  }, [linkTo])
 
   const loadPfd = useCallback(async (pfdId: string) => {
     const r = await fetch(`/api/hydrocore/drawings/${pfdId}`).catch(() => null)
@@ -120,7 +145,8 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     setFocus(it ? { sheet: sid, sel: oneItem(it.id), n: Date.now() } : null)
   }, [doc])
   const show = useCallback((sid: string, sel: Sel) => { setActive(sid); setFocus({ sheet: sid, sel, n: Date.now() }) }, [])
-  const patchItem = (sid: string, id: string, p: Partial<DItem>) => setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((x) => (x.id === sid ? { ...x, items: x.items.map((i) => (i.id === id ? { ...i, ...p } : i)) } : x)) }))
+  const patched = useRef({ key: '', t: 0 })
+  const patchItem = (sid: string, id: string, p: Partial<DItem>) => { const key = `${sid}/${id}/${Object.keys(p)}`, t = Date.now(); if (patched.current.key !== key || t - patched.current.t > 1500) mark(); patched.current = { key, t }; setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((x) => (x.id === sid ? { ...x, items: x.items.map((i) => (i.id === id ? { ...i, ...p } : i)) } : x)) })) }
 
   // ---- the user's library ----
   const saveLibrary = async (next: Library): Promise<string | null> => {
@@ -136,6 +162,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     if (err) return err
     registerCustom([c])
     // Lines follow the nozzles of the changed symbol; an end whose nozzle is gone becomes free
+    if (old) mark()
     if (old) setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((s) => {
       const ids = new Set(s.items.filter((i) => i.sym === c.id).map((i) => i.id))
       if (!ids.size) return s
@@ -146,6 +173,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     return null
   }
   const setLogo = (logo?: string) => {
+    mark()
     setDoc((cur) => { const { logo: _l, ...r } = cur; return logo ? { ...r, logo } : r })
     if (logo && logo !== library.logo) void saveLibrary({ ...library, logo })
   }
@@ -157,6 +185,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     for (let k = n; doc.sheets.some((x) => x.name === name); k++) name = `Sheet ${k + 1}`
     const sid = dId('s')
     const nd = emptyDrawing(kind)
+    mark()
     setDoc((cur) => ({ ...cur, sheets: [...cur.sheets, { ...nd, table: false, ...(sheet.size ? { size: sheet.size } : {}), title: { ...base, title: name, number: nextNumber(base.number, cur.sheets.map((x) => x.title.number)) }, id: sid, name }] }))
     go(sid)
     setEditing(sid)
@@ -165,6 +194,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
   const legend = () => {
     const old = doc.sheets.find(isLegendSheet)
     if (old) {
+      mark()
       const names: Record<string, Record<string, string>> = {}
       old.items.forEach((i) => { if (i.tbl?.names) names[i.tbl.src] = i.tbl.names })
       const rest = { ...old, items: old.items.filter((i) => i.sym !== 'autotable') }
@@ -178,6 +208,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     const sid = dId('s'), base = sheet.title
     const s: Sheet = { ...emptyDrawing(kind), table: false, ...(sheet.size ? { size: sheet.size } : {}), title: { ...base, title: 'Legend, codes and sheet list', rev: 'A', number: nextNumber(base.number, doc.sheets.map((x) => x.title.number)) }, id: sid, name }
     const all = [s, ...doc.sheets]
+    mark()
     setDoc((cur) => ({ ...cur, sheets: [{ ...s, items: legendItems(all, s) }, ...cur.sheets] }))
     go(sid)
   }
@@ -185,6 +216,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
   const own = (x: Sheet) => x.items.some((i) => i.sym === 'autotable' && i.tbl?.src === 'equipment' && !i.tbl.all), withEq = doc.sheets.filter((x) => allLists([x])[0].rows.length > 0)
   const everywhere = withEq.length > 0 && withEq.every(own)
   const onEverywhere = () => {
+    mark()
     if (everywhere) { setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((x) => (own(x) ? { ...x, items: x.items.filter((i) => !(i.sym === 'autotable' && i.tbl?.src === 'equipment' && !i.tbl.all)) } : x)) })); file.setNotice('The equipment lists are off the sheets.'); return }
     const put = new Map(withEq.filter((x) => !own(x)).map((x) => [x.id, listFor(doc.sheets, x, 'equipment', false)])), tight = doc.sheets.filter((x) => put.get(x.id)?.full).map((x) => x.name)
     setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((x) => (put.has(x.id) ? { ...x, items: [...x.items, put.get(x.id)!.item] } : x)) }))
@@ -198,12 +230,14 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     let name = 'Equipment list'
     for (let k = 2; doc.sheets.some((x) => x.name === name); k++) name = `Equipment list ${k}`
     const tbl: Tbl = fits ? { src: 'equipment', all: true } : { src: 'equipment', all: true, list: true, per: 50 }
+    mark()
     setDoc((cur) => ({ ...cur, sheets: [...cur.sheets, { ...e, table: false, ...size, title: { ...base, title: 'Equipment list', rev: 'A', number: nextNumber(base.number, cur.sheets.map((x) => x.title.number)) }, id: sid, name, items: [{ id: dId('i'), sym: 'autotable', rot: 0, x: FRAME + 50, y: FRAME + 46, tag: '', tbl }] }] }))
     go(sid)
   }
   const renameSheet = (sid: string, name: string) => {
     const v = name.trim().slice(0, 40)
-    if (!v) return
+    if (!v || doc.sheets.some((x) => x.id === sid && x.name === v)) return
+    mark()
     setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((x) => (x.id === sid ? { ...x, name: v, title: x.title.title === x.name || !x.title.title ? { ...x.title, title: v } : x.title } : x)) }))
   }
   const deleteSheet = (sid: string) => {
@@ -211,10 +245,12 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     const rest = doc.sheets.filter((x) => x.id !== sid).map((x) => ({
       ...x, items: x.items.map((i) => (i.toSheet === sid ? (({ toSheet: _t, ...r }) => r)(i) : i)),
     }))
+    mark()
     setDoc((cur) => ({ ...cur, sheets: rest }))
     if (active === sid) go(rest[Math.max(0, doc.sheets.findIndex((x) => x.id === sid) - 1)].id)
   }
   const moveSheet = (sid: string, dir: -1 | 1) => {
+    mark()
     setDoc((cur) => {
       const i = cur.sheets.findIndex((x) => x.id === sid), j = i + dir
       if (i < 0 || j < 0 || j >= cur.sheets.length) return cur
@@ -225,6 +261,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
   /** Drops one tab on another: it takes that place. */
   const placeSheet = (from: string, to: string) => {
     if (from === to) return
+    mark()
     setDoc((cur) => { const m = cur.sheets.find((x) => x.id === from), i = cur.sheets.findIndex((x) => x.id === to); if (!m || i < 0) return cur; const a = cur.sheets.filter((x) => x.id !== from); a.splice(i, 0, m); return { ...cur, sheets: a } })
   }
   /** Create the matching connector on the target sheet, at the opposite edge, and link it back. */
@@ -235,6 +272,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     const incoming = sheet.lines.some((l) => l.to?.item === it.id)
     const x = incoming ? FRAME + 40 : sheetDims(target).w - FRAME - 40 - 76
     const pair: DItem = { id: dId('i'), sym: 'offpage', x, y: it.y, rot: it.rot, tag: it.tag, toSheet: sheet.id, ...(it.text ? { text: it.text } : {}) }
+    mark()
     setDoc((cur) => ({ ...cur, sheets: cur.sheets.map((x) => (x.id === target.id ? { ...x, items: [...x.items, pair] } : x)) }))
     show(target.id, oneItem(pair.id))
   }
@@ -249,10 +287,19 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
     return () => { window.removeEventListener('pointerdown', off, true); window.removeEventListener('keydown', off) }
   }, [tabMenu])
 
+  // The open sheet's tab stays in view, also when there are more tabs than room
+  const tabRow = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const row = tabRow.current, t = row?.querySelector<HTMLElement>('[data-on]')
+    if (!row || !t) return
+    const a = row.getBoundingClientRect(), b = t.getBoundingClientRect()
+    if (b.left < a.left + 8) row.scrollLeft -= a.left + 8 - b.left; else if (b.right > a.right - 28) row.scrollLeft += b.right - a.right + 28
+  }, [active, doc.sheets.length])
+
   // Shown at the bottom of the drawing area, from its left edge
   const tabs = (
-      <nav aria-label="Sheets" className="flex min-w-0 shrink overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-        <div className="flex items-start pl-1 pr-3">
+      <nav aria-label="Sheets" className="flex min-w-0 shrink">
+        <div ref={tabRow} onWheel={(e) => { if (tabRow.current && !e.shiftKey) tabRow.current.scrollLeft += e.deltaY }} className="flex min-w-0 items-start overflow-x-auto pl-1 pr-5" style={{ scrollbarWidth: 'none', maskImage: 'linear-gradient(to right, #000 calc(100% - 24px), transparent)', WebkitMaskImage: 'linear-gradient(to right, #000 calc(100% - 24px), transparent)' }}>
         {doc.sheets.map((x, i) => {
           const on = x.id === sheet.id
           const links = x.items.filter((it) => it.sym === 'offpage' && it.toSheet).length
@@ -279,8 +326,8 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
             </div>
           )
         })}
-        <button type="button" onClick={addSheet} disabled={doc.sheets.length >= MAX_SHEETS} title="Add a sheet for another process area" className="ml-3 flex h-8 shrink-0 items-center gap-1 px-2 text-xs font-semibold text-slate-300 hover:text-[#93D419] disabled:opacity-40">+ Sheet</button>
         </div>
+        <button type="button" onClick={addSheet} disabled={doc.sheets.length >= MAX_SHEETS} title="Add a sheet for another process area" className="mr-1 flex h-8 shrink-0 items-center gap-1 px-2 text-xs font-semibold text-slate-300 hover:text-[#93D419] disabled:opacity-40">+ Sheet</button>
       </nav>
   )
 
@@ -298,6 +345,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
         tabs={tabs}
         drawing={sheet}
         onChange={onSheetChange}
+        history={history}
         sheets={sheetInfo}
         sheetId={sheet.id}
         sheetNo={`${sheetIdx + 1} of ${doc.sheets.length}`}
@@ -329,7 +377,7 @@ export default function DrawingApp({ id, kind, initialName, initial, projectId: 
         fmt={{ num, flowOut: U.flowOut, massOut: U.massOut, flowUnit: U.flowUnit, massUnit: U.massUnit }}
         author={settings.name || ''}
       />
-      {versions && <Versions id={id} kind={kind} save={file.save} onClose={() => setVersions(false)} onOpen={(d, text) => { const next = openDoc(d, library); setDoc(next); setActive(next.sheets[0].id); setFocus(null); setVersions(false); file.setNotice(text) }} />}
+      {versions && <Versions id={id} kind={kind} save={file.save} onClose={() => setVersions(false)} onOpen={(d, text) => { const next = openDoc(d, library); mark(); setDoc(next); setActive(next.sheets[0].id); setFocus(null); setVersions(false); file.setNotice(text) }} />}
       {tabMenu && (() => {
         const i = doc.sheets.findIndex((x) => x.id === tabMenu.id), item = 'block w-full rounded-md px-3 py-1.5 text-left text-slate-200 hover:bg-white/10 disabled:opacity-40'
         if (i < 0) return null

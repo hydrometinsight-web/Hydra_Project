@@ -28,6 +28,7 @@
 .hc-light .text-slate-500 { color: #64748b; }
 .hc-light .text-slate-600 { color: #94a3b8; }
 .hc-light .text-\[\#93D419\] { color: #4d7c0f; }
+.hc-light .bg-\[\#1a2744\].text-\[\#93D419\] { color: #3f6212; }
 .hc-light .text-\[\#c8f26a\] { color: #4d7c0f; }
 .hc-light .text-\[\#38bdf8\] { color: #0369a1; }
 .hc-light .text-red-300 { color: #b91c1c; }
@@ -72,6 +73,7 @@
 /* Icons drawn on the lime logo tile keep their dark stroke */
 .hc-light .bg-\[\#93D419\] svg [stroke="#0b1220"] { stroke: #0b1220; }
 .hc-light ::-webkit-scrollbar-thumb { background: #cbd5e1; }
+.hc-light *, .hc-light { scrollbar-color: #cbd5e1 transparent !important; }
 /* Feed and product terminals on the canvas */
 .hc-light svg [fill="#0c2236"] { fill: #e0f2fe; }
 .hc-light svg [fill="#15260e"] { fill: #ecfccb; }

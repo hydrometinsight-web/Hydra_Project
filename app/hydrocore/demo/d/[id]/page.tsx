@@ -40,6 +40,7 @@ export default async function DrawingPage({ params }: { params: { id: string } }
       others={others}
       library={sanitizeLibrary(lib?.data)}
       settings={sanitizeSettings(invite.settings)}
+      savedOn={new Date(dr.updatedAt).toISOString()}
     />
   )
 }

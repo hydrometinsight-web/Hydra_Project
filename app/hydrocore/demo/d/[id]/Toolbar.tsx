@@ -135,7 +135,7 @@ export default function Toolbar(p: ToolbarProps) {
   const lineTypes = () => { const l = LINE_KINDS.filter((k) => p.kind === 'pid' || !k.pid), cols = [l.slice(0, 3), l.slice(3, 6), l.slice(6)].filter((c) => c.length), cur = p.tool !== 'line' && p.line ? p.line.kind : p.lineKind
     return <Group name={p.tool !== 'line' && p.line ? 'Type of the selected line' : 'Line type'}>{cols.map((c, i) => <Stack key={i}>{c.map((k) => { const s = LINE_STYLE[k.id]; return (
       <B key={k.id} on={cur === k.id} onClick={() => { if (p.tool !== 'line' && p.line) p.onSetLine(k.id); else { p.onLineKind(k.id); p.onTool('line') } }} title={k.label}><svg aria-hidden="true" width={24} height={8} className="shrink-0"><path d="M1 4H23" stroke="currentColor" strokeWidth={s.w} strokeDasharray={s.dash} />{s.mark && <path d={{ pneu: 'M9 7L11 1M13 7L15 1', data: 'M10 4a2 2 0 1 0 4 0 2 2 0 1 0-4 0', cap: 'M9.5 1.5l5 5M14.5 1.5l-5 5' }[s.mark]} fill="none" stroke="currentColor" strokeWidth={1.2} />}</svg>{LINE_NAME[k.id]}</B>) })}</Stack>)}</Group> }
-  const narrow = width < 960
+  const narrow = width < 960, tight = width < 640
   const show = (t: PanelTab) => p.onPanel(p.panel === t ? null : t)
   const field = 'h-[22px] rounded border border-[#1f2b45] bg-[#0b1220] px-1 text-[11.5px] text-slate-200 disabled:opacity-40'
   const no = p.line?.pipe ? p.line.no : undefined, pipe = !!p.line?.pipe
@@ -191,7 +191,7 @@ export default function Toolbar(p: ToolbarProps) {
     <Group name={p.sheets > 1 ? 'Put on this sheet: its own list, or of all sheets' : 'Put on the sheet'}><div className="grid grid-flow-col grid-rows-3 gap-x-3">{p.inserts.map((x) => <div key={x.id} className="flex h-[23px] items-center gap-1 text-[11.5px] font-semibold text-slate-300"><span className="w-[68px]">{x.name}</span>{([['this sheet', x.here, false, 'This'], ...(p.sheets > 1 ? [['all sheets', x.all, true, 'All']] : [])] as [string, number, boolean, string][]).map(([w, n, all, s]) => <button key={w} type="button" disabled={!n} aria-label={`${x.name}, ${w}`} title={n ? `Put the list on this sheet: ${n} from ${w}` : 'Nothing for this list yet'} onClick={() => p.onInsert(x.id, all)} className={`h-5 ${narrow ? 'w-8' : 'w-[52px]'} rounded border border-[#1f2b45] text-[10.5px] text-slate-200 hover:border-[#93D419] hover:text-white disabled:opacity-35`}>{narrow ? s : `${s} ${n}`}</button>)}</div>)}</div></Group>
     <Group name="Sheets made for you">
       {p.sheets > 1 && <Big icon="copy" on={p.everywhere} onClick={p.onEverywhere} title={p.everywhere ? 'Takes the equipment list off each sheet' : 'Each sheet gets the list of its own equipment'} name={p.everywhere ? 'Remove from sheets' : 'Equipment on every sheet'} />}
-      <Big icon="lists" onClick={p.onTotal} title="All equipment of the drawing, with its data, on a sheet of its own" name="Total equipment list" />
+      <Big icon="lists" onClick={p.onTotal} title="All equipment of the drawing, with its data, on a sheet of its own" name="Total list" />
       <Big icon="form" onClick={p.onLegend} title={p.legend ? 'Lays out the legend again with everything the drawing uses now' : 'Symbols, lines, letters, codes and sheets that the drawing uses'} name={p.legend ? 'Arrange the legend' : 'New legend sheet'} />
     </Group>
   </> : tab === 'Review' ? <>
@@ -205,26 +205,26 @@ export default function Toolbar(p: ToolbarProps) {
     <Group name="Panels"><Big icon="blocks" on={p.symbolsOpen} onClick={p.onSymbols} title="Symbols on the left" name="Symbols" /><Big icon="form" on={p.sideOpen} onClick={p.onSide} title="Properties on the right" name="Properties" /><Big icon="lists" on={!!p.panel} onClick={() => p.onPanel(p.panel ? null : 'equipment')} title="Lists below the drawing" name="Lists" /></Group>
   </>
   return (
-    <div ref={root} className="relative z-20 border-b border-[#1f2b45] bg-[#111c33] text-xs">
+    <div ref={root} onClick={(e) => { if (e.detail > 0) { const b = document.activeElement; if (b instanceof HTMLButtonElement && root.current?.contains(b)) b.blur() } }} className="relative z-20 border-b border-[#1f2b45] bg-[#0b1220] text-xs">
       <div data-row="tools" className="flex h-[30px] items-end gap-0.5 px-1.5">
         <div role="tablist" aria-label="Ribbon" className="flex">{TABS.map((t) => { const on = tab === t && (!min || peek); return (
           <button key={t} type="button" role="tab" aria-selected={on} title={min ? undefined : 'Double-click to fold the ribbon'} onClick={() => { if (min) setPeek(!(peek && tab === t)); setTab(t) }} onDoubleClick={() => fold(!min)}
-            className={`h-[29px] select-none border-b-2 text-xs font-semibold ${narrow ? 'px-2' : 'px-3.5'} ${on ? 'border-[#93D419] text-white' : 'border-transparent text-slate-400 hover:text-white'}`}>{t}</button>) })}</div>
+            className={`h-[29px] select-none border-b-2 text-xs font-semibold ${tight ? 'px-1.5' : narrow ? 'px-2' : 'px-3.5'} ${on ? 'border-[#93D419] bg-[#111c33] text-white' : 'border-transparent text-slate-400 hover:text-white'}`}>{t}</button>) })}</div>
         <div className="ml-auto flex h-[29px] items-center gap-0.5">
           <B icon="undo" onClick={p.onUndo} off={!p.canUndo} title="Undo (Ctrl+Z)" />
           <B icon="redo" onClick={p.onRedo} off={!p.canRedo} title="Redo (Ctrl+Shift+Z)" />
-          <span aria-hidden="true" className="mx-1 h-4 w-px bg-[#1f2b45]" />
+          {!tight && <><span aria-hidden="true" className="mx-1 h-4 w-px bg-[#1f2b45]" />
           <B onClick={() => p.onZoom(1 / 1.15)} title="Zoom out"><span className="text-sm leading-none">−</span></B>
           <span className="w-9 shrink-0 text-center font-mono text-[11px] text-slate-300">{Math.round(p.zoom * 100)}%</span>
-          <B onClick={() => p.onZoom(1.15)} title="Zoom in"><span className="text-sm leading-none">+</span></B>
-          <div className="relative" data-menu><B icon="fit" on={menu === 'fit'} onClick={() => setMenu(menu === 'fit' ? '' : 'fit')} title="Fit to the window">Fit ▾</B>
+          <B onClick={() => p.onZoom(1.15)} title="Zoom in"><span className="text-sm leading-none">+</span></B></>}
+          <div className="relative" data-menu><B icon="fit" on={menu === 'fit'} onClick={() => setMenu(menu === 'fit' ? '' : 'fit')} label={tight ? 'Fit' : undefined} title="Fit to the window">{tight ? undefined : 'Fit ▾'}</B>
             {menu === 'fit' && <div className={drop}><Item run={p.onFit} note="The whole paper with its frame">Fit sheet</Item><Item run={p.onFitWidth} note="Larger; scroll to see the rest">Fit width</Item><button type="button" disabled={p.empty} onClick={() => { setMenu(''); p.onFitDrawing() }} className="block w-full rounded-md px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-white/10 disabled:opacity-40">Fit drawing<span className="block text-[10.5px] text-slate-400">Only the part that is drawn, as large as possible</span></button></div>}</div>
-          <div className="relative" data-menu><B icon="export" on={menu === 'export'} onClick={() => setMenu(menu === 'export' ? '' : 'export')} title="Export the sheet">Export ▾</B>
+          <div className="relative" data-menu><B icon="export" on={menu === 'export'} onClick={() => setMenu(menu === 'export' ? '' : 'export')} label={tight ? 'Export' : undefined} title="Export the sheet">{tight ? undefined : 'Export ▾'}</B>
             {menu === 'export' && <div className={drop}>{p.sheets > 1 && <Item run={p.onPdfAll} note="One document, each sheet on its own page">Print / PDF, all {p.sheets} sheets</Item>}<Item run={p.onPdf}>Print / PDF{p.sheets > 1 ? ', this sheet' : ''} ({p.paper})</Item><Item run={p.onDxf}>DXF for AutoCAD and other CAD</Item><Item run={p.onSvg}>SVG (vector)</Item><Item run={p.onPng}>PNG image</Item></div>}</div>
           <button type="button" onClick={() => fold(!min)} title={min ? 'Keep the ribbon open' : 'Fold the ribbon'} aria-label={min ? 'Keep the ribbon open' : 'Fold the ribbon'} className="h-[23px] w-6 rounded-md text-slate-400 hover:bg-white/10 hover:text-white">{min ? '▾' : '▴'}</button>
         </div>
       </div>
-      {(!min || peek) && <div data-row="options" role="tabpanel" aria-label={tab} className={`flex overflow-x-auto border-t border-[#1f2b45] bg-[#0b1220] ${min ? 'absolute left-0 right-0 top-full border-b shadow-xl' : ''}`} style={{ scrollbarWidth: 'none' }}>{body}</div>}
+      {(!min || peek) && <div data-row="options" role="tabpanel" aria-label={tab} className={`flex overflow-x-auto border-t border-[#1f2b45] bg-[#111c33] ${min ? 'absolute left-0 right-0 top-full border-b shadow-xl' : ''}`} style={{ scrollbarWidth: 'none' }}>{body}</div>}
       <p role="status" className={`pointer-events-none absolute left-1/2 top-full mt-2 -translate-x-1/2 truncate rounded-full border border-[#2a3a5c] bg-[#111c33] px-3 py-1 text-[11px] font-semibold text-slate-200 shadow-xl ${(p.said || (p.tool !== 'select' && p.tool !== 'hand')) && !peek ? '' : 'sr-only'}`}>{p.tip}</p>
     </div>
   )

@@ -455,7 +455,7 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind, customs: Custom
   const tblOf = (v: unknown) => { const o = obj(v); return { src: TABLE_SRC.find((x) => x === o.src) ?? 'equipment', ...(o.all ? { all: true as const } : {}), ...(o.list ? { list: true as const } : {}), ...(o.per !== undefined ? { per: Math.round(dec(o.per, 3, 60)) } : {}), ...namesOf(o.names) } as DItem['tbl'] }
   const tagAt = (i: Record<string, unknown>) => (typeof i.tx === 'number' || typeof i.ty === 'number' ? { tx: num(i.tx, -600, 600), ty: num(i.ty, -600, 600) } : {})
   const items: DItem[] = (Array.isArray(r.items) ? r.items : []).slice(0, MAX_ITEMS).flatMap((i0) => {
-    const i = i0 as Record<string, unknown>
+    const i = obj(i0)
     const sym = str(i.sym, 30)
     // An own property check, so names such as "constructor" are not taken for symbols
     if (isCustomId(sym) ? !own.has(sym) : !Object.prototype.hasOwnProperty.call(SYM, sym)) return []
@@ -481,9 +481,9 @@ export function sanitizeDrawing(raw: unknown, kind: DrawingKind, customs: Custom
   }
   const lineNo = (v: unknown) => { if (!v || typeof v !== 'object') return {}; const o = obj(v), c = (x: unknown, n: number) => str(x, n).replace(/[^\w./]/g, ''); return { no: { dn: c(o.dn, 6), fluid: c(o.fluid, 6), seq: c(o.seq, 8), mat: c(o.mat, 10), ins: c(o.ins, 6) } } }
   const lines: DLine[] = (Array.isArray(r.lines) ? r.lines : []).slice(0, 900).flatMap((l0) => {
-    const l = l0 as Record<string, unknown>
+    const l = obj(l0)
     const pts = (Array.isArray(l.pts) ? l.pts : []).slice(0, 40).map((p0) => {
-      const p = p0 as Record<string, unknown>
+      const p = obj(p0)
       return { x: num(p.x, -200, FAR.w + 200), y: num(p.y, -200, FAR.h + 200) }
     })
     if (pts.length < 2) return []

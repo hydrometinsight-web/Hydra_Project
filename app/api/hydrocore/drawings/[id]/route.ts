@@ -22,7 +22,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   return NextResponse.json({ drawing: r.drawing })
 }
 
-// body: { name?, data?, projectId? (string to link, null to unlink) }
+// body: { name?, data?, projectId? (string to link, null to unlink), base? (updatedAt the sender started from), force? }
 export async function PUT(req: NextRequest, { params }: Ctx) {
   const r = await own(params.id)
   if ('error' in r) return r.error
@@ -38,6 +38,10 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
     projectId = p.id
   }
   const data = body.data !== undefined ? sanitizeDoc(body.data, r.drawing.kind as DrawingKind) : undefined
+  // Saved meanwhile from another computer: nothing is replaced until the user has chosen
+  const newer = typeof body.base === 'string' && +new Date(r.drawing.updatedAt) > +new Date(body.base)
+  if (data && newer && !body.force) return NextResponse.json({ error: 'This drawing was changed on another computer.', changed: r.drawing.updatedAt }, { status: 409 })
+  if (data && newer) await keepVersion(r.drawing, 'Saved on another computer')
   // What is about to be replaced stays available, at most once in ten minutes
   if (data) await keepVersion(r.drawing).catch(() => null)
   const drawing = await prisma.demoDrawing.update({

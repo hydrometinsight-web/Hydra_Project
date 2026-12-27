@@ -84,8 +84,22 @@ export function reattach(lines: DLine[], items: DItem[], touched: Set<string>, o
 export const rerouteAll = (d: Drawing): Drawing => ({ ...d, lines: d.lines.map((l) => (l.from || l.to ? { ...l, pts: routeLine(d.items, l.pts[0], l.from, l.pts[l.pts.length - 1], l.to) } : l)) })
 
 // ---------- changes to a selection ----------
+/** Connection points drawn on the wall of a unit: its nozzles. They follow the unit. */
+export function nozzlesOf(d: Drawing, ids: Set<string>): string[] {
+  const box = (i: DItem) => { const b = itemBox(i); return { x0: b.x - 6, y0: b.y - 6, x1: b.x + b.w + 6, y1: b.y + b.h + 6 } }
+  const units = d.items.filter((i) => groupOf(SYM[i.sym].cat) === 'equipment'), mine = units.filter((i) => ids.has(i.id)).map(box)
+  if (!mine.length) return []
+  const others = units.filter((i) => !ids.has(i.id)).map(box)
+  return d.items.filter((n) => {
+    if (n.sym !== 'node' || ids.has(n.id)) return false
+    const c = itemBox(n), on = (b: { x0: number; y0: number; x1: number; y1: number }) => c.cx > b.x0 && c.cx < b.x1 && c.cy > b.y0 && c.cy < b.y1
+    return mine.some(on) && !others.some(on)
+  }).map((n) => n.id)
+}
 export function moveSel(d: Drawing, s: Sel, dx: number, dy: number): Drawing {
-  const it = new Set(s.items), ln = new Set(s.lines), sh = (p: Pt) => ({ x: p.x + dx, y: p.y + dy })
+  const it = new Set(s.items)
+  nozzlesOf(d, it).forEach((id) => it.add(id))
+  const ln = new Set(s.lines), sh = (p: Pt) => ({ x: p.x + dx, y: p.y + dy })
   const items = d.items.map((i) => (it.has(i.id) ? { ...i, x: i.x + dx, y: i.y + dy } : i))
   // A line moves as a whole when nothing holds it back: each end moves too, or is free on a selected line
   const whole = new Set(d.lines.filter((l) => (l.from || l.to || ln.has(l.id)) && [l.from, l.to].every((e) => (e ? it.has(e.item) : ln.has(l.id)))).map((l) => l.id))
@@ -157,7 +171,17 @@ export function insertInline(d: Drawing, it: DItem, p: Pt, reach = 12, only?: st
 }
 
 export function turnItems(d: Drawing, ids: string[], f: (i: DItem) => DItem): Drawing {
-  const t = new Set(ids), items = d.items.map((i) => (t.has(i.id) ? f(i) : i))
+  const t = new Set(ids), was = new Map(d.items.map((i) => [i.id, i])), turned = new Map(ids.flatMap((id) => { const i = was.get(id); return i ? [[id, f(i)] as const] : [] }))
+  // Nozzles on the wall keep their place on it when a unit grows or shrinks
+  const shift = new Map<string, DItem>()
+  for (const [id, i] of Array.from(turned)) {
+    const o = was.get(id)!
+    if (i.rot !== o.rot || !!i.mirror !== !!o.mirror) continue
+    const a = itemBox(o), b = itemBox(i)
+    for (const n of nozzlesOf(d, new Set([id]))) { const q = was.get(n)!, c = itemBox(q); if (!t.has(n)) shift.set(n, { ...q, x: q.x + b.x + ((c.cx - a.x) / a.w) * b.w - c.cx, y: q.y + b.y + ((c.cy - a.y) / a.h) * b.h - c.cy }) }
+  }
+  const items = d.items.map((i) => turned.get(i.id) ?? shift.get(i.id) ?? i)
+  shift.forEach((_, id) => t.add(id))
   return { ...d, items, lines: reattach(d.lines, items, t, d.lines) }
 }
 export const rotated = (i: DItem): DItem => ({ ...i, rot: ((i.rot + 90) % 360) as Rot })
