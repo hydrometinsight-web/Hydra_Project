@@ -1,8 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { dPoints, emptyMetal, parseGrid, payPoints, testOrg, EXAMPLE_TESTS, type ExtTests, type Impurity, type MetalTests, type TestCell } from '@/lib/hydrocore/sx'
-import { card } from './Tools'
+import { dPoints, emptyMetal, parseGrid, payPoints, testOrg, type ExtTests, type Impurity, type MetalTests, type TestCell } from '@/lib/hydrocore/sx'
 
 type Maybe = number | null
 const MAX_METALS = 8, MAX_TESTS = 20
@@ -24,9 +23,15 @@ function Cell({ value, onChange, label, by = 1, ghost, onGrid }: { value: Maybe;
 }
 
 /** Shake-out tests with every metal: one row per test, two columns per metal. The pay metal comes first. */
-export default function TestTable({ pay, tests: t, imps, feed, barren, onFeed, onBarren, onChange, onRemoveMetal }: {
-  pay: string; tests: ExtTests; imps: Impurity[]; feed: number; barren: number; onFeed: (v: number) => void; onBarren: (v: number) => void
-  onChange: (t: ExtTests, imps: Impurity[]) => void; onRemoveMetal: (j: number) => void
+export default function TestTable({ pay, tests: t, imps, plant, dRow, start, intro, fixed, onExample, onChange, onRemoveMetal }: {
+  pay: string; tests: ExtTests; imps: Impurity[]; intro: string; start: string
+  /** Plant grades of the pay metal, for extraction. */
+  plant?: { feed: number; barren: number; onFeed: (v: number) => void; onBarren: (v: number) => void }
+  /** Constant D for metals without tests; the first is the pay metal. */
+  dRow?: { value: number | null; set: (v: number) => void }[]
+  /** The metals are chosen elsewhere. */
+  fixed?: boolean; onExample?: () => string
+  onChange: (t: ExtTests, imps: Impurity[]) => void; onRemoveMetal?: (j: number) => void
 }) {
   const [msg, setMsg] = useState('')
   const n = t.rows.length, analysed = t.by === 'assay'
@@ -75,7 +80,7 @@ export default function TestTable({ pay, tests: t, imps, feed, barren, onFeed, o
       let m = list.findIndex((c) => c.name.trim().toLowerCase() === key)
       if (m < 0) {
         // An untouched column is used before a new one is added
-        if (list.length >= MAX_METALS) { left.push(name); return null }
+        if (fixed || list.length >= MAX_METALS) { if (!left.includes(name)) left.push(name); return null }
         m = list.push({ name, pls: 0, org: 0, D: 0.1, ext: { ...emptyMetal(0), unit: said === 1 ? 'g' : 'mg' } }) - 1
       }
       got.add(list[m].name)
@@ -84,12 +89,12 @@ export default function TestTable({ pay, tests: t, imps, feed, barren, onFeed, o
     })
     if (!got.size) { setMsg(`No metal names found in the first row. Use headings such as O/A, ${pay} g/L, Fe mg/L.`); return }
     fill(g.rows, 0, use, { ...t, by: use.some((c) => c?.f === 'org') ? 'assay' : 'balance', rows: [] }, list)
-    setMsg(`${g.rows.length} tests pasted: ${Array.from(got).join(', ')}.${got.has(pay) || Array.from(got).some((x) => x.toLowerCase() === pay.toLowerCase()) ? '' : ` ${pay} was not in the table.`}${left.length ? ` No room for ${left.join(', ')}.` : ''} Check the units above each metal.`)
+    setMsg(`${g.rows.length} tests pasted: ${Array.from(got).join(', ')}.${got.has(pay) || Array.from(got).some((x) => x.toLowerCase() === pay.toLowerCase()) ? '' : ` ${pay} was not in the table.`}${left.length ? fixed ? ` ${left.join(', ')} left out: add it in the extraction tests first.` : ` No room for ${left.join(', ')}.` : ''} Check the units above each metal.`)
   }
 
   const calc = (i: number, m: { sol: Maybe; fresh: Maybe }, c: TestCell, by: number) => { const v = testOrg({ ...t, by: 'balance' }, i, m, c); return isFinite(v) ? { text: String(+(v * by).toPrecision(3)), bad: v < 0 } : { text: '', bad: false } }
   // Organic by difference is only as good as the assay when little is extracted
-  const weak = imps.filter((c, j) => { const e = exts[j]; if (!e.sol) return false; const diff = e.rows.filter((r) => r.aq !== null && !(analysed && r.org !== null)); return diff.length > 0 && Math.max(...diff.map((r) => Math.abs(e.sol! - r.aq!) / e.sol!)) < 0.05 }).map((c) => c.name || 'a metal')
+  const weak = t.from ? [] : imps.filter((c, j) => { const e = exts[j]; if (!e.sol) return false; const diff = e.rows.filter((r) => r.aq !== null && !(analysed && r.org !== null)); return diff.length > 0 && Math.max(...diff.map((r) => Math.abs(e.sol! - r.aq!) / e.sol!)) < 0.05 }).map((c) => c.name || 'a metal')
   const paid = payPoints(t).length, bad = t.rows.some((r, i) => calc(i, t, r, 1).bad && !(analysed && r.org !== null)) || imps.some((_, j) => exts[j].rows.some((r, i) => calc(i, exts[j], r, 1).bad && !(analysed && r.org !== null)))
   const th = 'pb-1 text-right font-semibold text-slate-400', td = 'py-1 pl-2', group = 'border-l border-[#1f2b45]'
   const orgCell = (i: number, m: { sol: Maybe; fresh: Maybe }, c: TestCell, by: number, label: string, set: (v: Maybe) => void, col: number) => {
@@ -98,16 +103,15 @@ export default function TestTable({ pay, tests: t, imps, feed, barren, onFeed, o
   }
   const colOf = (m: number, f: 'aq' | 'org') => cols.findIndex((c) => c.m === m && c.f === f)
   return (
-    <section className={card} aria-label="Extraction tests">
+    <section aria-label="Test table">
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="mr-auto">
-          <h2 className="text-sm font-bold">Extraction tests · all metals</h2>
-          <p className="mt-1 text-xs text-slate-400">One row per shake-out test. {pay} sizes the stages; the other metals follow it onto the organic and arrive at the scrub.</p>
+          <p className="max-w-[70ch] text-xs leading-relaxed text-slate-400">{intro}</p>
         </div>
         <div role="radiogroup" aria-label="Organic values" className="flex items-center gap-1 text-xs"><span className="mr-1 font-semibold text-slate-300">Organic</span>
-          {([['assay', 'Analysed'], ['balance', 'By difference']] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={t.by === v} title={v === 'assay' ? 'Type the organic assay. An empty cell is filled from the mass balance' : 'Test solution minus aqueous, divided by O/A'} onClick={() => onChange({ ...t, by: v }, imps)} className={`h-8 rounded-md px-3 font-semibold ${t.by === v ? 'bg-[#93D419] text-[#0b1220]' : 'border border-[#1f2b45] text-slate-300 hover:text-white'}`}>{l}</button>)}
+          {([['assay', 'Analysed'], ['balance', 'By difference']] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={t.by === v} title={v === 'assay' ? 'Type the organic assay. An empty cell is filled from the mass balance' : 'Worked out from the start of the test, the aqueous and O/A'} onClick={() => onChange({ ...t, by: v }, imps)} className={`h-8 rounded-md px-3 font-semibold ${t.by === v ? 'bg-[#93D419] text-[#0b1220]' : 'border border-[#1f2b45] text-slate-300 hover:text-white'}`}>{l}</button>)}
         </div>
-        <button type="button" onClick={() => { onChange(EXAMPLE_TESTS.tests, EXAMPLE_TESTS.metals.map((m) => ({ ...m, org: 0 }))); setMsg('Example loaded: copper with iron and manganese. Not design data.') }} className="text-xs text-slate-400 hover:text-white">Load example</button>
+        {onExample && <button type="button" title="Replaces the tests in this table" onClick={() => setMsg(onExample())} className="text-xs text-slate-400 hover:text-white">Load example</button>}
       </div>
       <div className="overflow-x-auto">
         <table className="text-xs" style={{ minWidth: 230 + 190 * (imps.length + 1) }}>
@@ -117,29 +121,29 @@ export default function TestTable({ pay, tests: t, imps, feed, barren, onFeed, o
               <th colSpan={2} className={`${group} px-2 pb-1 text-center`}><span className="block h-8 text-sm font-bold leading-8 text-[#93D419]">{pay} <span className="text-xs font-semibold text-slate-400">g/L</span></span></th>
               {imps.map((c, j) => (
                 <th key={j} colSpan={2} className={`${group} px-2 pb-1`}><span className="flex items-center gap-1">
-                  <input aria-label={`Metal ${j + 2} name`} value={c.name} maxLength={12} placeholder="Metal" onChange={(e) => onChange(t, imps.map((q, z) => (z === j ? { ...q, name: e.target.value } : q)))} className="h-8 min-w-0 flex-1 rounded-md border border-[#1f2b45] bg-[#0b1220] px-2 text-center text-sm font-bold text-white focus:border-[#93D419] focus:outline-none" />
+                  <input aria-label={`Metal ${j + 2} name`} value={c.name} maxLength={12} placeholder="Metal" readOnly={fixed} onChange={(e) => onChange(t, imps.map((q, z) => (z === j ? { ...q, name: e.target.value } : q)))} className="h-8 min-w-0 flex-1 rounded-md border border-[#1f2b45] bg-[#0b1220] px-2 text-center text-sm font-bold text-white focus:border-[#93D419] focus:outline-none" />
                   <button type="button" title="Switch between g/L and mg/L" aria-label={`Unit of ${c.name || 'metal'}: ${exts[j].unit === 'g' ? 'g/L' : 'mg/L'}`} onClick={() => setExt(j, { unit: exts[j].unit === 'g' ? 'mg' : 'g' })} className="h-8 rounded-md border border-[#1f2b45] px-1.5 font-semibold text-slate-300 hover:text-white">{exts[j].unit === 'g' ? 'g/L' : 'mg/L'}</button>
-                  {imps.length > 1 && <button type="button" aria-label={`Remove ${c.name || 'metal'}`} onClick={() => onRemoveMetal(j)} className="px-0.5 text-slate-400 hover:text-red-300">×</button>}
+                  {onRemoveMetal && imps.length > 1 && <button type="button" aria-label={`Remove ${c.name || 'metal'}`} onClick={() => onRemoveMetal(j)} className="px-0.5 text-slate-400 hover:text-red-300">×</button>}
                 </span></th>
               ))}
             </tr>
             <tr><th className={`${th} text-left`} /><th className={th}>O/A</th>{[-1, ...imps.map((_, j) => j)].flatMap((m) => [<th key={`${m}a`} className={`${th} ${group} w-24 pl-2`}>Aqueous</th>, <th key={`${m}o`} className={`${th} w-24 pl-2`}>Organic</th>])}</tr>
           </thead>
           <tbody>
-            <tr>
+            {plant && <tr>
               <td className="pr-2 font-semibold text-slate-200" title="Grade of the plant PLS, and what is left on the organic that comes back from stripping">Plant<span className="block text-[10.5px] font-normal text-slate-400">PLS, barren organic</span></td><td className="text-right text-slate-400">–</td>
-              <td className={`${td} ${group}`}><Cell value={feed} label={`${pay} in PLS`} onChange={(v) => { if (v !== null) onFeed(v) }} /></td><td className={td}><Cell value={barren} label={`${pay} on barren organic`} onChange={(v) => { if (v !== null) onBarren(v) }} /></td>
+              <td className={`${td} ${group}`}><Cell value={plant.feed} label={`${pay} in PLS`} onChange={(v) => { if (v !== null) plant.onFeed(v) }} /></td><td className={td}><Cell value={plant.barren} label={`${pay} on barren organic`} onChange={(v) => { if (v !== null) plant.onBarren(v) }} /></td>
               {imps.map((c, j) => [
                 <td key={`${j}a`} className={`${td} ${group}`}><Cell value={c.pls} by={unitBy(j)} label={`${c.name || 'Metal'} in PLS`} onChange={(v) => onChange(t, imps.map((q, z) => (z === j ? { ...q, pls: v ?? 0 } : q)))} /></td>,
                 <td key={`${j}o`} className={td}><Cell value={exts[j].barren} by={unitBy(j)} ghost="0" label={`${c.name || 'Metal'} on barren organic`} onChange={(v) => setExt(j, { barren: v })} /></td>,
               ])}
-            </tr>
+            </tr>}
             <tr className="border-b border-[#1f2b45]">
-              <td className="pb-2 pr-2 font-semibold text-slate-200" title="Solution and organic before the test">Test start<span className="block text-[10.5px] font-normal text-slate-400">solution, fresh organic</span></td><td className="pb-2 text-right text-slate-400">–</td>
-              <td className={`${td} ${group} pb-2`}><Cell value={t.sol} label={`${pay} in test solution`} onChange={(v) => onChange({ ...t, sol: v }, imps)} /></td><td className={`${td} pb-2`}><Cell value={t.fresh} ghost="0" label={`${pay} on fresh organic`} onChange={(v) => onChange({ ...t, fresh: v }, imps)} /></td>
+              <td className="pb-2 pr-2 font-semibold text-slate-200" title="Solution and organic before the test">Test start<span className="block text-[10.5px] font-normal text-slate-400">{start}</span></td><td className="pb-2 text-right text-slate-400">–</td>
+              <td className={`${td} ${group} pb-2`}><Cell value={t.sol} ghost={t.from && '0'} label={`${pay} in test solution`} onChange={(v) => onChange({ ...t, sol: v }, imps)} /></td><td className={`${td} pb-2`}><Cell value={t.fresh} ghost={t.from ? undefined : '0'} label={`${pay} on fresh organic`} onChange={(v) => onChange({ ...t, fresh: v }, imps)} /></td>
               {imps.map((c, j) => [
-                <td key={`${j}a`} className={`${td} ${group} pb-2`}><Cell value={exts[j].sol} by={unitBy(j)} label={`${c.name || 'Metal'} in test solution`} onChange={(v) => setExt(j, { sol: v })} /></td>,
-                <td key={`${j}o`} className={`${td} pb-2`}><Cell value={exts[j].fresh} by={unitBy(j)} ghost="0" label={`${c.name || 'Metal'} on fresh organic`} onChange={(v) => setExt(j, { fresh: v })} /></td>,
+                <td key={`${j}a`} className={`${td} ${group} pb-2`}><Cell value={exts[j].sol} by={unitBy(j)} ghost={t.from && '0'} label={`${c.name || 'Metal'} in test solution`} onChange={(v) => setExt(j, { sol: v })} /></td>,
+                <td key={`${j}o`} className={`${td} pb-2`}><Cell value={exts[j].fresh} by={unitBy(j)} ghost={t.from ? undefined : '0'} label={`${c.name || 'Metal'} on fresh organic`} onChange={(v) => setExt(j, { fresh: v })} /></td>,
               ])}
             </tr>
             {t.rows.map((r, i) => (
@@ -154,19 +158,28 @@ export default function TestTable({ pay, tests: t, imps, feed, barren, onFeed, o
                 ] })}
               </tr>
             ))}
+            {dRow && <tr className="border-t border-[#1f2b45]">
+              <td className="pr-2 pt-2 font-semibold text-slate-200">D without tests<span className="block text-[10.5px] font-normal text-slate-400">organic / aqueous</span></td><td />
+              {dRow.map((d, k) => <td key={k} colSpan={2} className={`${td} ${group} pt-2`}>{d.value === null ? <span className="block h-8 text-center leading-8 text-slate-400">from the tests</span> : <Cell value={d.value} label={`D of ${k ? imps[k - 1]?.name || 'metal' : pay}`} onChange={(v) => { if (v !== null) d.set(v) }} />}</td>)}
+            </tr>}
           </tbody>
         </table>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" disabled={n >= MAX_TESTS} onClick={() => resize(() => true, 1)} className="h-9 rounded-md border border-[#1f2b45] px-4 text-sm font-semibold text-[#38bdf8] hover:bg-white/5 disabled:opacity-40">+ Add test</button>
-        <button type="button" disabled={imps.length >= MAX_METALS} onClick={() => onChange(t, [...imps, { name: '', pls: 0, org: 0, D: 0.1, ext: emptyMetal(n) }])} className="h-9 rounded-md border border-[#1f2b45] px-4 text-sm font-semibold text-[#38bdf8] hover:bg-white/5 disabled:opacity-40">+ Add metal</button>
-        <textarea rows={1} aria-label="Paste tests from a spreadsheet" value="" onChange={() => {}} onPaste={(e) => { e.preventDefault(); pasteAt(e.clipboardData.getData('text'), 0, 0) }} placeholder={`Paste a table from Excel here, with its headings: O/A, ${pay} g/L, Fe mg/L, Mn mg/L …`} className="h-9 min-w-[260px] flex-1 resize-none rounded-md border border-dashed border-[#1f2b45] bg-transparent px-3 py-2 text-xs text-slate-300 placeholder:text-slate-500 focus:border-[#93D419] focus:outline-none" />
+        {!fixed && <button type="button" disabled={imps.length >= MAX_METALS} onClick={() => onChange(t, [...imps, { name: '', pls: 0, org: 0, D: 0.1, ext: emptyMetal(n) }])} className="h-9 rounded-md border border-[#1f2b45] px-4 text-sm font-semibold text-[#38bdf8] hover:bg-white/5 disabled:opacity-40">+ Add metal</button>}
+        <textarea rows={1} aria-label="Paste tests from a spreadsheet" value="" onChange={() => {}} onPaste={(e) => { e.preventDefault(); pasteAt(e.clipboardData.getData('text'), 0, 0) }} placeholder={`Paste a table from Excel here, with its headings: O/A, ${[`${pay} g/L`, ...(fixed ? imps.filter((c) => c.name).slice(0, 3).map((c) => `${c.name} mg/L`) : ['Fe mg/L', 'Mn mg/L …'])].join(', ')}`} className="h-9 min-w-[260px] flex-1 resize-none rounded-md border border-dashed border-[#1f2b45] bg-transparent px-3 py-2 text-xs text-slate-300 placeholder:text-slate-500 focus:border-[#93D419] focus:outline-none" />
       </div>
       {msg && <p role="status" className="mt-2 text-xs text-slate-300">{msg}</p>}
-      {bad && <p className="mt-2 text-xs text-amber-200">⚠ In some tests the aqueous is richer than the test solution, so the organic by difference is negative. These tests are left out. Check the assays.</p>}
+      {bad && <p className="mt-2 text-xs text-amber-200">⚠ In some tests the organic by difference is negative. These tests are left out. Check the assays.</p>}
       {weak.length > 0 && <p className="mt-2 text-xs text-amber-200">⚠ Less than 5% of {weak.join(', ')} is extracted, so the organic by difference is mostly assay error. Analyse the organic for {weak.length > 1 ? 'these metals' : 'this metal'}.</p>}
-      {imps.some((c, j) => c.name && exts[j].rows.some((r) => r.aq !== null || r.org !== null) && !dPoints(t, exts[j]).length) && paid > 0 && <p className="mt-2 text-xs text-amber-200">⚠ {imps.filter((c, j) => c.name && exts[j].rows.some((r) => r.aq !== null || r.org !== null) && !dPoints(t, exts[j]).length).map((c) => c.name).join(', ')}: a test needs both aqueous and organic, or the test solution and O/A, before it counts.</p>}
-      <p className="mt-2 text-[11px] text-slate-400">{analysed ? 'An empty organic cell is filled from the test solution, the aqueous and O/A, shown in grey. ' : 'Organic = fresh organic + (test solution − aqueous) ÷ O/A. '}You can paste a block of cells into any cell of the tests.</p>
+      {imps.some((c, j) => c.name && exts[j].rows.some((r) => r.aq !== null || r.org !== null) && !dPoints(t, exts[j]).length) && paid > 0 && !t.from && <p className="mt-2 text-xs text-amber-200">⚠ {imps.filter((c, j) => c.name && exts[j].rows.some((r) => r.aq !== null || r.org !== null) && !dPoints(t, exts[j]).length).map((c) => c.name).join(', ')}: a test needs both aqueous and organic, or the test solution and O/A, before it counts.</p>}
+      <p className="mt-2 text-[11px] text-slate-400">{analysed ? 'An empty organic cell is filled from the start of the test, the aqueous and O/A, shown in grey. ' : t.from ? 'Organic = organic at the start − (aqueous − liquor at the start) ÷ O/A. ' : 'Organic = fresh organic + (test solution − aqueous) ÷ O/A. '}You can paste a block of cells into any cell of the tests.</p>
     </section>
   )
 }
+
+/** "8 tests · Cu 8 · Fe 6": how much is entered for each metal. */
+export const countText = (n: number, m: [string, number][]) => (n
+  ? <><b className="font-semibold text-white">{n} {n === 1 ? 'test' : 'tests'}</b>{m.filter(([name]) => name).map(([name, q], i) => <span key={i} className={q ? '' : 'text-slate-400'}>{i ? ', ' : ': '}{name} {q || 'none'}</span>)}</>
+  : <>No tests entered yet.</>)

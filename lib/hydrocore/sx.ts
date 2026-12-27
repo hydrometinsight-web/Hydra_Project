@@ -229,7 +229,7 @@ export type ScrubMode = 'off' | 'wash' | 'scrub'
  * pls: g/L in the PLS (carried over as entrained droplets); org: g/L co-extracted on the loaded organic; D: org/aq at scrub conditions.
  * iso: scrub test points in mg/L; model: how the equilibrium is drawn (a constant D when absent, as in older calculations).
  */
-export type Impurity = { name: string; pls: number; org: number; D: number; iso?: IsoPoint[]; model?: IsoModel; /** Extraction tests of this metal; with them, `org` is calculated. */ ext?: MetalTests }
+export type Impurity = { name: string; pls: number; org: number; D: number; iso?: IsoPoint[]; model?: IsoModel; /** Extraction tests of this metal; with them, `org` is calculated. */ ext?: MetalTests; /** Scrub tests of this metal as entered; iso is worked out from them. */ st?: MetalTests }
 /** Example scrub test points, mg/L. */
 export const EXAMPLE_SCRUB: IsoPoint[] = [{ aq: 50, org: 2.3 }, { aq: 100, org: 4.7 }, { aq: 200, org: 9.8 }, { aq: 300, org: 15.3 }, { aq: 400, org: 21.2 }]
 export const impModel = (c: Impurity): IsoModel => ({ ...DEFAULT_MODEL, kind: 'linear', ...c.model, D: c.D })
@@ -251,6 +251,8 @@ export type ScrubCase = {
   metalIn: number; metalD: number
   to: 'pls' | 'bleed'
   imps: Impurity[]
+  /** O/A and pay metal of the scrub tests. */
+  tests?: ExtTests
 }
 /** Example values, not design data. */
 export const DEFAULT_SCRUB: ScrubCase = {
@@ -470,7 +472,7 @@ export function scrubChain(p: { banks: ScrubCase[]; flow: number; feed: number; 
   for (let i = 0; i < p.banks.length; i++) {
     const b = p.banks[i]
     // Later banks receive the organic of the bank before; only the equilibrium (D or test points) is their own, and entrainment is one figure for the circuit
-    const s0: ScrubCase = { ...b, imps: i ? imps.map((c, j) => { const own = b.imps[j] ?? p.banks[0].imps[j]; return { ...c, D: own.D, iso: own.iso, model: own.model } }) : imps, ppm: p.banks[0].ppm, metalIn: b.mode === 'wash' ? 0 : b.metalIn }
+    const s0: ScrubCase = { ...b, imps: i ? imps.map((c, j) => { const own = b.imps[j] ?? p.banks[0].imps[j]; return { ...c, D: own.D, iso: own.iso, model: own.model, st: own.st } }) : imps, ppm: p.banks[0].ppm, metalIn: b.mode === 'wash' ? 0 : b.metalIn }
     const size = sizeScrub(s0)
     const s = s0.size === 'target' && size.ok ? { ...s0, stages: size.whole } : s0
     const bank: ScrubBank = { s, size, rows: [], liquorFlow: NaN, metalOrg: NaN, metalLiquor: NaN, metalOutTd: NaN }
@@ -515,7 +517,7 @@ export function scrubChain(p: { banks: ScrubCase[]; flow: number; feed: number; 
 /* ---------------- Strip banks in series ---------------- */
 
 /** metal: -1 for the pay metal, otherwise the impurity (index) this bank strips. */
-export type StripCase = { metal: number; iso: IsoPoint[]; model: IsoModel; spent: number; advance: number; oa: number; eff: number }
+export type StripCase = { tests?: ExtTests; metal: number; iso: IsoPoint[]; model: IsoModel; spent: number; advance: number; oa: number; eff: number }
 /** Example values for a second strip with fresh, stronger acid. */
 export const DEFAULT_STRIP2: StripCase = {
   metal: -1, spent: 0, advance: 5, oa: 10, eff: 90,
@@ -542,11 +544,14 @@ type Maybe = number | null
 export type TestCell = { aq: Maybe; org: Maybe }
 /** One metal in the shake-out tests, g/L, row by row with ExtTests.rows. sol and fresh: test solution and fresh organic. unit is for display only. */
 export type MetalTests = { sol: Maybe; fresh: Maybe; barren: Maybe; rows: TestCell[]; unit?: 'g' | 'mg' }
-/** The tests themselves, with the pay metal. by: organic analysed, or from the mass balance of the test. */
-export type ExtTests = { by: 'assay' | 'balance'; sol: Maybe; fresh: Maybe; rows: (TestCell & { oa: Maybe })[] }
+/**
+ * The tests themselves, with the pay metal. by: organic analysed, or from the mass balance of the test.
+ * from 'org': scrub and strip tests, which start from a loaded organic and a liquor that may be barren.
+ */
+export type ExtTests = { from?: 'org'; by: 'assay' | 'balance'; sol: Maybe; fresh: Maybe; rows: (TestCell & { oa: Maybe })[] }
 
 /** Tests of a calculation that only has pay-metal isotherm points. */
-export const testsFrom = (iso: IsoPoint[]): ExtTests => ({ by: 'assay', sol: null, fresh: null, rows: iso.map((p) => ({ oa: null, aq: p.aq, org: p.org })) })
+export const testsFrom = (iso: IsoPoint[], from?: 'org'): ExtTests => ({ ...(from ? { from } : {}), by: 'assay', sol: null, fresh: null, rows: iso.map((p) => ({ oa: null, aq: p.aq, org: p.org })) })
 export const emptyMetal = (n: number): MetalTests => ({ sol: null, fresh: null, barren: null, unit: 'mg', rows: Array.from({ length: n }, () => ({ aq: null, org: null })) })
 
 const isNum = (v: Maybe | undefined): v is number => typeof v === 'number' && isFinite(v)
@@ -554,8 +559,8 @@ const isNum = (v: Maybe | undefined): v is number => typeof v === 'number' && is
 export function testOrg(t: ExtTests, i: number, m: { sol: Maybe; fresh: Maybe }, c: TestCell | undefined): number {
   if (!c) return NaN
   if (t.by === 'assay' && isNum(c.org)) return c.org
-  const oa = t.rows[i]?.oa
-  return isNum(c.aq) && isNum(m.sol) && isNum(oa) && oa > 0 ? (m.fresh ?? 0) + (m.sol - c.aq) / oa : NaN
+  const oa = t.rows[i]?.oa, sol = t.from ? m.sol ?? 0 : m.sol, fresh = t.from ? m.fresh : m.fresh ?? 0
+  return isNum(c.aq) && isNum(sol) && isNum(fresh) && isNum(oa) && oa > 0 ? fresh + (sol - c.aq) / oa : NaN
 }
 /** Isotherm points of the pay metal. */
 export const payPoints = (t: ExtTests): IsoPoint[] => t.rows.flatMap((r, i) => { const org = testOrg(t, i, t, r); return isNum(r.aq) && org >= 0 ? [{ aq: r.aq, org: +org.toPrecision(12) }] : [] })
@@ -655,6 +660,33 @@ export const EXAMPLE_TESTS: { tests: ExtTests; metals: { name: string; pls: numb
     ],
   }
 })()
+
+const flat = (v: number) => +v.toPrecision(12)
+/** Scrub tests of a bank as one table. Older calculations only have the points of each metal, in mg/L. */
+export function scrubTests(s: ScrubCase, count = s.imps.length): { tests: ExtTests; metals: MetalTests[] } {
+  const own = Array.from({ length: count }, (_, j) => s.imps[j]), n = Math.max(s.tests?.rows.length ?? 0, ...own.map((c) => c?.st?.rows.length ?? c?.iso?.length ?? 0), 0)
+  const tests: ExtTests = s.tests ?? { from: 'org', by: 'assay', sol: null, fresh: null, rows: [] }
+  const metals = own.map((c): MetalTests => c?.st ?? { ...emptyMetal(0), rows: (c?.iso ?? []).map((p) => ({ aq: flat(p.aq / 1000), org: flat(p.org / 1000) })) })
+  return {
+    tests: { ...tests, from: 'org', rows: Array.from({ length: n }, (_, i) => tests.rows[i] ?? { oa: null, aq: null, org: null }) },
+    metals: metals.map((m) => ({ ...m, rows: Array.from({ length: n }, (_, i) => m.rows[i] ?? { aq: null, org: null }) })),
+  }
+}
+const slopeOf = (p: IsoPoint[]) => { const x = p.reduce((a, q) => a + q.aq * q.aq, 0); return x > 0 ? p.reduce((a, q) => a + q.aq * q.org, 0) / x : NaN }
+/** Takes the entered scrub tests over into the equilibrium of one metal: its points when they rise, else one D through them. */
+export function withScrubTests(c: Impurity, t: ExtTests, m: MetalTests): Impurity {
+  const iso = t.rows.flatMap((_, i) => { const aq = m.rows[i]?.aq, org = testOrg(t, i, m, m.rows[i]); return isNum(aq) && org >= 0 ? [{ aq: flat(aq * 1000), org: flat(org * 1000) }] : [] })
+  const next: Impurity = { ...c, st: m, iso }
+  if (JSON.stringify(iso) === JSON.stringify(c.iso ?? [])) return next
+  const kind = impModel(c).kind, up = [...iso].sort((a, b) => a.aq - b.aq), rises = up.length >= 2 && up.every((p, i) => !i || p.org >= up[i - 1].org)
+  // A curve chosen by the user stays; its parameters are fitted again by hand
+  if (kind === 'langmuir' || kind === 'freundlich') return next
+  if (rises && (kind === 'points' || (c.iso?.length ?? 0) < 2)) return { ...next, model: { ...impModel(c), kind: 'points' } }
+  const D = slopeOf(up), use = D > 0 ? +D.toPrecision(4) : c.D
+  return { ...next, D: use, model: { ...impModel(c), kind: 'linear', D: use } }
+}
+/** One D for the pay metal from its scrub tests, or null. */
+export const payScrubD = (t: ExtTests) => { const D = slopeOf(payPoints(t)); return D > 0 ? +D.toPrecision(4) : null }
 
 export type PastedTests = { heads: string[] | null; rows: Maybe[][] }
 /** A block copied from a spreadsheet, with or without a heading row. Empty cells stay empty. */

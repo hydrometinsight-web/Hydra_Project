@@ -3,11 +3,12 @@
 import { useMemo, useRef } from 'react'
 import { useCalc, useSaved } from '../../calc/store'
 import { isoOrg, isoAq, type IsoPoint } from '@/lib/hydrocore/calcs'
-import { extractionStages, solveFront, testsFrom, payPoints, testOrg, dPoints, type ExtTests, type SxFront, type Impurity, stripStages, minOA, oaSweep, effectiveIso, impModel, r2, DEFAULT_MODEL, fillScrub, reagentText, hasStrength, DEFAULT_SCRUB, DEFAULT_STRIP2, type ScrubCase, type ScrubChain, type StripCase, type StageRow, type IsoModel } from '@/lib/hydrocore/sx'
+import { extractionStages, solveFront, testsFrom, payPoints, testOrg, dPoints, EXAMPLE_TESTS, type ExtTests, type SxFront, type Impurity, stripStages, minOA, oaSweep, effectiveIso, impModel, r2, DEFAULT_MODEL, fillScrub, reagentText, hasStrength, DEFAULT_SCRUB, DEFAULT_STRIP2, type ScrubCase, type ScrubChain, type StripCase, type StageRow, type IsoModel } from '@/lib/hydrocore/sx'
 import { Num, Big, Pick, card, fmt, fmtS, EXAMPLE_ISO } from './Tools'
 import { toolVersion } from '@/lib/hydrocore/tools'
 import IsoTable from './IsoTable'
-import TestTable from './TestTable'
+import TestTable, { countText } from './TestTable'
+import DataPopup from './DataPopup'
 import ScrubSection, { bankName, addButton, MAX_BANKS } from './ScrubSection'
 import SxCircuit, { type CircuitBank } from './SxCircuit'
 
@@ -20,7 +21,7 @@ type Case = {
   project: string; caseName: string; author: string; metal: string; extractant: string; notes: string
   /** Isotherm points of the pay metal. With `tests` they are worked out from its columns. */
   iso: IsoPoint[]; tests?: ExtTests; feed: number; raff: number; oa: number; barren: number; eff: number; flow: number; avail: number
-  strip: boolean; stripIso: IsoPoint[]; spent: number; advance: number; soa: number; seff: number
+  strip: boolean; stripTests?: ExtTests; stripIso: IsoPoint[]; spent: number; advance: number; soa: number; seff: number
   isoModel: IsoModel; stripModel: IsoModel
   scrub: ScrubCase
   /** Further scrub / wash and strip banks, in the order the organic meets them. */
@@ -165,10 +166,10 @@ export default function SxTool() {
   const sweep = useMemo(() => oaSweep({ pts: isoUse, feedAq, raffAq: k.raff, oa: k.oa, barrenOrg: k.barren, eff }, oaMin), [isoUse, feedAq, k.raff, k.oa, k.barren, eff, oaMin])
   const orgFlow = scrub.orgFlow
   const strips = useMemo(() => {
-    const first: StripCase = { metal: -1, iso: k.stripIso, model: k.stripModel, spent: k.spent, advance: k.advance, oa: k.soa, eff: k.seff }
+    const first: StripCase = { metal: -1, tests: k.stripTests, iso: k.stripIso, model: k.stripModel, spent: k.spent, advance: k.advance, oa: k.soa, eff: k.seff }
     const imps = scrubOn ? scrub.banks[scrub.banks.length - 1].rows.map((x) => ({ name: x.name || 'Impurity', left: x.after })) : []
     return runStrips([first, ...k.moreStrips], toStrip, k.metal, imps, orgFlow)
-  }, [k.stripIso, k.stripModel, k.spent, k.advance, k.soa, k.seff, k.moreStrips, k.metal, toStrip, scrubOn, scrub, orgFlow])
+  }, [k.stripTests, k.stripIso, k.stripModel, k.spent, k.advance, k.soa, k.seff, k.moreStrips, k.metal, toStrip, scrubOn, scrub, orgFlow])
 
   const isoE = useMemo(() => [...isoUse].sort((a, b) => a.aq - b.aq), [isoUse])
   const dotsE = useMemo(() => [...k.iso].sort((a, b) => a.aq - b.aq), [k.iso])
@@ -242,7 +243,7 @@ export default function SxTool() {
   // The pay-metal points and the metals of the scrub are kept in step with the test table
   const setTests = (t: ExtTests, imps: Impurity[]) => setK((c) => ({ ...c, tests: t, iso: payPoints(t), scrub: { ...fillScrub(c.scrub), imps, key: Math.min(fillScrub(c.scrub).key, imps.length - 1) } }))
   const payName = k.metal === 'Other' ? 'Metal' : k.metal
-  const setStrip = (i: number, v: StripCase) => (i ? set('moreStrips', k.moreStrips.map((x, j) => (j === i - 1 ? v : x))) : setK((c) => ({ ...c, stripIso: v.iso, stripModel: v.model, spent: v.spent, advance: v.advance, soa: v.oa, seff: v.eff })))
+  const setStrip = (i: number, v: StripCase) => (i ? set('moreStrips', k.moreStrips.map((x, j) => (j === i - 1 ? v : x))) : setK((c) => ({ ...c, stripTests: v.tests, stripIso: v.iso, stripModel: v.model, spent: v.spent, advance: v.advance, soa: v.oa, seff: v.eff })))
 
   // hidden print-theme charts, serialised into the report
   const printRef = useRef<HTMLDivElement>(null)
@@ -272,7 +273,6 @@ export default function SxTool() {
       </section>
 
       {/* ---------- extraction ---------- */}
-      <TestTable pay={payName} tests={tests} imps={k.scrub.imps} feed={k.feed} barren={k.barren} onFeed={(v) => set('feed', v)} onBarren={(v) => set('barren', v)} onChange={setTests} onRemoveMetal={(j) => setFirstScrub({ ...k.scrub, imps: k.scrub.imps.filter((_, q) => q !== j) })} />
       <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
         <div className="flex flex-col gap-5">
           <section className={`${card} flex flex-col gap-4`}>
@@ -289,7 +289,12 @@ export default function SxTool() {
             </div>
             <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">Extractant / diluent<input value={k.extractant} onChange={(e) => set('extractant', e.target.value)} className="h-10 rounded-lg border border-[#1f2b45] bg-[#0b1220] px-3 text-sm font-normal text-white focus:border-[#93D419] focus:outline-none" /></label>
           </section>
-          <IsoTable modelOnly title={`${payName} isotherm`} pts={k.iso} onChange={() => {}} onReset={() => {}} model={k.isoModel} onModel={(m) => set('isoModel', m)} hint={`${k.iso.length} ${k.iso.length === 1 ? 'point' : 'points'} from the ${payName} columns of the tests above.`} />
+          <IsoTable title="Extraction tests" pts={k.iso} onChange={() => {}} onReset={() => {}} model={k.isoModel} onModel={(m) => set('isoModel', m)} hint={`This curve is for ${payName}, which sizes the stages. The other metals take their D from the same tests.`}
+            data={<DataPopup title="Extraction tests" empty={!k.iso.length} summary={countText(tests.rows.length, [[payName, k.iso.length], ...k.scrub.imps.map((c): [string, number] => [c.name, dPoints(tests, c.ext).length])])}>
+              <TestTable pay={payName} tests={tests} imps={k.scrub.imps} intro={`One row per shake-out test. ${payName} sizes the stages; the other metals follow it onto the organic and arrive at the scrub.`} start="solution, fresh organic"
+                plant={{ feed: k.feed, barren: k.barren, onFeed: (v) => set('feed', v), onBarren: (v) => set('barren', v) }} onChange={setTests} onRemoveMetal={(j) => setFirstScrub({ ...k.scrub, imps: k.scrub.imps.filter((_, q) => q !== j) })}
+                onExample={() => { setTests(EXAMPLE_TESTS.tests, EXAMPLE_TESTS.metals.map((m) => ({ ...m, org: 0 }))); return 'Example loaded: copper with iron and manganese. Not design data.' }} />
+            </DataPopup>} />
         </div>
         <div className="flex flex-col gap-5 min-[1800px]:grid min-[1800px]:grid-cols-2 min-[1800px]:items-start">
           <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">
@@ -424,7 +429,7 @@ function StripChart({ x, theme }: { x: StripRun; theme: Theme }) {
 function StripBank({ i, n, x, payName, imps, impsLeft, from, totalStages, onChange, onRemove, mismatch }: { i: number; n: number; x: StripRun; payName: string; imps: string[]; impsLeft: number[]; from: string; totalStages: number; onChange: (v: StripCase) => void; onRemove?: () => void; mismatch: { barren: number; use: () => void } | null }) {
   const { c, res, ideal, flow } = x
   const set = <K extends keyof StripCase>(key: K, v: StripCase[K]) => onChange({ ...c, [key]: v })
-  const name = n > 1 ? `Strip ${i + 1}` : 'Stripping'
+  const name = n > 1 ? `Strip ${i + 1}` : 'Stripping', st = c.tests ?? testsFrom(c.iso, 'org')
   const m = x.pay ? 1 : 1000, unit = x.pay ? 'g/L' : 'mg/L'
   // Impurity grades are far below the pay metal, so start from numbers that fit what is on the organic
   const pickMetal = (v: number) => {
@@ -449,7 +454,11 @@ function StripBank({ i, n, x, payName, imps, impsLeft, from, totalStages, onChan
           </div>
           <p className="text-xs text-slate-500">{i ? `${x.metal} on the organic arriving here` : `Loaded organic comes from ${from}`}: <b className="font-mono text-slate-300">{fmt(x.loaded * m, 2)} {unit}</b>.</p>
         </section>
-        <IsoTable title={n > 1 ? `${name} isotherm` : 'Strip isotherm'} pts={c.iso} onChange={(v) => set('iso', v)} onReset={() => set('iso', i ? DEFAULT_STRIP2.iso : EXAMPLE_STRIP)} model={c.model} onModel={(v) => set('model', v)} hint={i ? `Example values. Use your strip tests for ${x.metal} with this strip liquor.` : "Example points (organic left in equilibrium with each electrolyte grade). Use your strip tests at the plant's acid level."} />
+        <IsoTable title={n > 1 ? `${name} tests` : 'Strip tests'} pts={c.iso} onChange={() => {}} onReset={() => {}} model={c.model} onModel={(v) => set('model', v)} hint={`Organic left in equilibrium with each strip liquor.`}
+          data={<DataPopup title={n > 1 ? `${name} tests` : 'Strip tests'} empty={!c.iso.length} summary={countText(st.rows.length, [[x.metal, c.iso.length]])}>
+            <TestTable fixed pay={x.metal} tests={st} imps={[]} intro={`One row per strip test: ${x.metal} in the liquor and what is left on the organic after contact.`} start="liquor, loaded organic" onChange={(t) => onChange({ ...c, tests: t, iso: payPoints(t) })}
+              onExample={() => { const e = i ? DEFAULT_STRIP2.iso : EXAMPLE_STRIP; onChange({ ...c, tests: testsFrom(e, 'org'), iso: e }); return 'Example loaded. Not design data.' }} />
+          </DataPopup>} />
       </div>
       <div className="flex flex-col gap-5 min-[1800px]:grid min-[1800px]:grid-cols-2 min-[1800px]:items-start">
         <div className="contents min-[1800px]:flex min-[1800px]:flex-col min-[1800px]:gap-5">

@@ -1,7 +1,9 @@
 'use client'
 
 import IsoTable from './IsoTable'
-import { scrubRows, impModel, EXAMPLE_SCRUB, SCRUB_REAGENTS, DEFAULT_SCRUB, fillScrub, hasStrength, type Impurity, type ScrubBank, type ScrubCase, type ScrubChain, type ScrubMode } from '@/lib/hydrocore/sx'
+import TestTable, { countText } from './TestTable'
+import DataPopup from './DataPopup'
+import { scrubRows, scrubTests, withScrubTests, payScrubD, payPoints, impModel, EXAMPLE_SCRUB, SCRUB_REAGENTS, DEFAULT_SCRUB, fillScrub, hasStrength, type Impurity, type ScrubBank, type ScrubCase, type ScrubChain, type ScrubMode } from '@/lib/hydrocore/sx'
 import { Num, Big, Pick, card, fmt, fmtS, IsoIn } from './Tools'
 
 type On = Exclude<ScrubMode, 'off'>
@@ -33,7 +35,7 @@ export default function ScrubSection({ first, more, onFirst, onMore, ...shared }
       {on && all.map((s, i) => (
         <Bank key={i} i={i} n={all.length} s={s} names={first.imps} onChange={(v) => (i ? onMore(more.map((q, j) => (j === i - 1 ? v : q))) : onFirst(v))} onRemove={i ? () => onMore(more.filter((_, j) => j !== i - 1)) : undefined} {...shared} />
       ))}
-      {on && all.length < MAX_BANKS && <button type="button" onClick={() => onMore([...more, { ...fillScrub(undefined), mode: 'wash', reagent: 'water', to: 'bleed', imps: first.imps.map((c) => ({ ...c })), stages: DEFAULT_SCRUB.stages }])} className={addButton}>+ Add another scrub / wash</button>}
+      {on && all.length < MAX_BANKS && <button type="button" onClick={() => onMore([...more, { ...fillScrub(undefined), mode: 'wash', reagent: 'water', to: 'bleed', imps: first.imps.map((c) => ({ ...c })), tests: first.tests, stages: DEFAULT_SCRUB.stages }])} className={addButton}>+ Add another scrub / wash</button>}
     </>
   )
 }
@@ -47,9 +49,14 @@ function Bank({ linked, i, n, s, names, onChange, onRemove, chain, metal, extOk,
   const scrub = s.mode === 'scrub', name = bankName(s, i, n), ok = chain.ok && !!b, lastBank = i === n - 1
   const keyI = Math.min(s.key, imps.length - 1), keyName = imps[keyI]?.name || 'impurity', targetMode = s.size === 'target'
   const key = imps[keyI], model = key && impModel(key)
-  // Points only count once the isotherm is drawn from them, so the first points entered switch it over
-  const setPoints = (iso: Impurity['iso']) => setImp(keyI, { iso, ...(model.kind === 'linear' && (key.iso?.length ?? 0) < 2 && (iso?.length ?? 0) >= 2 ? { model: { ...model, kind: 'points' as const } } : {}) })
   // Metals that arrive from the extraction tests still need their own scrub equilibrium
+  // All scrub tests of this bank in one table. The pay metal gives its D, the others their isotherm
+  const own = scrubTests(s, imps.length), rowsOf = (j: number) => (s.imps[j]?.iso ?? imps[j]?.iso)?.length ?? 0, payN = payPoints(own.tests).length
+  const saveTests = (t: ScrubCase['tests'] & object, list: Impurity[]) => {
+    const base = i ? imps.map((c, j) => ({ ...c, name: '', pls: 0, org: 0, st: s.imps[j]?.st })) : s.imps, D = payScrubD(t)
+    onChange({ ...s, tests: t, ...(D !== null && D !== payScrubD(own.tests) ? { metalD: D } : {}), imps: base.map((c, j) => (list[j]?.ext ? withScrubTests(c, t, list[j].ext!) : c)) })
+  }
+  const setD = (j: number, v: number) => setImp(j, { D: v, model: { ...impModel(imps[j]), kind: 'linear', D: v } })
   const guessed = imps.filter((c, j) => linked[j] && c.D === 0.1 && !c.iso?.length && impModel(c).kind === 'linear').map((c) => c.name || `Impurity ${imps.indexOf(c) + 1}`)
   const addMetal = () => set('imps', [...s.imps, { name: '', pls: 0, org: 0, D: 0.1 }])
   const mg = (v: number) => +(v * 1000).toPrecision(6)
@@ -109,8 +116,13 @@ function Bank({ linked, i, n, s, names, onChange, onRemove, chain, metal, extOk,
             </details>
           </section>
           {scrub && key ? (
-            <IsoTable key={keyI} title={n > 1 ? `${name} isotherm` : 'Scrub isotherm'} unit="mg/L" pts={key.iso ?? []} onChange={setPoints} onReset={() => setImp(keyI, { iso: EXAMPLE_SCRUB, model: { ...model, kind: 'points' } })} model={model} onModel={(m) => setImp(keyI, { model: m, D: m.D })}
-              hint={`Example points (${keyName} left on the organic in equilibrium with each scrub liquor grade). Use your scrub tests with this reagent.`} />
+            <IsoTable key={keyI} title={n > 1 ? `${name} tests` : 'Scrub tests'} unit="mg/L" pts={key.iso ?? []} onChange={() => {}} onReset={() => {}} model={model} onModel={(m) => setImp(keyI, { model: m, D: m.D })}
+              hint={`This curve is for ${keyName}, the metal chosen above. Each metal keeps its own.`}
+              data={<DataPopup title={n > 1 ? `${name} tests` : 'Scrub tests'} empty={!imps.some((_, j) => rowsOf(j))} summary={countText(own.tests.rows.length, [[metal, payN], ...imps.map((c, j): [string, number] => [c.name, rowsOf(j)])])}>
+                <TestTable fixed pay={metal} tests={own.tests} imps={imps.map((c, j) => ({ ...c, ext: own.metals[j] }))} intro={`One row per scrub test with this reagent, for every metal on the organic. ${metal} shows how much of it the scrub takes along.`} start="scrub liquor, loaded organic" onChange={saveTests}
+                  dRow={[{ value: payN ? null : s.metalD, set: (v) => set('metalD', v) }, ...imps.map((c, j) => ({ value: rowsOf(j) ? null : c.D, set: (v: number) => setD(j, v) }))]}
+                  onExample={() => { const e = scrubTests({ ...s, tests: undefined, imps: imps.map((c, j) => ({ ...c, st: undefined, iso: j === keyI ? EXAMPLE_SCRUB : [] })) }); saveTests(e.tests, imps.map((c, j) => ({ ...c, ext: e.metals[j] }))); return `Example points loaded for ${keyName}. Not design data.` }} />
+              </DataPopup>} />
           ) : (
             <section className={card}>
               <h2 className="text-sm font-bold">Wash line</h2>
@@ -152,7 +164,7 @@ function Bank({ linked, i, n, s, names, onChange, onRemove, chain, metal, extOk,
                   <Big label="Total SX stages" value={isFinite(totalStages) ? String(totalStages) : '—'} />
                 </div>
               )}
-              {scrub && guessed.length > 0 && <p className="mt-3 text-xs text-amber-200">⚠ D of {guessed.join(', ')} in this scrub is still the starting value of 0.1. Choose the metal under Metal removed and enter its scrub tests, or type D under More results.</p>}
+              {scrub && guessed.length > 0 && <p className="mt-3 text-xs text-amber-200">⚠ D of {guessed.join(', ')} in this scrub is still the starting value of 0.1. Enter its scrub tests, or its D in the last row of the test table.</p>}
               {ok && size && !size.ok && size.errors.map((e) => <p key={e} className="mt-3 text-xs text-amber-200">⚠ {e}</p>)}
               {ok && size?.warnings.map((e) => <p key={e} className="mt-3 text-xs text-amber-200">⚠ {e}</p>)}
               {ok && s.to === 'bleed' && b.metalOutTd > 0.005 && <p className="mt-3 text-xs text-amber-200/80">⚠ {fmt(b.metalOutTd, 2)} t/d of {metal} leaves with the bleed. It is counted as lost unless the bleed returns to leaching.</p>}
