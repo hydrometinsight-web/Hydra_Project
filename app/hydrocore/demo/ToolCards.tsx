@@ -98,7 +98,7 @@ function MassBalanceCard() {
     <Link href={t.href} className="group flex flex-col overflow-hidden rounded-2xl border-2 border-[#93D419]/70 bg-[#111c33] hover:border-[#93D419] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#93D419] lg:col-span-2 lg:flex-row">
       <div className="flex items-center bg-[#0b1220] p-3 lg:w-[62%]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/hydrocore/tools/plant.webp" alt="" width={1800} height={947} className="h-auto w-full object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none" />
+        <img src="/hydrocore/tools/plant.webp" alt="" width={1753} height={944} className="h-auto w-full object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none" />
       </div>
       <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
         <div className="flex items-center gap-2">
