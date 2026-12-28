@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydroco
 import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  MAX_UNITS, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
+  MAX_UNITS, MAX_EXTRA_INLETS, EXTRA_INLET, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
   type Equipment, type Feed, type Flowsheet, type Phase, type Stream, type Unit,
 } from '@/lib/hydrocore/flowsheet'
 import { PHASES, drawStreams, labelSpot, productEquip, routeStreams, streamPhases, type Box, type Pt, type Wire } from '@/lib/hydrocore/flowLines'
@@ -58,6 +58,21 @@ function fit(text: string, room: number) {
   return text.length > n ? text.slice(0, n - 1) + '…' : text
 }
 
+/** Heights tried for a connection point the user adds, in picture units: the middle of the body first. */
+const EXTRA_Y = [60, 72, 84, 96, 48, 108, 36, 24]
+type Inlet = { n: number; takes: string; at?: readonly [number, number, string?] }
+/** Connection points of a unit: those drawn on its picture, then the ones the user added. */
+function inletList(u: Unit): Inlet[] {
+  const p = isTag(u) ? undefined : unitPorts(u.type, u.equip)?.in
+  return [...(p ?? [undefined]).map((q, n): Inlet => ({ n, takes: q?.[2] ?? '', at: q })), ...Array.from({ length: u.inlets ?? 0 }, (_, k): Inlet => ({ n: EXTRA_INLET + k, takes: '' }))]
+}
+/** The point a stream enters at: the one the user chose, or the one that takes its phase. */
+function inletFor(list: Inlet[], s: Stream, src: Unit | undefined, phase: Phase): number {
+  if (s.inlet !== undefined && list.some((q) => q.n === s.inlet)) return s.inlet
+  const by = (k: string) => list.find((q) => q.takes.includes(k))
+  return ((src?.type === 'feed' && src.equip === 'reagent' ? by('r') : undefined) ?? by(phase[0]) ?? list[0]).n
+}
+
 /** Name of a tag on one or two lines. */
 function twoLines(name: string, max: number): string[] {
   if (name.length <= max) return [name]
@@ -93,8 +108,19 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   const drawn = (u: Unit) => (pictures && !isTag(u) && unitIcon(u.type, u.equip) ? unitIconEdges(u.type, u.equip) : null)
   const onIcon = (u: Unit, p: readonly [number, number, string?]) => ({ x: Math.round(u.x + UW / 2 + (p[0] - 80) * ICON_K), y: Math.round(u.y + UH / 2 + (p[1] - 68) * ICON_K) })
   const outAt = (u: Unit, i: number) => { const p = drawn(u) && unitPorts(u.type, u.equip)?.out[i]; return p ? onIcon(u, p) : portPos(u, i) }
-  /** Every inlet of a unit; the plain boxes have one. */
-  const inletsOf = (u: Unit) => { const p = drawn(u) && unitPorts(u.type, u.equip)?.in; return p ? p.map((q) => ({ ...onIcon(u, q), takes: q[2] ?? '' })) : [{ ...inPos(u), takes: '' }] }
+  /** Every connection point of a unit with its place; on the plain boxes the drawn inlets share one. */
+  const inletsOf = (u: Unit) => {
+    const pic = !!drawn(u), edge = unitIconEdges(u.type, u.equip)?.[0] ?? 20
+    const own = inletList(u), ys = own.flatMap((q) => (q.at ? [q.at[1]] : []))
+    return own.map((q) => {
+      if (q.n < EXTRA_INLET) return { ...(pic && q.at ? onIcon(u, q.at) : inPos(u)), n: q.n, takes: q.takes }
+      const k = q.n - EXTRA_INLET
+      if (!pic) return { x: u.x, y: u.y + [12, 60, 24, 48][k], n: q.n, takes: '' }
+      const y = EXTRA_Y.find((v) => ys.every((w) => Math.abs(v - w) >= 12)) ?? 60 + k * 6
+      ys.push(y)
+      return { ...onIcon(u, [edge, y]), n: q.n, takes: '' }
+    })
+  }
   useEffect(() => { try { setPictures(localStorage.getItem('hc-unit-boxes') !== '1') } catch { /* private window */ } }, [])
   const showPictures = (v: boolean) => { setPictures(v); try { localStorage.setItem('hc-unit-boxes', v ? '0' : '1') } catch { /* private window */ } }
 
@@ -117,8 +143,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     const wires = fs.streams.flatMap((s): Wire[] => {
       const src = s.from ? byId[s.from.unit] : undefined, dst = s.to ? byId[s.to] : undefined
       if (!src && !dst) return []
-      const kind = src?.type === 'feed' && src.equip === 'reagent' ? 'r' : phases[s.id][0]
-      const all = dst && inletsOf(dst), t = all && (all.find((q) => q.takes.includes(kind)) ?? all.find((q) => q.takes.includes(phases[s.id][0])) ?? all[0])
+      const at = dst && inletFor(inletList(dst), s, src, phases[s.id]), t = dst && inletsOf(dst).find((q) => q.n === at)
       const a = src ? outAt(src, s.from!.port) : { x: t!.x - 150, y: t!.y - 26 - 22 * fs.streams.filter((x) => !x.from && x.to === s.to).indexOf(s) }
       const b = t ? { x: t.x, y: t.y } : { x: a.x + 110, y: a.y }
       // The path is found between the edges of the two drawings; inside them it runs straight to the nozzle
@@ -174,18 +199,44 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     setSel({ kind: 'unit', id: u.id })
   }
 
-  function addFeed(unitId: string) {
-    if (full) return
-    const t = unitById[unitId]
-    const n = fs.units.filter((x) => x.type === 'feed').length + 1
-    const f: Unit = {
-      id: newId('u'), type: 'feed', equip: 'feed', name: `Feed ${n}`,
-      x: Math.max(0, t.x - 230), y: Math.max(0, t.y - 110), splits: defaultSplits('feed', fs.components), feed: emptyFeed(fs.components),
-    }
-    const s: Stream = { id: newId('s'), name: `Feed ${n}`, from: { unit: f.id, port: 0 }, to: unitId }
-    update((x) => ({ ...x, units: [...x.units, f], streams: [...x.streams, s] }))
-    setSel({ kind: 'unit', id: f.id })
+  /** Adds an input to a unit: a new block (`new:<equipment>`) or a free outlet (`out:<unit>:<port>`). A point that is already in use gets a neighbour. */
+  function addInput(unitId: string, what: string) {
+    const t = unitById[unitId], [how, key, port] = what.split(':')
+    if (how === 'new' && full) return
+    update((f) => {
+      const units = [...f.units]
+      let s: Stream
+      if (how === 'new') {
+        const eq = EQUIPMENT.find((e) => e.id === key)!, base = eq.id === 'feed' ? 'Feed' : eq.label.split(/[,(/]/)[0].trim()
+        const name = `${base} ${f.units.filter((x) => x.equip === eq.id).length + 1}`
+        // Left of the unit, at the nearest height with room for the tag
+        const x = Math.max(0, t.x - 230), free = (y: number) => y >= 0 && !f.units.some((u) => x < u.x + widthOf(u) + 20 && x + TW + 20 > u.x && y < u.y + UH + (isTag(u) ? 8 : 60) && y + UH + 8 > u.y - (isTag(u) ? 0 : 30))
+        const y = Array.from({ length: 60 }, (_, k) => t.y + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 40).find(free) ?? t.y + 110
+        const b: Unit = { id: newId('u'), type: 'feed', equip: eq.id, name, x, y, splits: defaultSplits('feed', f.components), feed: emptyFeed(f.components) }
+        units.push(b)
+        s = { id: newId('s'), name, from: { unit: b.id, port: 0 }, to: unitId }
+      } else {
+        const src = f.units.find((u) => u.id === key)!
+        s = { id: newId('s'), name: UNIT_TYPES[src.type].outlets[Number(port)], from: { unit: key, port: Number(port) }, to: unitId }
+      }
+      const next = { ...f, units, streams: [...f.streams.filter((x) => !(x.from?.unit === s.from!.unit && x.from.port === s.from!.port)), s] }
+      const ph = streamPhases(next), find = (q: Stream) => units.find((u) => u.id === q.from?.unit), list = inletList(t), at = inletFor(list, s, find(s), ph[s.id])
+      if (next.streams.some((q) => q !== s && q.to === unitId && inletFor(list, q, find(q), ph[q.id]) === at)) {
+        const used = new Set(next.streams.filter((q) => q !== s && q.to === unitId).map((q) => q.inlet)), spare = list.find((q) => q.n >= EXTRA_INLET && !used.has(q.n))
+        const extra = t.inlets ?? 0
+        if (spare) s.inlet = spare.n
+        else if (extra < MAX_EXTRA_INLETS) { s.inlet = EXTRA_INLET + extra; next.units = units.map((u) => (u.id === unitId ? { ...u, inlets: extra + 1 } : u)) }
+      }
+      return next
+    })
   }
+
+  /** Changes the number of added connection points; streams at one that goes away choose again. */
+  const setInlets = (unitId: string, n: number) => update((f) => ({
+    ...f,
+    units: f.units.map((u) => { if (u.id !== unitId) return u; const { inlets: _, ...rest } = u; return n > 0 ? { ...rest, inlets: n } : rest }),
+    streams: f.streams.map((s) => { if (s.to !== unitId || (s.inlet ?? 0) < EXTRA_INLET + n) return s; const { inlet: _, ...rest } = s; return rest }),
+  }))
 
   function removeSelected() {
     if (!sel) return
@@ -226,6 +277,9 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         const src = unitById[drag.unit]
         const label = UNIT_TYPES[src.type].outlets[drag.port]
         const s: Stream = { id: newId('s'), name: label, from: { unit: drag.unit, port: drag.port }, to: target ? target.id : null }
+        // Dropped on a connection point of a unit that has several: that one is used
+        const pts = target ? inletsOf(target) : [], on = pts.length > 1 ? pts.find((q) => Math.hypot(q.x - p.x, q.y - p.y) <= 9) : undefined
+        if (on && new Set(pts.map((q) => q.y)).size > 1) s.inlet = on.n
         update((f) => ({ ...f, streams: [...f.streams.filter((x) => !(x.from?.unit === drag.unit && x.from.port === drag.port)), s] }))
         setSel({ kind: 'stream', id: s.id })
       }
@@ -372,6 +426,8 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                         <>
                           {/* Grab area and selection; the picture reaches a little above and below the ports */}
                           <rect x={u.x} y={u.y - 30} width={UW} height={UH + 84} rx="10" fill={on ? '#93D419' : 'transparent'} fillOpacity={on ? 0.08 : 1} stroke={on ? C.lime : 'none'} strokeWidth="1.5" strokeDasharray="5 4" />
+                          {/* Pipes of the added connection points, behind the picture so that they meet its body */}
+                          {(u.inlets ?? 0) > 0 && inletsOf(u).filter((q) => q.n >= EXTRA_INLET).map((q) => <g key={q.n} data-inlet={q.n} stroke="#27323f" strokeWidth="1.1" fill="#c3ccd5"><rect x={q.x + 2} y={q.y - 3} width={u.equip?.startsWith('ms_') || (!u.equip && u.type.startsWith('sx_')) ? 22 : Math.max(4, u.x + UW / 2 - q.x - 2)} height="6" /><rect x={q.x} y={q.y - 5.5} width="3" height="11" rx="0.8" /></g>)}
                           <g transform={`translate(${u.x + UW / 2 - 80 * ICON_K} ${u.y + UH / 2 - 68 * ICON_K}) scale(${ICON_K})`} dangerouslySetInnerHTML={{ __html: icon }} />
                         </>
                       ) : (
@@ -385,6 +441,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                       <text x={u.x + UW / 2} y={u.y + (icon ? UH + 46 : UH / 2 + 13)} textAnchor="middle" fill={C.mut} fontSize="10.5" fontFamily="ui-monospace, monospace">{fit(equipmentLabel(u), UW - 16)}</text>
                       </>}
                     </g>
+                    {(u.inlets ?? 0) > 0 && inletsOf(u).filter((q) => q.n >= EXTRA_INLET && !fs.streams.some((s) => s.to === u.id && s.inlet === q.n)).map((q) => <circle key={q.n} cx={q.x} cy={q.y} r="4" fill={C.bg} stroke={C.mut} strokeWidth="1.5" className="pointer-events-none"><title>Free connection point</title></circle>)}
                     {spec.outlets.map((label, i) => {
                       const p = outAt(u, i)
                       const used = fs.streams.find((s) => s.from?.unit === u.id && s.from.port === i)
@@ -509,7 +566,16 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               unit={selUnit}
               components={fs.components}
               onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))}
-              onAddFeed={() => addFeed(selUnit.id)}
+              inputs={<UnitInputs
+                key={selUnit.id}
+                unit={selUnit} fs={fs} phases={phases} flows={result.streams} full={full}
+                onAdd={(what) => addInput(selUnit.id, what)}
+                onPoints={(n) => setInlets(selUnit.id, n)}
+                onInlet={(sid, n) => update((f) => ({ ...f, streams: f.streams.map((x) => { if (x.id !== sid) return x; const { inlet: _, ...rest } = x; return n === undefined ? rest : { ...rest, inlet: n } }) }))}
+                onFlow={(uid, flow) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === uid && x.feed ? { ...x, feed: { ...x.feed, flow } } : x)) }))}
+                onOpen={(uid) => setSel({ kind: 'unit', id: uid })}
+                onRemove={(sid) => update((f) => ({ ...f, streams: f.streams.filter((x) => x.id !== sid) }))}
+              />}
               onDelete={removeSelected}
             />
           ) : selStream ? (
@@ -630,8 +696,8 @@ function NumIn({ value, onChange, label, max }: { value: number; onChange: (v: n
   )
 }
 
-function UnitPanel({ unit, components, onChange, onAddFeed, onDelete }: {
-  unit: Unit; components: string[]; onChange: (u: Unit) => void; onAddFeed: () => void; onDelete: () => void
+function UnitPanel({ unit, components, onChange, inputs, onDelete }: {
+  unit: Unit; components: string[]; onChange: (u: Unit) => void; inputs: React.ReactNode; onDelete: () => void
 }) {
   const spec = UNIT_TYPES[unit.type]
   const eff = effectiveSplits(unit, components)
@@ -650,6 +716,7 @@ function UnitPanel({ unit, components, onChange, onAddFeed, onDelete }: {
       <label className="flex flex-col gap-1.5 text-xs text-slate-400">Name
         <input value={unit.name} onChange={(e) => onChange({ ...unit, name: e.target.value.slice(0, 60) })} className={field} />
       </label>
+      {inputs}
       <p className="text-xs leading-relaxed text-slate-500">{spec.hint} Set the share of the unit&apos;s total inflow sent to each outlet. The last outlet takes the rest.</p>
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
@@ -682,9 +749,63 @@ function UnitPanel({ unit, components, onChange, onAddFeed, onDelete }: {
           </tbody>
         </table>
       </div>
-      <button type="button" onClick={onAddFeed} className="h-9 rounded-md border border-[#1f2b45] text-sm font-semibold text-[#38bdf8] hover:bg-white/5">+ Add a Feed block to this unit</button>
       <button type="button" onClick={onDelete} className="h-9 rounded-md text-sm text-slate-500 hover:bg-white/5 hover:text-red-300">Delete unit and its streams</button>
     </div>
+  )
+}
+
+/** Inputs of a unit: what enters, where it enters, and a way to add more. */
+function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onInlet, onFlow, onOpen, onRemove }: {
+  unit: Unit; fs: Flowsheet; phases: Record<string, Phase>; flows: Record<string, { flow: number }>; full: boolean
+  onAdd: (what: string) => void; onPoints: (n: number) => void; onInlet: (stream: string, n: number | undefined) => void; onFlow: (feed: string, flow: number) => void; onOpen: (feed: string) => void; onRemove: (stream: string) => void
+}) {
+  const [what, setWhat] = useState('new:feed')
+  const list = inletList(unit), extra = unit.inlets ?? 0
+  const coming = fs.streams.flatMap((s, i) => (s.to === unit.id ? [{ s, i, src: fs.units.find((u) => u.id === s.from?.unit) }] : []))
+  const free = fs.units.filter((u) => u.id !== unit.id && u.type !== 'product').flatMap((u) => UNIT_TYPES[u.type].outlets.flatMap((o, k) => (fs.streams.some((s) => s.from?.unit === u.id && s.from.port === k) ? [] : [{ v: `out:${u.id}:${k}`, t: u.type === 'feed' ? u.name : `${u.name}: ${o}` }])))
+  const blocks = EQUIPMENT.filter((e) => e.type === 'feed')
+  // An outlet that has been connected since is no longer on offer
+  const pick = what.startsWith('new:') || free.some((f) => f.v === what) ? what : 'new:feed'
+  const nameOf = (n: number) => (n >= EXTRA_INLET ? `Added point ${n - EXTRA_INLET + 1}` : `Inlet ${n + 1}`)
+  return (
+    <section aria-label="Inputs" className="flex flex-col gap-2 rounded-lg border border-[#1f2b45] p-3">
+      <div className="flex items-center justify-between text-xs"><span className="font-semibold text-slate-200">Inputs</span><span className="text-slate-500">{coming.length || 'none yet'}</span></div>
+      {coming.map(({ s, i, src }) => {
+        const at = inletFor(list, s, src, phases[s.id])
+        return (
+          <div key={s.id} className="flex flex-col gap-1.5 border-t border-[#1f2b45] pt-2 text-xs">
+            <div className="flex items-center gap-2">
+              <span title={PHASES[phases[s.id]].label} className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PHASES[phases[s.id]].css }} />
+              <span className="min-w-0 flex-1 truncate text-slate-200" title={s.name}>{i + 1}. {src && src.type !== 'feed' ? `${s.name}, from ${src.name}` : src?.name ?? s.name}</span>
+              {src?.type === 'feed' && <button type="button" onClick={() => onOpen(src.id)} className="shrink-0 text-[#38bdf8] hover:underline">Details</button>}
+              <button type="button" aria-label={`Disconnect ${s.name}`} title="Disconnect; the block stays" onClick={() => onRemove(s.id)} className="h-5 w-5 shrink-0 rounded text-slate-400 hover:bg-white/10 hover:text-red-300">×</button>
+            </div>
+            <div className="flex items-center gap-2 text-slate-400">
+              {src?.type === 'feed' ? <><span className="w-20"><NumIn label={`${src.name} flow ${U.flowUnit}`} value={r6(U.flowOut(src.feed?.flow ?? 0))} onChange={(v) => onFlow(src.id, U.flowIn(v))} /></span><span>{U.flowUnit}</span></> : <span className="font-mono">{num(U.flowOut(flows[s.id]?.flow ?? 0))} {U.flowUnit}</span>}
+              {list.length > 1 && (
+                <select aria-label={`Connection point of ${s.name}`} value={s.inlet !== undefined && list.some((q) => q.n === s.inlet) ? s.inlet : ''} onChange={(e) => onInlet(s.id, e.target.value === '' ? undefined : Number(e.target.value))} className={`${field} ml-auto !w-36`}>
+                  <option value="">Auto: {nameOf(at)}</option>
+                  {list.map((q) => <option key={q.n} value={q.n}>{nameOf(q.n)}</option>)}
+                </select>
+              )}
+            </div>
+          </div>
+        )
+      })}
+      <div className="flex gap-2 border-t border-[#1f2b45] pt-2">
+        <select aria-label="Input to add" value={pick} onChange={(e) => setWhat(e.target.value)} className={`${field} min-w-0 flex-1`}>
+          <optgroup label="New block">{blocks.map((e) => <option key={e.id} value={`new:${e.id}`}>{e.label}</option>)}</optgroup>
+          {free.length > 0 && <optgroup label="From this flowsheet">{free.map((f) => <option key={f.v} value={f.v}>{f.t}</option>)}</optgroup>}
+        </select>
+        <button type="button" disabled={full && pick.startsWith('new:')} onClick={() => onAdd(pick)} className="h-9 shrink-0 rounded-md bg-[#93D419] px-3 text-sm font-semibold text-[#0b1220] hover:brightness-110 disabled:opacity-40">Add input</button>
+      </div>
+      <div className="flex items-center gap-2 text-xs text-slate-400">
+        <span className="flex-1">Extra connection points</span>
+        <button type="button" aria-label="Remove a connection point" disabled={extra === 0} onClick={() => onPoints(extra - 1)} className="h-7 w-7 rounded-md border border-[#1f2b45] text-slate-200 hover:bg-white/5 disabled:opacity-40">−</button>
+        <span className="w-4 text-center font-mono text-slate-200">{extra}</span>
+        <button type="button" aria-label="Add a connection point" disabled={extra >= MAX_EXTRA_INLETS} onClick={() => onPoints(extra + 1)} className="h-7 w-7 rounded-md border border-[#1f2b45] text-slate-200 hover:bg-white/5 disabled:opacity-40">+</button>
+      </div>
+    </section>
   )
 }
 

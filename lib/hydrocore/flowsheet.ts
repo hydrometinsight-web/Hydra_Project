@@ -264,7 +264,11 @@ export const equipmentLabel = (u: { type: UnitType; equip?: string }) =>
 /** Fraction of the unit's total inflow sent to one outlet. The last outlet always takes the remainder. */
 export type Split = { flow: number; comps: Record<string, number> }
 
-export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed }
+export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed; inlets?: number } // inlets: connection points added by the user
+
+/** Most connection points a user can add to a unit; they are numbered from EXTRA_INLET. */
+export const MAX_EXTRA_INLETS = 4
+export const EXTRA_INLET = 10
 
 /** External feed: volume flow with concentrations, plus mass added without volume (e.g. metal leached from ore). */
 export type Feed = { flow: number; conc: Record<string, number>; addMass?: Record<string, number> } // m³/h, g/L, kg/h
@@ -279,6 +283,7 @@ export type Stream = {
   from: { unit: string; port: number } | null // null: external feed
   to: string | null // unit id, null: leaves the flowsheet as a product
   feed?: Feed
+  inlet?: number // connection point it enters at; left out, it is chosen by phase
   phase?: Phase // set by the user; left out, it is worked out from the unit the stream leaves
 }
 
@@ -355,6 +360,7 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
       id: str(u.id, 40) || newId('u'), type, name: str(u.name, 60, UNIT_TYPES[type].label),
       ...(EQUIPMENT.some((e) => e.id === u.equip && e.type === type) ? { equip: u.equip as string } : {}),
       ...(type === 'feed' ? { feed: cleanFeed(u.feed, components) } : {}),
+      ...(type !== 'feed' && type !== 'product' && Number(u.inlets) >= 1 ? { inlets: Math.min(MAX_EXTRA_INLETS, Math.floor(Number(u.inlets))) } : {}),
       x: Math.round(Number(u.x) || 0), y: Math.round(Number(u.y) || 0), splits,
     }]
   })
@@ -368,6 +374,7 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
     return [{
       id: str(s.id, 40) || newId('s'), name: str(s.name, 60, 'Stream'), from, to,
       ...(from ? {} : { feed: cleanFeed(s.feed, components) }),
+      ...(to && Number.isInteger(s.inlet) && (s.inlet as number) >= 0 && (s.inlet as number) < EXTRA_INLET + MAX_EXTRA_INLETS ? { inlet: s.inlet as number } : {}),
       ...(PHASE_IDS.includes(s.phase as Phase) ? { phase: s.phase as Phase } : {}),
     }]
   })
