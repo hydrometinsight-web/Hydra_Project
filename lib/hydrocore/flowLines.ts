@@ -74,10 +74,11 @@ export function productEquip(fs: Flowsheet, u: Unit): string | undefined {
 
 export type Pt = { x: number; y: number }
 export type Box = { id: string; x0: number; y0: number; x1: number; y1: number }
-export type Wire = { id: string; a: Pt; b: Pt; from?: string; to?: string }
-type Seg = { x0: number; y0: number; x1: number; y1: number; h: boolean; id: string; to?: string; from?: string }
+/** `inlet` names the nozzle a stream enters: only streams to the same nozzle may share a line. */
+export type Wire = { id: string; a: Pt; b: Pt; from?: string; to?: string; inlet?: string }
+type Seg = { x0: number; y0: number; x1: number; y1: number; h: boolean; inlet?: string }
 
-const segsOf = (p: Pt[], w: Wire): Seg[] => p.slice(1).map((q, i) => ({ x0: Math.min(p[i].x, q.x), x1: Math.max(p[i].x, q.x), y0: Math.min(p[i].y, q.y), y1: Math.max(p[i].y, q.y), h: p[i].y === q.y, id: w.id, to: w.to, from: w.from }))
+const segsOf = (p: Pt[], w: Wire): Seg[] => p.slice(1).map((q, i) => ({ x0: Math.min(p[i].x, q.x), x1: Math.max(p[i].x, q.x), y0: Math.min(p[i].y, q.y), y1: Math.max(p[i].y, q.y), h: p[i].y === q.y, inlet: w.inlet }))
 const lengthOf = (p: Pt[]) => p.slice(1).reduce((t, q, i) => t + Math.abs(q.x - p[i].x) + Math.abs(q.y - p[i].y), 0)
 /** Drops points that repeat or lie on a straight run. */
 const clean = (p: Pt[]) => p.filter((q, i) => i === 0 || q.x !== p[i - 1].x || q.y !== p[i - 1].y)
@@ -134,7 +135,7 @@ export function routeStreams(wires: Wire[], boxes: Box[], fixed?: Record<string,
           if (d.h !== s.h) { if (s.x1 > d.x0 && s.x0 < d.x1 && s.y1 > d.y0 && s.y0 < d.y1) t += 25; continue }
           const gap = s.h ? Math.abs(s.y0 - d.y0) : Math.abs(s.x0 - d.x0)
           if (gap >= 10) continue
-          const same = (d.to && d.to === w.to) || (d.from && d.from === w.from)
+          const same = !!d.inlet && d.inlet === w.inlet
           const over = s.h ? Math.min(s.x1, d.x1) - Math.max(s.x0, d.x0) : Math.min(s.y1, d.y1) - Math.max(s.y0, d.y0)
           if (over > 0) t += same ? (gap === 0 ? 0 : over * 0.5) : 60 + over * 6
         }
@@ -173,10 +174,15 @@ export function drawStreams(routes: Record<string, Pt[]>): Record<string, string
 }
 
 /** Where the number and the name go: the first horizontal run with room for them, or else the longest one. Without one, the number sits on the vertical run. */
-export function labelSpot(p: Pt[]): { x: number; y: number; room: number } {
+export function labelSpot(p: Pt[], all: Pt[][] = []): { x: number; y: number; room: number } {
   const runs = p.slice(1).flatMap((q, i) => (p[i].y === q.y ? [{ x: Math.min(p[i].x, q.x), y: q.y, room: Math.abs(q.x - p[i].x) }] : []))
   const best = runs.find((r) => r.room >= 90) ?? runs.sort((g, h) => h.room - g.room)[0]
-  if (best && best.room >= 30) return best
+  if (best && best.room >= 30) {
+    // Slide along the run when another line crosses where the number would sit
+    const cross = all.flatMap((o) => (o === p ? [] : o.slice(1).flatMap((q, i) => (o[i].x === q.x && Math.min(o[i].y, q.y) < best.y + 8 && Math.max(o[i].y, q.y) > best.y - 8 ? [q.x] : []))))
+    for (let d = 0; best.room - d >= 30; d += 6) if (!cross.some((x) => Math.abs(x - best.x - d - 17) < 14)) return { x: best.x + d, y: best.y, room: best.room - d }
+    return best
+  }
   const v = p.slice(1).flatMap((q, i) => (p[i].x === q.x ? [{ x: q.x - 17, y: Math.round((p[i].y + q.y) / 2), room: Math.abs(q.y - p[i].y) }] : [])).sort((g, h) => h.room - g.room)[0]
   return v && v.room >= 30 ? { ...v, room: 24 } : best ?? { x: p[0].x, y: p[0].y, room: 0 }
 }
