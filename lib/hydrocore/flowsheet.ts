@@ -264,7 +264,10 @@ export const equipmentLabel = (u: { type: UnitType; equip?: string }) =>
 /** Fraction of the unit's total inflow sent to one outlet. The last outlet always takes the remainder. */
 export type Split = { flow: number; comps: Record<string, number> }
 
-export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed; inlets?: number } // inlets: connection points added by the user
+export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed; inlets?: InletSpot[] } // inlets: connection points added by the user
+
+/** Place of an added connection point on the picture (160 × 124 units); null: at the left side, wherever there is room. */
+export type InletSpot = [number, number] | null
 
 /** Most connection points a user can add to a unit; they are numbered from EXTRA_INLET. */
 export const MAX_EXTRA_INLETS = 4
@@ -339,6 +342,8 @@ function cleanFeed(raw: unknown, components: string[]): Feed {
 export const MAX_UNITS = 200
 export const MAX_STREAMS = 600
 
+const cleanSpot = (v: unknown): InletSpot => (Array.isArray(v) && v.length === 2 && v.every((q) => typeof q === 'number' && isFinite(q)) ? [Math.round(Math.min(160, Math.max(0, v[0]))), Math.round(Math.min(120, Math.max(4, v[1])))] : null)
+
 /** Cleans a flowsheet sent by a browser before it is stored. */
 export function sanitizeFlowsheet(raw: unknown): Flowsheet {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -360,7 +365,7 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
       id: str(u.id, 40) || newId('u'), type, name: str(u.name, 60, UNIT_TYPES[type].label),
       ...(EQUIPMENT.some((e) => e.id === u.equip && e.type === type) ? { equip: u.equip as string } : {}),
       ...(type === 'feed' ? { feed: cleanFeed(u.feed, components) } : {}),
-      ...(type !== 'feed' && type !== 'product' && Number(u.inlets) >= 1 ? { inlets: Math.min(MAX_EXTRA_INLETS, Math.floor(Number(u.inlets))) } : {}),
+      ...(type !== 'feed' && type !== 'product' && Array.isArray(u.inlets) && u.inlets.length ? { inlets: u.inlets.slice(0, MAX_EXTRA_INLETS).map(cleanSpot) } : {}),
       x: Math.round(Number(u.x) || 0), y: Math.round(Number(u.y) || 0), splits,
     }]
   })
