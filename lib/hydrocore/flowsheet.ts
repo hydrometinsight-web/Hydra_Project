@@ -351,12 +351,13 @@ function cleanFeed(raw: unknown, components: string[]): Feed {
 const num = (v: unknown) => typeof v === 'number' && isFinite(v)
 /** Settings by key, such as "s1" or "tr:Cu"; those of a component that is gone are dropped. */
 function cleanPar(raw: unknown, components: string[]): Record<string, number> | undefined {
-  const out = Object.entries((raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>).filter(([k, v]) => /^[a-z][a-z0-9]{0,7}(:|$)/.test(k) && (!k.includes(':') || components.includes(k.slice(k.indexOf(':') + 1))) && num(v) && Math.abs(v as number) <= 1e7).slice(0, 80)
+  const out = Object.entries((raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>).filter(([k, v]) => /^[a-z][a-z0-9]{0,7}(:|$)/.test(k) && (!k.includes(':') || components.includes(k.slice(k.indexOf(':') + 1))) && num(v) && Math.abs(v as number) <= 1e7).slice(0, 120)
   return out.length ? (Object.fromEntries(out) as Record<string, number>) : undefined
 }
 
 /** Most units and streams a flowsheet can hold; the editor stops there, so nothing is dropped on saving. */
 export const MAX_UNITS = 200
+export const MAX_COMPONENTS = 16
 export const MAX_STREAMS = 600
 
 const cleanSpot = (v: unknown): InletSpot => (Array.isArray(v) && v.length >= 2 && v.slice(0, 2).every((q) => typeof q === 'number' && isFinite(q)) ? [Math.round(Math.min(160, Math.max(0, v[0]))), Math.round(Math.min(120, Math.max(4, v[1]))), v[2] === 'top' || v[2] === 'right' ? v[2] : 'left'] : null)
@@ -365,7 +366,7 @@ const cleanSpot = (v: unknown): InletSpot => (Array.isArray(v) && v.length >= 2 
 export function sanitizeFlowsheet(raw: unknown): Flowsheet {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const components = Array.isArray(r.components)
-    ? Array.from(new Set(r.components.map((c) => str(c, 24).trim()).filter(Boolean))).slice(0, 12)
+    ? Array.from(new Set(r.components.map((c) => str(c, 24).trim()).filter(Boolean))).slice(0, MAX_COMPONENTS)
     : ['Cu']
   const units: Unit[] = (Array.isArray(r.units) ? r.units : []).slice(0, MAX_UNITS).flatMap((u0) => {
     const u = u0 as Record<string, unknown>

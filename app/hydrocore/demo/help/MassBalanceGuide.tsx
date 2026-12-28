@@ -6,7 +6,7 @@ import { DENS } from '@/lib/hydrocore/balance'
 
 // Factors come from the tool itself, so the text agrees with the figures it gives.
 const f = (m: string) => acidPerKg(m, 'H2SO4').toFixed(2)
-const TOC = [['start', 'Quick start'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['loops', 'Closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
+const TOC = [['start', 'Quick start'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['ions', 'Ions: sulfate, chloride'], ['loops', 'Recycles and closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
 
 export default function MassBalanceGuide() {
   return (
@@ -62,7 +62,19 @@ export default function MassBalanceGuide() {
         ]} />
       </Sec>
 
-      <Sec id="loops" title="Closed loops">
+      <Sec id="ions" title="Ions: sulfate, chloride">
+        <p>Add SO4, Cl or another ion in <B>Project settings</B> when you want to follow it. Without them the balance works as before.</p>
+        <Ul items={[
+          <><B>SO4</B> and <B>Cl</B> are the ions held by the metals. The free acid stays in H2SO4 or HCl, so total sulfate is SO4 plus 0.979 × H2SO4.</>,
+          'Acid that reacts leaves its ion with the metals. Extraction and electrowinning turn it back into acid.',
+          'In a feed, "Set SO4 to balance the metals" fills in the amount that belongs to the metals you entered.',
+          'In a precipitation unit, set how much of the ion goes with the solids: gypsum takes sulfate out, a hydroxide made with caustic does not. Crystals take the ion that belongs to their metals.',
+          'Each stream shows its ion balance in eq/L. A gap means an ion that is not in the list, such as Na from caustic, or a figure that is off.',
+        ]} />
+      </Sec>
+
+      <Sec id="loops" title="Recycles and closed loops">
+        <p>Connect an outlet to any unit upstream and the tool solves the loop. The <B>Recycles</B> tab lists every return stream, with its share of what enters the unit. <B>Tank</B> and <B>Bleed</B> put one into the line with one click.</p>
         <p>An organic circuit, an electrolyte circuit or a raffinate pond circulates a flow that no feed sets. Put a <B>storage tank</B> or <B>pond</B> in the loop and enter the flow it should keep.</p>
         <Ul items={[
           'The tank adds make-up when less comes in, and bleeds when more comes in. Both are shown in its results.',
@@ -99,7 +111,8 @@ export default function MassBalanceGuide() {
 
       <Sec id="messages" title="Messages">
         <Dl rows={[
-          ['The loops do not settle', 'A loop keeps everything that enters. Add a bleed, or a tank with a held flow. No figures are shown until it settles.'],
+          ['Builds up without end', 'The message names what builds up and in which units. It enters the loop and has no way out. Add a bleed, or for a circulating liquor a tank with a held flow. No figures are shown until then.'],
+          ['Holds too little SO4', 'Acid forms from sulfate, but the feeds carry less than the metals need. Set the SO4 of the feeds.'],
           ['Needs more acid', 'The reaction asks for more acid than arrives. The metals still react as set, so raise the acid feed.'],
           ['Too little liquor', 'There is not enough liquid for the % solids you set. The stream leaves drier.'],
           ['Receives no organic', 'Set the liquid of the organic feed to Organic.'],

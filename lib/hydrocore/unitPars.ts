@@ -26,6 +26,37 @@ export const isAcid = (c: string) => c in ACIDS
 export const acidOf = (components: string[]) => components.find(isAcid)
 const notAcid = (c: string) => !isAcid(c)
 
+/** Ions that balance the charge of the metals. As a component, SO4 is the sulfate held by metals and salts; the free acid is counted by itself. */
+const ANIONS: Record<string, { M: number; z: number }> = { SO4: { M: 96.06, z: 2 }, Cl: { M: 35.45, z: 1 }, NO3: { M: 62.004, z: 1 }, F: { M: 18.998, z: 1 }, CO3: { M: 60.009, z: 2 }, PO4: { M: 94.971, z: 3 }, CH3SO3: { M: 95.1, z: 1 } }
+/** The ion a component stands for, also when it is written with its charge: SO4, SO4 2-, SO₄²⁻, Cl-. */
+export function anionName(c: string): string | undefined {
+  const t = c.trim().replace(/₄/g, '4').replace(/₃/g, '3').replace(/[\s⁻−-]|²|³/g, '')
+  return t in ANIONS ? t : /[\s⁻−-]/.test(c) && t.slice(0, -1) in ANIONS ? t.slice(0, -1) : undefined
+}
+export const isAnion = (c: string) => anionName(c) !== undefined
+/** Neither an acid nor an anion. */
+export const isMetal = (c: string) => !isAcid(c) && !isAnion(c)
+const SALT: Record<string, string> = { H2SO4: 'SO4', HCl: 'Cl', HNO3: 'NO3', CH4SO3: 'CH3SO3' }
+/** The anion an acid leaves behind when it reacts, if it is followed, and kg of it per kg of acid. */
+export function saltOf(components: string[], acid: string | undefined): { i: number; per: number } | null {
+  const a = acid ? SALT[acid] : undefined, i = a ? components.findIndex((c) => anionName(c) === a) : -1
+  return a && acid && i >= 0 ? { i, per: ANIONS[a].M / ACIDS[acid].M } : null
+}
+/** kg of an anion that carries the charge of 1 kg of metal. */
+export function anionPerKg(m: string, anion: string): number {
+  const a = ANIONS[anionName(anion) ?? ''], eq = eqPerKg(m)
+  return a && eq > 0 ? (eq * a.M) / a.z / 1000 : 0
+}
+/** Charge of 1 kg in eq: above zero for a metal, below zero for an anion, zero when it is not known. */
+export function eqPerKg(c: string): number {
+  const a = ANIONS[anionName(c) ?? '']
+  if (a) return (-1000 * a.z) / a.M
+  const e = isAcid(c) ? undefined : elementOf(c)
+  if (!e) return 0
+  const written = /(\d)\+/.exec(c), z = written ? Number(written[1]) : e.ox[0]
+  return z > 0 ? (1000 * z) / e.m : 0
+}
+
 const elementOf = (c: string) => { const m = /^([A-Z][a-z]?)(\d*\+*|\(\w+\)|[+²³]*)?$/.exec(c.trim()); return m ? ELEMENTS.find((e) => e.sym === m[1]) : undefined }
 /** kg of acid that carries the charge of 1 kg of metal, for example 1.54 kg H2SO4 per kg Cu. Zero for a component that is not a plain element. */
 export function acidPerKg(metal: string, acid: string | undefined): number {
@@ -37,7 +68,7 @@ export function acidPerKg(metal: string, acid: string | undefined): number {
 
 const pct = (k: string, label: string, d: number | undefined, more: Partial<Par> = {}): Par => ({ k, label, unit: '%', max: 100, ...(d === undefined ? {} : { d }), ...more })
 const each = (k: string, label: string, d: (c: string, i: number) => number, more: Partial<Par> = {}): Par => ({ k, label, unit: '%', max: 100, d, per: true, ask: true, ...more })
-const metal = (v: number) => (c: string) => (isAcid(c) ? 0 : v)
+const metal = (v: number) => (c: string) => (isMetal(c) ? v : 0)
 const TOUT = (d?: number): Par => ({ k: 'tout', label: 'Outlet temperature', unit: '°C', max: 2000, ...(d === undefined ? {} : { d }), hint: d === undefined ? 'Leave empty to let it follow from the inlets.' : 'Heat needed to reach it is worked out.' })
 const HX: Par = pct('hx', 'Acid exchange', 100, { max: 300, hint: '100% is one charge of acid for each charge of metal.' })
 const MOIST = (d: number, label = 'Cake moisture'): Par => pct('moist', label, d, { ask: true, max: 95, hint: 'Weight of liquor in the wet cake.' })
@@ -53,10 +84,10 @@ export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
       { k: 'hold', label: 'Held concentration', unit: 'g/L', per: true, hint: 'The tank adds or bleeds this component to keep the figure. Leave empty for the metals you want to follow.' },
     ],
     splitter: [pct('sh', 'Share to outlet A', 50, { ask: true })],
-    conc: [pct('pull', 'Mass pull to concentrate', 10, { ask: true }), each('rec', 'Recovery to concentrate', metal(85), { only: notAcid }), pct('s0', 'Solids in the concentrate', 30, { min: 1, hint: 'By weight.' })],
-    magsep: [pct('pull', 'Mass pull to magnetics', 20, { ask: true }), each('rec', 'Recovery to magnetics', metal(85), { only: notAcid }), pct('s0', 'Solids in the magnetics', 60, { min: 1, hint: 'By weight.' })],
+    conc: [pct('pull', 'Mass pull to concentrate', 10, { ask: true }), each('rec', 'Recovery to concentrate', metal(85), { only: isMetal }), pct('s0', 'Solids in the concentrate', 30, { min: 1, hint: 'By weight.' })],
+    magsep: [pct('pull', 'Mass pull to magnetics', 20, { ask: true }), each('rec', 'Recovery to magnetics', metal(85), { only: isMetal }), pct('s0', 'Solids in the magnetics', 60, { min: 1, hint: 'By weight.' })],
     thermal: [pct('dry', 'Water removed', 100), pct('loi', 'Loss on ignition, of the solids', 0, { ask: !/dryer/.test(e) }), each('gas', 'Lost to the off-gas', () => 0, { ask: false }), TOUT(/dryer/.test(e) ? 110 : e === 'acid_bake' ? 250 : e === 'h2_furnace' ? 800 : 700)],
-    leach: [each('ext', 'Extraction from the solids', metal(90), { only: notAcid }), HX, { k: 'gang', label: 'Acid used by gangue', unit: 'kg/t', d: 0, max: 2000, hint: 'Per tonne of dry solids.' }, pct('loss', 'Other solids dissolved', 0, { hint: 'Gangue that dissolves with the metals, as a share of the solids.' }), TOUT()],
+    leach: [each('ext', 'Extraction from the solids', metal(90), { only: notAcid }), HX, { k: 'gang', label: 'Acid used by gangue', unit: 'kg/t', d: 0, max: 2000, hint: 'Per tonne of dry solids.' }, pct('gs', 'Of the gangue acid, anion left in the solids', 0, { hint: 'For example as gypsum or jarosite. The rest dissolves with gangue metals.' }), pct('loss', 'Other solids dissolved', 0, { hint: 'Gangue that dissolves with the metals, as a share of the solids.' }), TOUT()],
     thickener: [pct('s1', 'Solids in the underflow', e === 'clarifier' ? 25 : 50, { ask: true, min: 1, max: 85, hint: 'By weight.' }), pct('fs', 'Solids lost to the overflow', 0), { k: 'n', label: 'Thickeners in series', unit: '', d: e === 'ccd' ? 4 : 1, min: 1, max: 12, ask: e === 'ccd', hint: 'With more than one, streams without solids are the wash and enter at the last one.' }, pct('mix', 'Mixing efficiency', 100, { min: 1, hint: 'Share of the underflow liquor that mixes with the wash in each thickener.' })],
     filter: [MOIST(e === 'candle_filter' || e === 'polish_filter' ? 50 : 20), pct('wash', 'Wash displacement', 80, { hint: 'Share of the mother liquor in the cake that the wash replaces. Streams without solids count as the wash.' }), CAKE_LOSS],
     cyclone: [pct('s2', 'Solids to the underflow', 70, { ask: true }), pct('s1', 'Solids in the underflow', 65, { min: 1, max: 95, hint: 'By weight.' })],
@@ -69,23 +100,23 @@ export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
     cil: [each('ext', 'Extraction from the solids', metal(90), { only: notAcid }), each('tr', 'Loaded onto the carbon', metal(98)), { k: 'carb', label: 'Carbon taken out', unit: 'kg/h', d: 100, ask: true, hint: 'Dry; it has to enter with a feed.' }],
     elute: [each('tr', 'Eluted', metal(95)), MOIST(30, 'Moisture of the stripped solids')],
     precip: [
-      each('pr', e === 'neutralisation' ? 'Neutralised or precipitated' : 'Precipitated', e === 'neutralisation' ? (c) => (isAcid(c) ? 95 : 0) : metal(95)),
+      each('pr', e === 'neutralisation' ? 'Neutralised or precipitated' : 'Precipitated', e === 'neutralisation' ? (c) => (isAcid(c) || anionName(c) === 'SO4' ? 95 : 0) : metal(95)),
       { k: 'kf', label: 'Solids formed', unit: 'kg/kg', d: e === 'neutralisation' ? 1.76 : e === 'cementation' ? 1 : 1.6, max: 50, ask: true, hint: e === 'neutralisation' ? 'Per kg of what reacts; gypsum from H2SO4 gives 1.76.' : 'Dry precipitate per kg of metal, for example 1.58 for Ni(OH)2.' },
       { k: 'ac', label: 'Acid used, or formed when negative', unit: 'kg/kg', d: 0, min: -50, max: 50, hint: 'Per kg of metal precipitated.' },
       pct('s1', 'Solids in the precipitate stream', 30, { min: 1, max: 95, hint: 'By weight.' }),
       TOUT(),
     ],
-    crystal: [each('pr', 'Crystallised', metal(60)), { k: 'kf', label: 'Crystals formed', unit: 'kg/kg', d: 4.5, max: 50, ask: true, hint: 'Per kg of metal: NiSO4·6H2O gives 4.48, CuSO4·5H2O 3.93, Li2CO3 5.32.' }, MOIST(5, 'Moisture of the crystals'), TOUT(e === 'cooling_crystalliser' ? 20 : 60)],
-    ew: [each('dep', 'Plated in one pass', (c, i) => (i === 0 && !isAcid(c) ? 30 : 0), { only: notAcid }), { ...HX, label: 'Acid formed at the anode' }, { k: 'kwh', label: 'Power', unit: 'kWh/t', d: 2000, max: 50000, hint: 'Per tonne of metal plated.' }],
-    er: [each('cath', 'To the cathode', (c, i) => (i === 0 ? 98 : 0), { only: notAcid }), each('sl', 'To the anode slimes', (c, i) => (i === 0 || isAcid(c) ? 0 : 50), { only: notAcid }), { k: 'kwh', label: 'Power', unit: 'kWh/t', d: 300, max: 50000 }],
+    crystal: [each('pr', 'Crystallised', metal(60)), { k: 'kf', label: 'Crystals formed', unit: 'kg/kg', d: 4.5, max: 50, ask: true, hint: 'Per kg of metal: NiSO4·6H2O gives 4.48, CuSO4·5H2O 3.93, Li2CO3 5.32.' }, pct('an', 'Anions that crystallise with the metals', 100, { hint: 'Of the charge of the metals. Set 0 for a carbonate made with soda ash.' }), MOIST(5, 'Moisture of the crystals'), TOUT(e === 'cooling_crystalliser' ? 20 : 60)],
+    ew: [each('dep', 'Plated in one pass', (c, i) => (i === 0 && isMetal(c) ? 30 : 0), { only: isMetal }), { ...HX, label: 'Acid formed at the anode' }, { k: 'kwh', label: 'Power', unit: 'kWh/t', d: 2000, max: 50000, hint: 'Per tonne of metal plated.' }],
+    er: [each('cath', 'To the cathode', (c, i) => (i === 0 ? 98 : 0), { only: isMetal }), each('sl', 'To the anode slimes', (c, i) => (i === 0 || !isMetal(c) ? 0 : 50), { only: isMetal }), { k: 'kwh', label: 'Power', unit: 'kWh/t', d: 300, max: 50000 }],
     evap: [pct('ev', 'Water evaporated', e === 'cooling_tower' ? 2 : e === 'evap_pond' ? 60 : 70, { ask: true }), TOUT(e === 'cooling_tower' ? undefined : e === 'evap_pond' ? 25 : 100)],
     membrane: [pct('rw', 'Water to the permeate', 75, { ask: true }), each('rej', 'Rejection', () => (e === 'nf' ? 90 : 98), { hint: 'Compared at the feed concentration.' })],
-    ed: [pct('va', 'Volume to the acid', 25, { ask: true }), pct('vb', 'Volume to the base', 25, { ask: true }), each('ta', 'To the acid', (c) => (isAcid(c) ? 80 : 0)), each('tb', 'To the base', metal(80))],
+    ed: [pct('va', 'Volume to the acid', 25, { ask: true }), pct('vb', 'Volume to the base', 25, { ask: true }), each('ta', 'To the acid', (c) => (isMetal(c) ? 0 : 80)), each('tb', 'To the base', metal(80))],
     gasclean: [each('cap', 'Captured in the liquor', () => 95), pct('fs', 'Dust captured', 95)],
     dust: [pct('cap', 'Dust captured', 99, { ask: true })],
     condense: [pct('cw', 'Steam condensed', 95, { ask: true }), each('cap', 'Taken up by the condensate', () => 95, { ask: false }), TOUT(40)],
     flash: [pct('ev', 'Water flashed to steam', 10, { ask: true })],
-    smelt: [each('rec', 'To the metal', metal(95), { only: notAcid }), TOUT(1200)],
+    smelt: [each('rec', 'To the metal', metal(95), { only: isMetal }), TOUT(1200)],
     orgsep: [pct('eff', 'Organic taken out', 95, { ask: true })],
     crud: [MOIST(40, 'Moisture of the solids')],
   }
@@ -102,7 +133,7 @@ export function parValue(u: Pick<Unit, 'par'>, p: Par, c = '', i = 0): number | 
 /** Settings the result depends on that nobody has set yet. */
 export function assumedOf(u: Unit, components: string[]): { p: Par; c?: string }[] {
   return parsOf(u).filter((p) => p.ask).flatMap((p) => (p.per
-    ? components.filter((c) => (p.only ? p.only(c) : true) && !(isAcid(c) && typeof p.d === 'function' && p.d(c, 0) === 0)).map((c) => ({ p, c }))
+    ? components.filter((c) => (p.only ? p.only(c) : true) && !(!isMetal(c) && typeof p.d === 'function' && p.d(c, 0) === 0)).map((c) => ({ p, c }))
     : [{ p }]
   )).filter(({ p, c }: { p: Par; c?: string }) => u.par?.[parKey(p, c)] === undefined)
 }

@@ -87,7 +87,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
 
   function addComponent() {
     const v = add.trim().slice(0, 24)
-    if (v && !components.includes(v) && components.length < 12) setComponents([...components, v])
+    if (v && !components.includes(v) && components.length < 16) setComponents([...components, v])
     setAdd('')
   }
 
@@ -223,7 +223,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
                   onChange={(e) => setAdd(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addComponent() } }}
                   onBlur={addComponent}
-                  placeholder={components.length < 12 ? 'Add, e.g. Fe' : 'Max 12'}
+                  placeholder={components.length < 16 ? 'Add, e.g. Fe' : 'Max 16'}
                   disabled={components.length >= 12}
                   aria-label="Add component"
                   className="h-7 min-w-[110px] flex-1 bg-transparent px-1 text-sm text-white placeholder:text-slate-500 focus:outline-none"

@@ -8,15 +8,16 @@ import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydroco
 import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  MAX_UNITS, MAX_EXTRA_INLETS, EXTRA_INLET, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, upgradeFlowsheet, concOf,
+  MAX_UNITS, MAX_COMPONENTS, MAX_EXTRA_INLETS, EXTRA_INLET, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, upgradeFlowsheet, concOf,
   type Equipment, type Feed, type Flowsheet, type InletSpot, type Phase, type Stream, type StreamResult, type Unit,
 } from '@/lib/hydrocore/flowsheet'
 import { PHASES, drawStreams, labelSpot, productEquip, routeStreams, streamPhases, type Box, type Pt, type Wire } from '@/lib/hydrocore/flowLines'
-import { DENS } from '@/lib/hydrocore/balance'
+import { DENS, recyclesOf } from '@/lib/hydrocore/balance'
 import { toolVersion } from '@/lib/hydrocore/tools'
 import HowTo from '../../help/HowTo'
-import { Compare, FeedPhases, Opt, PhaseTable, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
+import { Compare, FeedPhases, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
 import { printReport, workbook } from './report'
+import { anionName } from '@/lib/hydrocore/unitPars'
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges, unitPorts } from '@/lib/hydrocore/unitIcons'
 
 const UW = 150
@@ -133,12 +134,36 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   const [name, setName] = useState(initialName)
   const [sel, setSel] = useState<Sel>(null)
   const [drag, setDrag] = useState<Drag>(null)
-  const [tab, setTab] = useState<'table' | 'warn'>('table')
+  const [tab, setTab] = useState<'table' | 'loops' | 'warn'>('table')
   const [zoom, setZoom] = useState(1)
   // Units selected together, by Shift+click or a frame; empty when one thing or nothing is selected
   const [group, setGroup] = useState<string[]>([]), [frame, setFrame] = useState<{ x0: number; y0: number; x: number; y: number } | null>(null)
   const [comparing, setComparing] = useState(false)
   const [panel, setPanel] = useState<{ kind: 'item' | 'project'; x: number; y: number } | null>(null)
+  const recycles = useMemo(() => recyclesOf(fs), [fs])
+  /** Puts a tank or a bleed into a stream; the rest of the line goes on to where it went. */
+  function intoStream(sid: string, equip: 'storage_tank' | 'splitter') {
+    const s = fs.streams.find((q) => q.id === sid), p = lines.paths[sid]
+    if (!s?.from || !s.to || !p || fs.units.length + 2 > MAX_UNITS) return
+    const eq = EQUIPMENT.find((e) => e.id === equip)!, tank = equip === 'storage_tank', used = new Set(fs.units.map((u) => u.name))
+    const name = (base: string) => { let k = 1; while (used.has(`${base} ${k}`)) k++; return `${base} ${k}` }
+    // Along the line, at the first place with room
+    const pts = p.slice(1).flatMap((q, i) => [0.5, 0.25, 0.75].map((f) => ({ x: p[i].x + (q.x - p[i].x) * f - UW / 2, y: p[i].y + (q.y - p[i].y) * f - UH / 2 })))
+    const free = (x: number, y: number, more: Unit[] = []) => x >= 0 && y >= 30 && ![...fs.units, ...more].some((u) => x < u.x + widthOf(u) + 30 && x + TW + 30 > u.x && y < u.y + UH + 70 && y + UH + 70 > u.y)
+    const near = pts.flatMap((q) => [0, 90, 170, -120, 260, 350].map((dy) => ({ x: Math.round(q.x), y: Math.round(q.y + dy) }))).find((q) => free(q.x, q.y)) ?? freeSpot(fs.units)
+    const org = phases[sid] === 'organic', flow = result.converged ? result.streams[sid]?.flow ?? 0 : 0
+    const u: Unit = { id: newId('u'), type: eq.type, equip, name: name(tank ? (org ? 'Organic tank' : 'Holding tank') : 'Bleed'), ...near, splits: defaultSplits(eq.type, fs.components), ...(tank ? (flow > 0 ? { par: { [org ? 'circo' : 'circ']: Math.round(flow * 1000) / 1000 } } : {}) : { par: { sh: 95 } }) }
+    const add: Unit[] = [u], { inlet, ...plain } = s
+    const streams: Stream[] = [{ id: newId('s'), name: s.name, from: { unit: u.id, port: 0 }, to: s.to, ...(inlet !== undefined ? { inlet } : {}), ...(s.phase ? { phase: s.phase } : {}) }]
+    if (!tank) {
+      const at = [[210, 60], [210, 140], [0, 170], [210, 240], [420, 60], [0, 300]].map(([dx, dy]) => ({ x: near.x + dx, y: near.y + dy })).find((q) => free(q.x, q.y, [u])) ?? freeSpot([...fs.units, u])
+      const o: Unit = { id: newId('u'), type: 'product', equip: 'bleed_out', name: name('Bleed out'), ...at, splits: [] }
+      add.push(o); streams.push({ id: newId('s'), name: 'Bleed', from: { unit: u.id, port: 1 }, to: o.id })
+    }
+    update((f) => ({ ...f, units: [...f.units, ...add], streams: [...f.streams.map((q) => (q.id === sid ? { ...plain, to: u.id } : q)), ...streams] }))
+    setGroup([]); setSel({ kind: 'unit', id: u.id })
+    if (tank) setPanel({ kind: 'item', x: window.innerWidth - 400, y: 90 })
+  }
   const selStreamId = (id: string) => { setGroup([]); setSel({ kind: 'stream', id }) }
   const openPanel = (e: { clientX: number; clientY: number }, kind: 'item' | 'project' = 'item') => setPanel({ kind, x: e.clientX, y: e.clientY })
   const boxRef = useRef<HTMLDivElement>(null)
@@ -747,13 +772,15 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           {/* Bottom panel */}
           <div className="h-60 shrink-0 overflow-auto border-t border-[#1f2b45] px-4 py-3" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }}>
             <div className="mb-2 flex gap-5 text-[13px]">
-              {(['table', 'warn'] as const).map((t) => (
+              {(v2 ? (['table', 'loops', 'warn'] as const) : (['table', 'warn'] as const)).map((t) => (
                 <button key={t} type="button" onClick={() => setTab(t)} className={`pb-1.5 ${tab === t ? 'border-b-2 border-[#93D419] font-semibold text-white' : 'text-slate-400'}`}>
-                  {t === 'table' ? 'Stream table' : `Warnings (${result.warnings.length})`}
+                  {t === 'table' ? 'Stream table' : t === 'loops' ? `Recycles (${recycles.length})` : `Warnings (${result.warnings.length})`}
                 </button>
               ))}
             </div>
-            {tab === 'table' ? (
+            {tab === 'loops' && v2 ? (
+              <Recycles list={recycles} fs={fs} result={result} fmt={fmt} full={fs.units.length + 2 > MAX_UNITS} nameOf={(uid) => unitById[uid]?.name} onOpen={(e, sid) => { selStreamId(sid); openPanel(e) }} onTank={(sid) => intoStream(sid, 'storage_tank')} onBleed={(sid) => intoStream(sid, 'splitter')} />
+            ) : tab === 'table' ? (
               v2 ? <PhaseTable fs={fs} result={result} phases={phases} dens={dens} fmt={fmt} selected={sel?.kind === 'stream' ? sel.id : undefined} onSelect={selStreamId} onOpen={(e, sid) => { selStreamId(sid); openPanel(e) }} nameOf={(uid) => unitById[uid]?.name} />
               : <table className="w-full border-collapse font-mono text-xs">
                 <thead>
@@ -1294,16 +1321,23 @@ function ProjectPanel({ components, onChange, info: info0, onInfo, dens, onDens 
             </li>
           ))}
         </ul>
-        <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); const v = add.trim().slice(0, 24); if (v && !components.includes(v) && components.length < 12) onChange([...components, v]); setAdd('') }}>
+        <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); const v = add.trim().slice(0, 24); if (v && !components.includes(v) && components.length < MAX_COMPONENTS) onChange([...components, v]); setAdd('') }}>
           <input value={add} onChange={(e) => setAdd(e.target.value)} placeholder="e.g. Fe, Ni, Co" aria-label="Add component" className={field} />
           <button type="submit" className="h-9 shrink-0 rounded-md bg-[#93D419] px-3 text-sm font-bold text-[#0b1220]">Add</button>
         </form>
+        {dens && (
+          <div className="mt-3 border-t border-[#1f2b45] pt-3">
+            <div className="text-xs font-semibold text-slate-200">Ions, when you need them</div>
+            <div className="mt-2 flex flex-wrap gap-1.5">{['SO4', 'Cl', 'NO3', 'F', 'CO3', 'PO4', 'Na', 'Ca', 'Mg', 'K'].filter((c) => !components.some((x) => x === c || anionName(x) === c)).map((c) => <button key={c} type="button" disabled={components.length >= MAX_COMPONENTS} onClick={() => onChange([...components, c])} className="h-7 rounded-full border border-dashed border-slate-400/60 px-2.5 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-40">+ {c}</button>)}</div>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">SO4 and Cl are the ions held by metals; the free acid stays H2SO4 or HCl. Reactions move them between the two, and each stream shows its ion balance.</p>
+          </div>
+        )}
       </div>
-      <div className="rounded-lg border border-[#1f2b45] p-3 text-xs leading-relaxed text-slate-400">
+      {!dens && <div className="rounded-lg border border-[#1f2b45] p-3 text-xs leading-relaxed text-slate-400">
         <div className="mb-1 font-semibold text-slate-200">How the balance works</div>
         Each unit mixes everything that enters it and sends the share you set of the flow and of each component to each outlet.
         Recycles are solved by repeating the calculation until the streams stop changing. Right-click a unit or stream to edit it.
-      </div>
+      </div>}
     </div>
   )
 }

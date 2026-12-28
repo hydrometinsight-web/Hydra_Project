@@ -5,7 +5,8 @@ import { EQUIPMENT, UNIT_TYPES, defaultSplits, sanitizeFlowsheet, solveBalance, 
 import { streamPhases } from '../lib/hydrocore/flowLines'
 import { ccd } from '../lib/hydrocore/ccd'
 import { TEMPLATES } from '../lib/hydrocore/templates'
-import { parsOf } from '../lib/hydrocore/unitPars'
+import { anionFor, ionBalance, recyclesOf } from '../lib/hydrocore/balance'
+import { anionName, parsOf } from '../lib/hydrocore/unitPars'
 
 const near = (a: number, b: number, tol = 1e-6, what = '') => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${what} got ${a}, expected ${b}`)
 /** Units as [id, equipment, settings or feed]; streams as 'from.port>to'. */
@@ -109,7 +110,7 @@ test('recycles up to 99.9% settle in few sweeps', () => {
 
 test('a loop that keeps everything is reported, not shown', () => {
   const r = solveBalance(plant(['Cu'], [['f', 'feed', { flow: 100, conc: { Cu: 1 } }], ['m', 'mix_tank'], ['s', 'splitter', { sh: 100 }]], ['f>m', 'm>s', 's.0>m', 's.1>']))
-  assert.equal(r.converged, false); assert.match(r.warnings[0], /do not settle/)
+  assert.equal(r.converged, false); assert.match(r.warnings[0], /Aqueous liquor builds up without end in the loop/)
 })
 
 test('closed electrolyte and organic loops with tanks that hold their flow', () => {
@@ -122,11 +123,48 @@ test('closed electrolyte and organic loops with tanks that hold their flow', () 
   near(r.units!.et.makeup!.m.H2SO4, 0, 1e-4)
 })
 
+test('sulfate follows the acid through leach, extraction, stripping and plating', () => {
+  const comps = ['Cu', 'H2SO4', 'SO4']
+  // Leach: 100 kg/h Cu takes 154.343 kg acid, which leaves 154.343 × 96.06/98.079 = 151.166 kg sulfate with the copper
+  const l = closes(plant(comps, [['o', 'ore_feed', { solids: 10, grade: { Cu: 1 } }], ['a', 'reagent', { flow: 10, conc: { H2SO4: 50 } }], ['l', 'agitated_leach', { 'ext:Cu': 100 }]], ['o>l', 'a>l', 'l>']))
+  near(l.streams.l0.ph!.m.aq[2], 151.166, 1e-4); const q = ionBalance(l.streams.l0.ph!, comps)!; near(q.plus, q.minus, 1e-3)
+  // Extraction gives acid back and takes the same sulfate; plating too. Charge stays balanced
+  const e = closes(plant(comps, [['p', 'feed', { flow: 50, conc: { Cu: 6, SO4: anionFor({ Cu: 6 }, comps, 'SO4') } }], ['x', 'ms_extract', { 'tr:Cu': 90 }], ['ot', 'storage_tank', { circo: 60 }], ['s', 'ms_strip', { 'tr:Cu': 80 }], ['et', 'storage_tank', { circ: 20, 'hold:H2SO4': 180 }], ['w', 'ew_cell', { 'dep:Cu': 25 }]],
+    ['p>x', 'x.0>s', 'x.1>', 's.0>ot', 'ot>x', 's.1>w', 'w.0>et', 'w.1>', 'et>s']))
+  assert.deepEqual(e.warnings, [])
+  for (const k of ['x1', 's1', 'w0']) { const b = ionBalance(e.streams[k].ph!, comps)!; near(b.plus, b.minus, 1e-3, k) }
+})
+
+test('chloride with hydrochloric acid, and sulfate that crystallises', () => {
+  // 10 kg/h Al3+ takes 3 × 36.461/26.982 × 10 = 40.54 kg HCl and leaves 39.42 kg Cl
+  const a = closes(plant(['Al', 'HCl', 'Cl'], [['o', 'ore_feed', { solids: 0.1, grade: { Al: 10 } }], ['h', 'reagent', { flow: 1, conc: { HCl: 100 } }], ['l', 'agitated_leach', { 'ext:Al': 100 }]], ['o>l', 'h>l', 'l>']))
+  near(a.units!.l.used.HCl, 40.54, 1e-3); near(a.streams.l0.ph!.m.aq[2], 39.42, 1e-3)
+  // NiSO4·6H2O: 100 kg/h Ni takes 100 × 96.06/58.69 = 163.7 kg sulfate, within 447.9 kg of crystals
+  const c = closes(plant(['Ni', 'SO4'], [['f', 'feed', { flow: 10, conc: { Ni: 20, SO4: 40 } }], ['c', 'crystalliser', { 'pr:Ni': 50, kf: 4.479, moist: 0 }]], ['f>c', 'c.0>', 'c.1>']))
+  near(c.streams.c1.ph!.m.sol[1], 163.68, 1e-3); near(c.streams.c1.ph!.sol, 447.9)
+})
+
+test('sulfate from gangue acid can stay in the residue', () => {
+  // 10 t/h × 20 kg/t = 200 kg/h acid, 195.88 kg/h sulfate, half of it as gypsum
+  const r = closes(plant(['Cu', 'H2SO4', 'SO4'], [['o', 'ore_feed', { solids: 10 }], ['a', 'reagent', { flow: 10, conc: { H2SO4: 50 } }], ['l', 'agitated_leach', { gang: 20, gs: 50 }]], ['o>l', 'a>l', 'l>']))
+  near(r.streams.l0.ph!.m.sol[2], 97.94, 1e-3); near(r.streams.l0.ph!.m.aq[2], 97.94, 1e-3)
+})
+
+test('ions are recognised with and without their charge', () => {
+  for (const [t, n] of [['SO4', 'SO4'], ['SO4 2-', 'SO4'], ['SO₄²⁻', 'SO4'], ['Cl-', 'Cl'], ['Cl', 'Cl'], ['Cu', undefined], ['Co', undefined], ['H2SO4', undefined]]) assert.equal(anionName(t as string), n, t)
+})
+
+test('an impurity without a way out is named, with its loop', () => {
+  const fs = plant(['Cu', 'Fe', 'H2SO4'], [['f', 'feed', { flow: 100, conc: { Cu: 5, Fe: 2 } }], ['x', 'ms_extract', { 'tr:Fe': 5 }], ['ot', 'storage_tank', { circo: 100 }], ['t', 'ms_strip'], ['e', 'ew_cell', { 'dep:Cu': 30 }], ['et', 'storage_tank', { circ: 20, 'hold:H2SO4': 180 }]], ['f>x', 'x.0>t', 't.0>ot', 'ot>x', 'x.1>', 't.1>e', 'e.0>et', 'et>t', 'e.1>'])
+  const r = solveBalance(fs); assert.equal(r.converged, false); assert.match(r.warnings[0], /^Fe builds up without end in the loop t, e, et/)
+  assert.deepEqual(recyclesOf(fs).map((s) => s.name).length, 2)
+})
+
 test('every unit closes with a feed of all phases', () => {
-  const comps = ['Cu', 'Fe', 'H2SO4']
+  const comps = ['Cu', 'Fe', 'H2SO4', 'SO4', 'Cl']
   for (const e of EQUIPMENT) {
     if (e.type === 'feed' || e.type === 'product') continue
-    const fs = plant(comps, [['a', 'feed', { flow: 100, conc: { Cu: 5, Fe: 2, H2SO4: 50 }, solids: 40, grade: { Cu: 2, Fe: 10 }, T: 60 }], ['o', 'feed', { flow: 30, conc: { Cu: 1 }, liquid: 'org' }], ['g', 'gas_feed', { gas: 500, steam: 800, addMass: { Fe: 3 }, conc: {}, T: 120 }], ['w', 'water', { flow: 20, conc: {} }], ['u', e.id]], ['a>u', 'o>u', 'g>u', 'w>u', ...UNIT_TYPES[e.type].outlets.map((_, i) => `u.${i}>`)])
+    const fs = plant(comps, [['a', 'feed', { flow: 100, conc: { Cu: 5, Fe: 2, H2SO4: 50, SO4: 40, Cl: 3 }, solids: 40, grade: { Cu: 2, Fe: 10 }, T: 60 }], ['o', 'feed', { flow: 30, conc: { Cu: 1 }, liquid: 'org' }], ['g', 'gas_feed', { gas: 500, steam: 800, addMass: { Fe: 3 }, conc: {}, T: 120 }], ['w', 'water', { flow: 20, conc: {} }], ['u', e.id]], ['a>u', 'o>u', 'g>u', 'w>u', ...UNIT_TYPES[e.type].outlets.map((_, i) => `u.${i}>`)])
     const r = closes(fs)
     for (const s of Object.values(r.streams)) for (const v of [s.ph!.aq, s.ph!.org, s.ph!.sol, s.ph!.gas, s.ph!.vap, ...Object.values(s.mass)]) assert.ok(isFinite(v) && v >= -1e-9, `${e.id}: ${v}`)
     // Heat closes too: what enters plus the duty leaves

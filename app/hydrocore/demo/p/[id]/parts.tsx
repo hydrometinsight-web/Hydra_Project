@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react'
 import { UNIT_TYPES, type BalanceResult, type Feed, type Flowsheet, type Stream, type StreamResult, type Unit } from '@/lib/hydrocore/flowsheet'
 import { PHASES } from '@/lib/hydrocore/flowLines'
 import type { Phase } from '@/lib/hydrocore/flowsheet'
-import { solidsPct, DENS } from '@/lib/hydrocore/balance'
-import { acidOf, assumedOf, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
+import { anionFor, ionBalance, solidsPct, DENS } from '@/lib/hydrocore/balance'
+import { acidOf, assumedOf, isAnion, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
 import { fromCalc, toolsFor, type SavedCalc } from '@/lib/hydrocore/fromCalc'
 import type { units } from '@/lib/hydrocore/settings'
 
@@ -45,7 +45,8 @@ export function UnitSettings({ unit, components, fmt, onChange }: { unit: Unit; 
   const set = (key: string, v: number | undefined) => { const par = { ...unit.par }; if (v === undefined) delete par[key]; else par[key] = v; onChange({ ...unit, par: Object.keys(par).length ? par : undefined }) }
   const unitOf = (p: Par) => (p.unit === 'flow' ? U.flowUnit : p.unit)
   const toUi = (p: Par, v?: number) => (v === undefined ? undefined : p.unit === 'flow' ? r6(U.flowOut(v)) : r6(v)), fromUi = (p: Par, v?: number) => (v !== undefined && p.unit === 'flow' ? U.flowIn(v) : v)
-  const one = pars.filter((p) => !p.per && !(p.k === 'hx' && !acid) && !(p.k === 'gang' && !acid) && !(p.k === 'ac' && !acid)), many = pars.filter((p) => p.per)
+  const ions = components.some(isAnion)
+  const one = pars.filter((p) => !p.per && !((p.k === 'an' || p.k === 'gs') && !ions) && !(p.k === 'hx' && !acid) && !(p.k === 'gang' && !acid) && !(p.k === 'ac' && !acid)), many = pars.filter((p) => p.per)
   if (!pars.length) return <p className="text-xs leading-relaxed text-slate-500">{UNIT_TYPES[unit.type].hint} It mixes what enters and has nothing to set.</p>
   return (
     <section aria-label="Settings" className="flex flex-col gap-3">
@@ -151,6 +152,20 @@ export function StreamPhases({ list, components, dens, fmt, title }: { list: Str
         const kg = sum((x) => x.m.aq[i] + x.m.org[i] + x.m.sol[i] + x.m.gas[i])
         return <Row key={c} a={c} b={[...parts, `${num(U.massOut(kg))} ${U.massUnit}`].join(' · ')} />
       })}
+      {one && <Ions p={one} components={components} num={num} />}
+    </div>
+  )
+}
+
+/** Charge of the followed ions; a gap means an ion that is not in the list. */
+function Ions({ p, components, num }: { p: NonNullable<StreamResult['ph']>; components: string[]; num: Fmt['num'] }) {
+  const q = ionBalance(p, components)
+  if (!q || q.plus + q.minus < 1e-6) return null
+  const gap = q.plus - q.minus, ok = Math.abs(gap) <= 0.02 * Math.max(q.plus, q.minus)
+  return (
+    <div className="mt-1.5 border-t border-[#1f2b45] pt-1.5">
+      <Row a="Ion balance" b={`+${num(q.plus)} / −${num(q.minus)} eq/L`} />
+      {!ok && <p className="font-sans text-[11px] leading-snug text-amber-300">{num(Math.abs(gap))} eq/L of {gap > 0 ? 'anions' : 'cations, such as Na or gangue metals,'} is not in the list of components, or a figure is off.</p>}
     </div>
   )
 }
@@ -192,6 +207,7 @@ export function FeedPhases({ feed: f, gas, components, fmt, onChange }: { feed: 
           !org && more && <Opt key={`${c}m`} label={`${c} added ${U.massUnit}`} value={f.addMass?.[c] ? r6(U.massOut(f.addMass[c])) : undefined} start={0} onChange={(v) => put('addMass', c, U.massIn(v ?? 0))} />,
         ])}
       </div>
+      {!org && f.flow > 0 && components.filter(isAnion).map((a) => <button key={a} type="button" onClick={() => put('conc', a, r6(anionFor(f.conc, components, a)))} className="self-start text-[11px] text-[#38bdf8] hover:underline">Set {a} to balance the metals</button>)}
       {!org && !more && <button type="button" onClick={() => setMore(true)} className="self-start text-[11px] text-[#38bdf8] hover:underline">Add a dissolved mass without volume</button>}
     </div>
   )
@@ -238,6 +254,45 @@ export function PhaseTable({ fs, result, phases, dens, fmt, selected, onSelect, 
         </tr>
       </tbody>
     </table>
+  )
+}
+
+/** Streams that go back upstream, how much they bring, and a quick way to give a loop a tank or a bleed. */
+export function Recycles({ list, fs, result, fmt, full, nameOf, onOpen, onTank, onBleed }: {
+  list: Stream[]; fs: Flowsheet; result: BalanceResult; fmt: Fmt; full: boolean; nameOf: (id: string) => string | undefined
+  onOpen: (e: React.MouseEvent, id: string) => void; onTank: (id: string) => void; onBleed: (id: string) => void
+}) {
+  const { num, U } = fmt, th = 'whitespace-nowrap px-2 py-1.5 text-right font-semibold', btn = 'h-7 rounded-md border border-[#1f2b45] px-2 font-sans text-xs font-semibold text-slate-200 hover:bg-white/5 disabled:opacity-40'
+  if (!list.length) return <p className="text-sm text-slate-400">No recycles. Connect an outlet to a unit further upstream to make one.</p>
+  return (
+    <>
+      <table className="w-full min-w-[860px] font-mono text-xs">
+        <thead><tr className="border-b border-[#1f2b45] text-left text-slate-500">
+          <th className="w-8 px-2 py-1.5 font-semibold">#</th><th className="px-2 py-1.5 font-semibold">Recycle</th><th className="px-2 py-1.5 font-semibold">From → Back to</th><th className={th}>Liquid {U.flowUnit}</th><th className={th}>Solids t/h</th>
+          <th className={th} title="How much of the aqueous, the organic or the solids that enters the unit comes from this recycle">Share of inlet</th>{fs.components.map((c) => <th key={c} className={th} title="Share of this component that enters the unit through the recycle">{c}</th>)}<th className={th}>Add to the loop</th>
+        </tr></thead>
+        <tbody>
+          {list.map((s) => {
+            const r = result.streams[s.id], inn = fs.streams.filter((q) => q.to === s.to).flatMap((q) => result.streams[q.id] ?? []), ok = result.converged && !!r?.ph
+            const pc = (a: number, b: number) => (!ok ? '—' : b > 0 ? `${d1((100 * a) / b)}%` : ''), dry = ok && r.flow === 0 && r.ph!.sol > 0
+            const main = r?.ph && r.ph.org > r.ph.aq ? 'org' as const : 'aq' as const
+            const none = ok && r.flow === 0 && r.ph!.sol === 0 && r.ph!.gas + r.ph!.vap === 0
+            return (
+              <tr key={s.id} className="border-b border-[#1f2b45]/60">
+                <td className="px-2 py-1.5 text-slate-400">{fs.streams.indexOf(s) + 1}</td>
+                <td className="whitespace-nowrap px-2 py-1.5"><button type="button" onClick={(e) => onOpen(e, s.id)} className="text-white hover:underline">{s.name}</button>{none && <span className="ml-2 font-sans text-amber-300">carries nothing: needs a tank with a held flow</span>}</td>
+                <td className="whitespace-nowrap px-2 py-1.5 text-slate-400">{nameOf(s.from!.unit)} → {nameOf(s.to!)}</td>
+                <td className="px-2 py-1.5 text-right">{ok ? num(U.flowOut(r.flow)) : '—'}</td><td className="px-2 py-1.5 text-right">{ok ? (r.ph!.sol > 0 ? num(r.ph!.sol / 1000) : '') : '—'}</td>
+                <td className="px-2 py-1.5 text-right">{dry ? pc(r.ph!.sol, inn.reduce((a, q) => a + q.ph!.sol, 0)) : pc(r?.ph?.[main] ?? 0, inn.reduce((a, q) => a + q.ph![main], 0))}</td>
+                {fs.components.map((c) => <td key={c} className="px-2 py-1.5 text-right">{pc(r?.mass[c] ?? 0, inn.reduce((a, q) => a + q.mass[c], 0))}</td>)}
+                <td className="whitespace-nowrap px-2 py-1 text-right"><button type="button" disabled={full} onClick={() => onTank(s.id)} title="Puts a tank in this stream. Then set the flow it holds." className={btn}>Tank</button> <button type="button" disabled={full} onClick={() => onBleed(s.id)} title="Puts a splitter in this stream that takes 5% out. Change the share in its settings." className={btn}>Bleed</button></td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <p className="mt-2 max-w-3xl text-xs leading-relaxed text-slate-500">The percentages show how much of what enters the unit comes back through the recycle. An impurity with a high share builds up in the loop: give it a larger bleed or another way out.</p>
+    </>
   )
 }
 
