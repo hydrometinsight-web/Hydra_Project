@@ -12,7 +12,7 @@ import './hc-light.css'
 import { tabFor } from '@/lib/hydrocore/tabs'
 
 // Tools in the order of the Home cards
-const MENU_TOOLS = ['mass-balance', 'pfd-pid', 'slurry', 'acid', 'ccd', 'neutralisation', 'sx-staging', 'ree-separation', 'electrowinning'].flatMap((s) => {
+const MENU_TOOLS = ['mass-balance', 'pfd-pid', 'slurry', 'acid', 'ccd', 'neutralisation', 'cementation', 'sx-staging', 'ree-separation', 'electrowinning'].flatMap((s) => {
   const t = TOOLS.find((x) => x.slug === s)
   return t ? [{ slug: t.slug, title: t.title, href: t.href }] : []
 })

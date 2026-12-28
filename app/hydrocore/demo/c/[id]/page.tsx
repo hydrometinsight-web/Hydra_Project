@@ -10,6 +10,7 @@ import CalcHeader, { CalcLine } from './CalcHeader'
 import { EwTool, NeutTool, SlurryTool } from '../../tools/[slug]/Tools'
 import SxTool from '../../tools/[slug]/SxTool'
 import AcidTool from '../../tools/[slug]/AcidTool'
+import CementationTool from '../../tools/[slug]/CementationTool'
 import CcdTool from '../../tools/[slug]/CcdTool'
 import ReeTool from '../../tools/[slug]/ReeTool'
 
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Calculation · HydroCore', robots: { index: false, follow: false } }
 
 const VIEWS: Record<string, () => JSX.Element> = {
-  slurry: SlurryTool, acid: AcidTool, ccd: CcdTool, neutralisation: NeutTool, 'sx-staging': SxTool, 'ree-separation': ReeTool, electrowinning: EwTool,
+  slurry: SlurryTool, acid: AcidTool, ccd: CcdTool, neutralisation: NeutTool, cementation: CementationTool, 'sx-staging': SxTool, 'ree-separation': ReeTool, electrowinning: EwTool,
 }
 
 export default async function CalcPage({ params }: { params: { id: string } }) {

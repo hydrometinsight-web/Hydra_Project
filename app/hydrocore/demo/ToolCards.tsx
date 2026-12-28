@@ -64,7 +64,7 @@ type Votes = Record<string, { count: number; voted: boolean }>
 
 const byslug = (slug: string) => TOOLS.find((t) => t.slug === slug)!
 const FLOW_SIDE = ['pfd-pid']
-const CALCULATORS = ['slurry', 'acid', 'ccd', 'neutralisation', 'sx-staging', 'ree-separation', 'electrowinning'] // in circuit order
+const CALCULATORS = ['slurry', 'acid', 'ccd', 'neutralisation', 'cementation', 'sx-staging', 'ree-separation', 'electrowinning'] // in circuit order
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return <h2 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-300">{children}</h2>

@@ -185,6 +185,37 @@ def neutralisation():
     ring(tx,ty,H,R-.02,.04,steel()); bridge(tx,ty,H+.12,2*R+.4,.6); motor(tx,ty,H+.19,1.1); cyl(tx,ty,.6,.05,H-.35,steel()); impeller(tx,ty,.72,.9)
     box(x+1.95,y,H+.22,.34,.34,.34,steel()); pipe([(x+1.95,y,H+.3),(x+2.3,y,H-.1)],.12,steel())
     cyl(3.55,-.9,0,.05,1.2,steel()); box(3.55,-.95,1.05,.46,.14,.36,paint(),.03); box(3.55,-1.03,1.12,.34,.02,.22,mat('scr2','#8ff0c0',0,.3),.005)
+def cementation():
+    slab(8.6,4.2); cem=mat('cem','#b9623a',.35,.62,.9,9,0,.35)
+    sol=['#1277c4','#5aa9d2','#b4d3de']; R,H=1.12,1.75; TX=(-2.55,-.02,2.51); y=.45
+    for n,x in enumerate(TX):
+        z=.72-n*.28
+        for i in range(6):
+            a=i*pi/3+.3; box(x+(R-.14)*math.cos(a),y+(R-.14)*math.sin(a),0,.12,.12,z+.05,dark(),.01,a)
+        o=shell(x,y,z,R,H,paint()); cut(o,x+.3,y-R,z+.92,1.62,1.7,1.2)
+        cyl(x,y,z+.07,R-.05,1.33,mat('sol%d'%n,sol[n],0,.08,.08,2.4,.6,.08),.01,160)
+        cyl(x,y,z+.066,R-.045,.2+.05*n,cem,.02,160)                       # cement settles on the floor
+        random.seed(7+n)
+        for i in range(120):                                               # copper coated grains at the cut face
+            a=random.uniform(-2.0,-.75); q=R-.045+random.uniform(0,.012); h=.32+1.02*random.random()**1.6
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=random.uniform(.018,.04),location=(x+q*math.cos(a),y+q*math.sin(a),z+h)); add(bpy.context.object,copper(),0,False)
+        ring(x,y,z+H,R-.02,.035,steel()); bridge(x,y,z+H+.08,2*R+.25,.5); motor(x,y,z+H+.15,.95); cyl(x,y,z+.5,.045,H-.35,steel()); impeller(x,y,z+.62,.7)
+        if n<2: box((x+TX[n+1])/2,y,z+1.28,.5,.4,.24,paint(),.02)
+    # iron powder hopper with a screw feeder over tank 1
+    hx,hy=-3.55,1.35; iron=mat('iron','#4b5058',.6,.5,.7,14,0,.25)
+    for a in (pi/4,3*pi/4,5*pi/4,7*pi/4): px,py=hx+.42*math.cos(a),hy+.42*math.sin(a); box(px,py,0,.08,.08,3.35,dark(),.01)
+    cyl(hx,hy,2.95,.12,.6,paint(),0,96,.5); shell(hx,hy,3.55,.5,.5,paint(),.03); cyl(hx,hy,3.6,.46,.34,iron,0,96); cyl(hx,hy,3.94,.46,.2,iron,0,96,.03)
+    pipe([(hx,hy,2.98),(hx,hy,2.8),(hx+.55,hy-.45,2.8)],.1,steel()); cyl(hx+.55,hy-.45,2.72,.03,.2,iron,0,24)
+    # discharge and the cement in a tray
+    pipe([(TX[2]+R-.02,y,1.35),(3.95,y,1.35),(3.95,y,.12)],.1,steel(),True)
+    bx,by=2.35,-1.5
+    box(bx,by,0,2.0,.85,.1,dark(),.01)
+    for (qx,qy,w,d) in ((bx,by-.42,2.0,.05),(bx,by+.42,2.0,.05),(bx-1,by,.05,.89),(bx+1,by,.05,.89)): box(qx,qy,.05,w,d,.36,yellow(),.01)
+    from mathutils import noise as ns
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=90,y_subdivisions=40,size=1,location=(bx,by,.2)); o=bpy.context.object; o.scale=(1.92,.78,1); bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    for v in o.data.vertices: u=max(0,1-(v.co.x/1.0)**2)*max(0,1-(v.co.y/.42)**2); v.co.z=.42*u**.7+.07*ns.fractal((v.co.x*5,v.co.y*5,2),1,2,4)
+    add(o,cem)
+    pipe([(-4.15,y-.2,1.95),(-3.62,y-.2,1.95)],.09,mat('bpipe','#0f7fc0',0,.3,0,1,.4),True)
 def sx():
     slab(8.6,4.4)
     for j,(y,z) in enumerate(((1.05,.0),(-1.05,.0))):
