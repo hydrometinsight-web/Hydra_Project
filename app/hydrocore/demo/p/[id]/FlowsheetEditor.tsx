@@ -6,7 +6,7 @@ import { useDocument } from '../../file/useDocument'
 import '../../hc-light.css'
 import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydrocore/settings'
 import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   MAX_UNITS, MAX_EXTRA_INLETS, EXTRA_INLET, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
   type Equipment, type Feed, type Flowsheet, type InletSpot, type Phase, type Stream, type Unit,
@@ -22,8 +22,13 @@ const isTag = (u: Unit) => u.type === 'feed' || u.type === 'product'
 const widthOf = (u: Unit) => (isTag(u) ? TW : UW)
 /** Size of the equipment pictures on the canvas. */
 const ICON_K = 0.94
+/** Smallest drawing area, and how far units can be moved; the area grows with the flowsheet. */
 const CANVAS_W = 1800
 const CANVAS_H = 1000
+const MAX_W = 6000
+const MAX_H = 4000
+const ZOOM: [number, number] = [0.2, 3]
+const HISTORY = 100
 const C = { bg: '#0b1220', panel: '#111c33', line: '#1f2b45', mut: '#94a3b8', lime: '#93D419', blue: '#38bdf8' }
 
 type Sel = { kind: 'unit' | 'stream'; id: string } | null
@@ -44,9 +49,15 @@ function portPos(u: Unit, i: number) {
 }
 const inPos = (u: Unit) => ({ x: u.x, y: u.y + UH / 2 })
 
+const SHORTCUTS = [
+  ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo, also Ctrl+Shift+Z'], ['Mouse wheel', 'Zoom at the pointer'], ['+ and −', 'Zoom in and out'], ['0', 'Show the whole flowsheet'],
+  ['Drag background', 'Move the view. Over equipment: hold the space bar or the middle button.'], ['Ctrl+C, Ctrl+V', 'Copy and paste a unit'], ['Ctrl+D', 'Duplicate a unit'],
+  ['Arrow keys', 'Move a unit. With Shift: five steps.'], ['Delete', 'Delete the selection'], ['Ctrl+S', 'Save now'],
+]
+
 /** First grid slot, scanning rows top to bottom, that does not overlap an existing unit or its labels. */
 function freeSpot(units: Unit[]) {
-  for (let y = 60; y < CANVAS_H - UH; y += 180)
+  for (let y = 60; y < MAX_H - UH; y += 180)
     for (let x = 60; x < CANVAS_W - UW; x += 230)
       if (!units.some((u) => Math.abs(u.x - x) < UW + 60 && Math.abs(u.y - y) < UH + 60)) return { x, y }
   return { x: 60, y: 60 }
@@ -105,15 +116,35 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   const [panel, setPanel] = useState<{ kind: 'item' | 'project'; x: number; y: number } | null>(null)
   const openPanel = (e: { clientX: number; clientY: number }, kind: 'item' | 'project' = 'item') => setPanel({ kind, x: e.clientX, y: e.clientY })
   const boxRef = useRef<HTMLDivElement>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
+  // After a zoom the point (px, py) of the flowsheet is put back at (cx, cy) on the screen
+  const anchor = useRef<{ px: number; py: number; cx: number; cy: number } | null>(null), zoomRef = useRef(zoom), [, redraw] = useState(0)
+  useLayoutEffect(() => {
+    zoomRef.current = zoom
+    const a = anchor.current, m = svgRef.current?.getScreenCTM(), el = boxRef.current
+    anchor.current = null
+    if (a && m && el) { el.scrollLeft += a.px * m.a + m.e - a.cx; el.scrollTop += a.py * m.d + m.f - a.cy }
+  })
+  /** Zooms by a factor around a place on the screen, or around the middle of the view. */
+  const zoomBy = useCallback((f: number, at?: { x: number; y: number }) => {
+    const el = boxRef.current, m = svgRef.current?.getScreenCTM()
+    if (!el || !m) return
+    const b = el.getBoundingClientRect(), cx = at?.x ?? b.left + el.clientWidth / 2, cy = at?.y ?? b.top + el.clientHeight / 2
+    // Several wheel steps before the next frame keep the first place
+    anchor.current ??= { px: (cx - m.e) / m.a, py: (cy - m.f) / m.d, cx, cy }
+    zoomRef.current = Math.max(ZOOM[0], Math.min(ZOOM[1], zoomRef.current * f))
+    setZoom(zoomRef.current)
+  }, [])
   const fitView = useCallback(() => {
     const el = boxRef.current
     if (!el || fs.units.length === 0) return setZoom(1)
-    const maxX = Math.max(...fs.units.map((u) => u.x + widthOf(u))) + 60
-    const maxY = Math.max(...fs.units.map((u) => u.y + UH)) + 200
-    setZoom(Math.max(0.4, Math.min(1.25, (el.clientWidth - 16) / maxX, (el.clientHeight - 16) / maxY)))
+    const x0 = Math.min(...fs.units.map((u) => u.x)) - 30, x1 = Math.max(...fs.units.map((u) => u.x + widthOf(u))) + 40
+    const y0 = Math.min(...fs.units.map((u) => u.y)) - 40, y1 = Math.max(...fs.units.map((u) => u.y + UH)) + 90
+    const b = el.getBoundingClientRect(), z = Math.max(ZOOM[0], Math.min(1.25, el.clientWidth / (x1 - x0), (el.clientHeight - 52) / (y1 - y0)))
+    anchor.current = { px: x0, py: y0, cx: b.left, cy: b.top + 52 } // the toolbar is above it
+    setZoom(z); redraw((n) => n + 1)
   }, [fs.units])
   useEffect(() => { fitView() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const svgRef = useRef<SVGSVGElement>(null)
   // Equipment as pictures or as plain boxes, remembered on this computer
   const [pictures, setPictures] = useState(true)
   // With pictures, streams connect at the nozzle that is drawn; x is where the line leaves or enters the drawing
@@ -190,6 +221,44 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   }
 
   const update = useCallback((fn: (f: Flowsheet) => Flowsheet) => setFs((f) => fn(structuredClone(f))), [])
+
+  // Undo: every change of the flowsheet is a step. One drag, or typing in one field, is one step
+  const hist = useRef<{ past: Flowsheet[]; future: Flowsheet[]; last: Flowsheet; key: unknown; at: number }>({ past: [], future: [], last: initial, key: null, at: 0 })
+  const dragNo = useRef(0)
+  useEffect(() => {
+    const h = hist.current
+    if (h.last === fs) return
+    const el = document.activeElement, typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+    const key = drag?.kind === 'move' ? `drag ${dragNo.current}` : typing ? el : null, now = Date.now()
+    if (!(key && key === h.key && (!typing || now - h.at < 1500))) h.past = [...h.past.slice(1 - HISTORY), h.last]
+    h.last = fs; h.key = key; h.at = now; h.future = []
+    redraw((n) => n + 1)
+  }, [fs]) // eslint-disable-line react-hooks/exhaustive-deps
+  function step(from: 'past' | 'future') {
+    const h = hist.current, to = h[from][h[from].length - 1]
+    if (!to || drag) return
+    h[from] = h[from].slice(0, -1)
+    const other = from === 'past' ? 'future' : 'past'
+    h[other] = [...h[other], h.last]
+    h.last = to; h.key = null
+    setFs(to); redraw((n) => n + 1)
+    if (sel && !(sel.kind === 'unit' ? to.units : to.streams).some((x) => x.id === sel.id)) { setSel(null); setPanel(null) }
+  }
+
+  /** Copies of units, without their streams; each one gets the next free number in its name. */
+  const clip = useRef<Unit | null>(null)
+  function paste(u: Unit | null) {
+    if (!u || full) return
+    const base = u.name.replace(/\s*\d+$/, ''), used = new Set(fs.units.map((x) => x.name))
+    let n = 2
+    while (used.has(`${base} ${n}`)) n++
+    const free = (x: number, y: number) => x <= MAX_W - TW && y <= MAX_H - UH - 60 && !fs.units.some((q) => Math.abs(q.x - x) < TW + 16 && Math.abs(q.y - y) < UH + 70)
+    // Below the original, or else further to the right
+    const spot = [[0, 150], [220, 0], [220, 150], [0, 300], [440, 0], [220, 300], [440, 150], [440, 300]].map(([dx, dy]) => ({ x: u.x + dx, y: u.y + dy })).find((p) => free(p.x, p.y)) ?? freeSpot(fs.units)
+    const c: Unit = { ...structuredClone(u), id: newId('u'), name: `${base} ${n}`.slice(0, 60), ...spot, splits: syncComponents({ v: 1, components: fs.components, units: [structuredClone(u)], streams: [] } as Flowsheet, fs.components).units[0].splits }
+    update((f) => ({ ...f, units: [...f.units, c] }))
+    setSel({ kind: 'unit', id: c.id }); setPanel(null)
+  }
 
   const toSvg = (e: { clientX: number; clientY: number }) => {
     const svg = svgRef.current!
@@ -271,29 +340,80 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     setPanel(null)
   }
 
+  const [space, setSpace] = useState(false), [keysOpen, setKeysOpen] = useState(false)
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
-      if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSelected() }
-      if (e.key === 'Escape') { if (panel) setPanel(null); else setSel(null) }
+      if (e.defaultPrevented || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) return
+      const ctrl = e.ctrlKey || e.metaKey, key = e.key.toLowerCase(), u = sel?.kind === 'unit' ? unitById[sel.id] : undefined
+      if (ctrl && !e.altKey) {
+        if (key === 'z') { e.preventDefault(); step(e.shiftKey ? 'future' : 'past') }
+        else if (key === 'y') { e.preventDefault(); step('future') }
+        else if (key === 'd' && u) { e.preventDefault(); paste(u) }
+        else if (key === 'c' && u && !window.getSelection()?.toString()) { e.preventDefault(); clip.current = u }
+        else if (key === 'v' && clip.current) { e.preventDefault(); paste(clip.current) }
+        return
+      }
+      if (e.altKey) return
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSelected(); return }
+      if (e.key === 'Escape') { if (keysOpen) setKeysOpen(false); else if (panel) setPanel(null); else setSel(null); return }
+      // Lists and buttons keep their own keys
+      if (t?.tagName === 'SELECT') return
+      if (key === '+' || key === '=') zoomBy(1.2)
+      else if (key === '-') zoomBy(1 / 1.2)
+      else if (key === '0') fitView()
+      else if (key === ' ' && t?.tagName !== 'BUTTON' && t?.tagName !== 'A') { e.preventDefault(); setSpace(true) }
+      else if (u && e.key.startsWith('Arrow')) {
+        e.preventDefault()
+        const d = e.shiftKey ? 50 : 10, dx = key === 'arrowleft' ? -d : key === 'arrowright' ? d : 0, dy = key === 'arrowup' ? -d : key === 'arrowdown' ? d : 0
+        update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? { ...x, x: Math.max(0, Math.min(MAX_W - TW, x.x + dx)), y: Math.max(0, Math.min(MAX_H - UH - 60, x.y + dy)) } : x)) }))
+      }
     }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
+    const up = (e: KeyboardEvent) => { if (e.key === ' ') setSpace(false) }, off = () => setSpace(false)
+    window.addEventListener('keydown', k); window.addEventListener('keyup', up); window.addEventListener('blur', off)
+    return () => { window.removeEventListener('keydown', k); window.removeEventListener('keyup', up); window.removeEventListener('blur', off) }
   })
 
+  // The mouse wheel, or a pinch on a trackpad, zooms around the pointer
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const wheel = (e: WheelEvent) => { e.preventDefault(); zoomBy(Math.exp(-Math.max(-120, Math.min(120, e.deltaMode ? e.deltaY * 30 : e.deltaY)) * (e.ctrlKey ? 0.01 : 0.0015)), { x: e.clientX, y: e.clientY }) }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [zoomBy])
+
+  // Moving the view: drag the background, or anything with the middle button or the space bar
+  const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null), [panning, setPanning] = useState(false)
+  function startPan(e: React.PointerEvent) {
+    const bg = e.target === svgRef.current || !!(e.target as Element).getAttribute('data-bg')
+    if (!(e.button === 1 || (e.button === 0 && (space || bg)))) return
+    if (e.button === 0 && bg && !space) { setSel(null); setPanel(null) }
+    // The press ends the typing in a field, as a click elsewhere would
+    ;(document.activeElement as HTMLElement | null)?.blur?.()
+    e.preventDefault(); e.stopPropagation()
+    const el = boxRef.current!
+    pan.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop }
+    setPanning(true)
+    svgRef.current!.setPointerCapture(e.pointerId)
+  }
+
   function onPointerMove(e: React.PointerEvent) {
+    if (pan.current) { const el = boxRef.current!, q = pan.current; el.scrollLeft = q.left - (e.clientX - q.x); el.scrollTop = q.top - (e.clientY - q.y); return }
     if (!drag) return
     const p = toSvg(e)
     if (drag.kind === 'move') {
-      const x = Math.max(0, Math.min(CANVAS_W - UW, Math.round((p.x - drag.dx) / 10) * 10))
-      const y = Math.max(0, Math.min(CANVAS_H - UH, Math.round((p.y - drag.dy) / 10) * 10))
+      const x = Math.max(0, Math.min(MAX_W - TW, Math.round((p.x - drag.dx) / 10) * 10))
+      const y = Math.max(0, Math.min(MAX_H - UH - 60, Math.round((p.y - drag.dy) / 10) * 10))
+      // A press without a real move changes nothing
+      if (unitById[drag.id]?.x === x && unitById[drag.id]?.y === y) return
       setFs((f) => ({ ...f, units: f.units.map((u) => (u.id === drag.id ? { ...u, x, y } : u)) }))
       if (!drag.moved) setDrag({ ...drag, moved: true })
     } else setDrag({ ...drag, x: p.x, y: p.y })
   }
 
   function onPointerUp(e: React.PointerEvent) {
+    if (pan.current) { pan.current = null; setPanning(false); return }
     if (drag?.kind === 'connect') {
       const p = toSvg(e)
       const hit = unitAt(p.x, p.y)
@@ -318,6 +438,15 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   const balanced = result.converged && closure.every((x) => Math.abs(x.inn - x.out) <= 1e-6 * Math.max(1, x.inn)) &&
     Math.abs(result.totals.inFlow - result.totals.outFlow) <= 1e-6 * Math.max(1, result.totals.inFlow)
 
+  // Room to scroll to the right and below, also when zoomed out
+  const view = boxRef.current
+  const area = {
+    w: Math.round(Math.max(CANVAS_W, ...fs.units.map((u) => u.x + TW + 500), (view?.clientWidth ?? 0) / zoom + (fs.units.length ? Math.min(...fs.units.map((u) => u.x)) : 0))),
+    h: Math.round(Math.max(CANVAS_H, ...fs.units.map((u) => u.y + UH + 400), (view?.clientHeight ?? 0) / zoom + (fs.units.length ? Math.min(...fs.units.map((u) => u.y)) : 0))),
+  }
+  const canUndo = hist.current.past.length > 0, canRedo = hist.current.future.length > 0
+  const tool = 'h-7 rounded-md px-1.5 hover:bg-white/10 disabled:opacity-35 disabled:hover:bg-transparent'
+
   return (
     <div data-hc-root className={`flex h-screen flex-col bg-[#0b1220] text-slate-200 ${settings.theme === 'light' ? 'hc-light' : ''}`}>
       <AppBar doc={file} tool="mass-balance" name={name} onName={setName} extra={[{ label: 'Make a PFD from this flowsheet', run: () => { void makePfd() } }]}>
@@ -336,24 +465,37 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         <section className="flex min-h-0 min-w-0 flex-col">
           <div ref={boxRef} className="relative min-h-0 flex-1 overflow-auto" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }} onClick={(e) => { if (e.target === e.currentTarget) setSel(null) }}>
             <div className="sticky left-3 top-3 z-10 float-left flex w-fit items-center gap-1 rounded-lg border border-[#1f2b45] bg-[#111c33]/95 p-1 text-xs">
-              <button type="button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(2)))} className="h-7 w-7 rounded-md hover:bg-white/10">−</button>
-              <span className="w-10 text-center font-mono text-slate-400">{Math.round(zoom * 100)}%</span>
-              <button type="button" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.1).toFixed(2)))} className="h-7 w-7 rounded-md hover:bg-white/10">+</button>
-              <button type="button" onClick={fitView} className="h-7 rounded-md px-2 hover:bg-white/10">Fit</button>
+              <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => step('past')} className={tool}><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
+              <button type="button" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={() => step('future')} className={tool}><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" /></svg></button>
+              <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-[#1f2b45]" />
+              <button type="button" aria-label="Zoom out" title="Zoom out (−)" onClick={() => zoomBy(1 / 1.2)} className="h-7 w-7 rounded-md hover:bg-white/10">−</button>
+              <button type="button" title="Show at 100%" aria-label={`Zoom ${Math.round(zoom * 100)}%, show at 100%`} onClick={() => zoomBy(1 / zoom)} className="h-7 w-11 rounded-md text-center font-mono text-slate-400 hover:bg-white/10">{Math.round(zoom * 100)}%</button>
+              <button type="button" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomBy(1.2)} className="h-7 w-7 rounded-md hover:bg-white/10">+</button>
+              <button type="button" title="Show the whole flowsheet (0)" onClick={fitView} className="h-7 rounded-md px-2 hover:bg-white/10">Fit</button>
               <button type="button" aria-pressed={pictures} title="Show equipment as pictures or as boxes" onClick={() => showPictures(!pictures)} className={`h-7 rounded-md px-2 hover:bg-white/10 ${pictures ? 'text-[#93D419]' : 'text-slate-400'}`}>Pictures</button>
+              <button type="button" aria-expanded={keysOpen} onClick={() => setKeysOpen(!keysOpen)} className={`h-7 rounded-md px-2 hover:bg-white/10 ${keysOpen ? 'text-white' : 'text-slate-400'}`}>Shortcuts</button>
+              {keysOpen && (
+                <div role="dialog" aria-label="Shortcuts" className="absolute left-0 top-11 w-[300px] rounded-lg border border-[#2a3a5c] bg-[#0f1a2e] p-3 shadow-2xl shadow-black/50">
+                  <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-1.5 text-xs">
+                    {SHORTCUTS.map(([k, v]) => <Fragment key={k}><dt className="font-semibold text-slate-200">{k}</dt><dd className="text-slate-400">{v}</dd></Fragment>)}
+                  </dl>
+                </div>
+              )}
               {(Object.keys(PHASES) as Phase[]).filter((p) => fs.streams.some((x) => phases[x.id] === p)).map((p) => (
                 <span key={p} className="flex items-center gap-1.5 px-1.5 text-slate-400"><svg aria-hidden="true" width="16" height="4"><path d="M0 2H16" style={{ stroke: PHASES[p].css }} strokeWidth="3" strokeDasharray={p === 'gas' ? '6 4' : undefined} /></svg>{PHASES[p].label}</span>
               ))}
             </div>
             <svg
               ref={svgRef}
-              width={CANVAS_W * zoom}
-              height={CANVAS_H * zoom}
-              viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
-              className="select-none touch-none"
+              width={area.w * zoom}
+              height={area.h * zoom}
+              viewBox={`0 0 ${area.w} ${area.h}`}
+              className={`block select-none touch-none ${panning ? 'cursor-grabbing' : space ? 'cursor-grab [&_*]:!cursor-grab' : ''}`}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
-              onPointerDown={(e) => { if (e.button === 0 && (e.target === svgRef.current || (e.target as Element).getAttribute('data-bg'))) { setSel(null); setPanel(null) } }}
+              onPointerDownCapture={startPan}
+              onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }}
+              onPointerCancel={() => { pan.current = null; setPanning(false); setDrag(null) }}
               // Pressing a unit hands the pointer to the canvas, so its double click arrives here
               onDoubleClick={(e) => { if (sel) openPanel(e) }}
               onContextMenu={(e) => { e.preventDefault(); setSel(null); openPanel(e, 'project') }}
@@ -366,7 +508,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                 {(Object.keys(PHASES) as Phase[]).map((p) => <marker key={p} id={`arr-${p}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" style={{ fill: PHASES[p].css }} /></marker>)}
                 <marker id="arrs" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#fff" /></marker>
               </defs>
-              <rect data-bg="1" width={CANVAS_W} height={CANVAS_H} fill={settings.gridDots ? 'url(#dots)' : 'transparent'} />
+              <rect data-bg="1" width={area.w} height={area.h} fill={settings.gridDots ? 'url(#dots)' : 'transparent'} />
 
               {full && <text x={60} y={30} fill="#fbbf24" fontSize="13">This flowsheet is full: {MAX_UNITS} units. Delete one to add another.</text>}
               {fs.units.length === 0 && (
@@ -427,6 +569,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                         e.stopPropagation()
                         const p = toSvg(e)
                         setSel({ kind: 'unit', id: u.id })
+                        dragNo.current++
                         setDrag({ kind: 'move', id: u.id, dx: p.x - u.x, dy: p.y - u.y, moved: false })
                         ;(e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture(e.pointerId)
                       }}
