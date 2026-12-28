@@ -7,6 +7,16 @@ import { CALC_TOOLS, MAX_CALCS, MAX_CALC_BYTES, calcData, calcName, sanitizeCalc
 
 export const dynamic = 'force-dynamic'
 
+/** Saved calculations of the given tools, newest first, to take a result over into another tool. */
+export async function GET(req: NextRequest) {
+  const invite = await currentDemoInvite()
+  if (!invite) return NextResponse.json({ error: 'Sign in with your invite code.' }, { status: 401 })
+  const tools = (req.nextUrl.searchParams.get('tools') ?? '').split(',').filter((t) => CALC_TOOLS.includes(t))
+  if (!tools.length) return NextResponse.json({ calcs: [] })
+  const calcs = await prisma.demoCalc.findMany({ where: { inviteId: invite.id, tool: { in: tools } }, orderBy: { updatedAt: 'desc' }, take: 50, select: { id: true, tool: true, name: true, data: true } })
+  return NextResponse.json({ calcs })
+}
+
 // body: { tool, name, info, data? }
 export async function POST(req: NextRequest) {
   const invite = await currentDemoInvite()

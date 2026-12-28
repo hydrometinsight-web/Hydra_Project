@@ -7,6 +7,7 @@ import { openDoc } from '@/lib/hydrocore/tabs'
 import { NewProjectDialog } from './NewProjectModal'
 import DetailsFields from './calc/DetailsFields'
 import { StartScreen, primary } from './calc/StartScreen'
+import { TEMPLATES } from '@/lib/hydrocore/templates'
 import { COMMODITIES, emptyInfo } from '@/lib/hydrocore/projectInfo'
 import type { CalcInfo, Details } from '@/lib/hydrocore/calcInfo'
 
@@ -16,7 +17,7 @@ type P = { id: string; name: string; updatedAt: string }
 export default function Projects({ projects, details, hours }: { projects: P[]; details: CalcInfo; hours: number }) {
   const router = useRouter()
   const [d, setD] = useState<Details>({ ...details, name: `Mass balance ${projects.length + 1}` })
-  const [template, setTemplate] = useState<'blank' | 'example'>('blank')
+  const [template, setTemplate] = useState('blank')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [big, setBig] = useState(false) // the full project form, for capacity and components
@@ -52,7 +53,7 @@ export default function Projects({ projects, details, hours }: { projects: P[]; 
             <fieldset>
               <legend className="mb-2 text-xs font-semibold text-slate-300">Start from</legend>
               <div className="grid gap-2">
-                {([['blank', 'Blank flowsheet'], ['example', 'Copper heap leach, SX and EW example']] as const).map(([v, t]) => (
+                {[['blank', 'Blank flowsheet'], ...TEMPLATES.map((t) => [t.id, `${t.title}, example`])].map(([v, t]) => (
                   <label key={v} className="flex items-center gap-2 text-sm text-slate-200">
                     <input type="radio" name="template" checked={template === v} onChange={() => setTemplate(v)} className="accent-[#93D419]" /> {t}
                   </label>

@@ -1,0 +1,432 @@
+// Steady-state balance with phases. Every stream carries an aqueous, an organic, a solid and a gas phase;
+// each component is followed in all four. Units work on the phases with the settings in unitPars.ts.
+//
+// Assumptions, also written in the guide: ideal mixing; volumes do not change when something dissolves;
+// one density for each phase; conversions are given, there is no chemical equilibrium and no heat of reaction.
+import { UNIT_TYPES, type Feed, type Flowsheet, type Stream, type Unit } from './flowsheet'
+import { acidOf, acidPerKg, assumedOf, isAcid, parsOf, parValue } from './unitPars'
+import { streamPhases } from './flowLines'
+
+/** aq, org: m³/h. sol, gas (dry), vap (water vapour): kg/h. T: °C. Components in kg/h, by phase. */
+export type Phases = { aq: number; org: number; sol: number; gas: number; vap: number; T: number; m: { aq: number[]; org: number[]; sol: number[]; gas: number[] } }
+export type UnitInfo = {
+  duty?: number // kW of heat to add; below zero, to take away
+  power?: number // kW of electricity
+  used: Record<string, number> // kg/h consumed; below zero, formed
+  makeup?: { aq: number; org: number; m: Record<string, number> } // added by a tank that holds its flow; below zero, bled
+  held?: { sol: number; m: Record<string, number> } // kg/h that stays, such as leached ore in a heap
+}
+export type PhaseTotals = { water: { in: number; out: number }; solids: { in: number; out: number; dissolved: number; formed: number; held: number }; heat: number; power: number }
+
+type K = 'aq' | 'org' | 'sol' | 'gas'
+const PH: K[] = ['aq', 'org', 'sol', 'gas']
+export const DENS = { aq: 1, org: 0.85, sol: 2.7 }
+const CP = { aq: 4.18, org: 2, sol: 0.9, gas: 1, vap: 1.9 }, LATENT = 2442, T0 = 25 // kJ/kg K, kJ/kg at 25 °C
+
+export const empty = (n: number): Phases => ({ aq: 0, org: 0, sol: 0, gas: 0, vap: 0, T: T0, m: { aq: Array(n).fill(0), org: Array(n).fill(0), sol: Array(n).fill(0), gas: Array(n).fill(0) } })
+const copy = (s: Phases): Phases => ({ ...s, m: { aq: [...s.m.aq], org: [...s.m.org], sol: [...s.m.sol], gas: [...s.m.gas] } })
+const heatCap = (s: Phases, d = DENS) => s.aq * d.aq * 1000 * CP.aq + s.org * d.org * 1000 * CP.org + s.sol * CP.sol + s.gas * CP.gas + s.vap * CP.vap
+const heat = (s: Phases, d = DENS) => heatCap(s, d) * (s.T - T0) + s.vap * LATENT // kJ/h
+
+function mix(list: Phases[], n: number, d = DENS): Phases {
+  const o = empty(n)
+  let H = 0
+  for (const s of list) {
+    H += heat(s, d)
+    o.aq += s.aq; o.org += s.org; o.sol += s.sol; o.gas += s.gas; o.vap += s.vap
+    for (const k of PH) for (let i = 0; i < n; i++) o.m[k][i] += s.m[k][i]
+  }
+  const cp = heatCap(o, d)
+  o.T = cp > 1e-9 ? T0 + (H - o.vap * LATENT) / cp : T0
+  return o
+}
+/** Takes a share of one phase, with what is in it. */
+function take(s: Phases, k: K, f: number, to: Phases) {
+  const g = Math.min(1, Math.max(0, f))
+  to[k] += s[k] * g; s[k] *= 1 - g
+  for (let i = 0; i < s.m[k].length; i++) { to.m[k][i] += s.m[k][i] * g; s.m[k][i] *= 1 - g }
+}
+/** Moves a share of one component between phases; returns kg/h. */
+function move(s: Phases, i: number, from: K, to: K, f: number) { const x = s.m[from][i] * Math.min(1, Math.max(0, f)); s.m[from][i] -= x; s.m[to][i] += x; return x }
+
+export const solidsPct = (s: Phases, d = DENS) => { const w = s.sol + s.aq * d.aq * 1000 + s.org * d.org * 1000; return w > 0 ? (100 * s.sol) / w : 0 }
+
+export function feedPhases(f: Feed, components: string[], liquid: 'aq' | 'org'): Phases {
+  const s = empty(components.length)
+  s.T = f.T ?? T0
+  if (f.gas !== undefined) {
+    s.gas = f.gas; s.vap = f.steam ?? 0
+    components.forEach((c, i) => { s.m.gas[i] = f.addMass?.[c] ?? 0 })
+    return s
+  }
+  s[liquid] = f.flow
+  s.sol = (f.solids ?? 0) * 1000
+  components.forEach((c, i) => {
+    s.m[liquid][i] = f.flow * (f.conc[c] ?? 0)
+    s.m.sol[i] = s.sol * ((f.grade?.[c] ?? 0) / 100)
+    s.m.aq[i] += f.addMass?.[c] ?? 0
+  })
+  return s
+}
+
+type Out = { out: Phases[]; info: UnitInfo; warn: string[] }
+
+function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS): Out {
+  const n = components.length, pars = parsOf(u), acid = acidOf(components), ai = acid ? components.indexOf(acid) : -1
+  const v = (k: string, i = 0) => { const p = pars.find((q) => q.k === k); return p ? parValue(u, p, components[i], i) : undefined }
+  const f = (k: string, i = 0) => (v(k, i) ?? 0) / 100
+  const all = mix(inlets, n, d), Hin = heat(all, d)
+  const info: UnitInfo = { used: {} }, warn: string[] = []
+  const nOut = UNIT_TYPES[u.type].outlets.length
+  let out: Phases[] = Array.from({ length: nOut }, () => empty(n))
+  const use = (i: number, kg: number) => { if (kg) info.used[components[i]] = (info.used[components[i]] ?? 0) + kg }
+  /** Acid taken from (or given to) the aqueous phase, never more than there is. */
+  const needAcid = (s: Phases, kg: number) => {
+    if (ai < 0 || !kg) return
+    const x = Math.min(kg, s.m.aq[ai])
+    s.m.aq[ai] -= x; use(ai, x)
+    if (kg - x > 1e-6 * kg + 1e-9) warn.push(`needs ${Math.round((kg - x) * 10) / 10} kg/h more ${acid} than it receives, so the figures for ${acid} are too optimistic.`)
+  }
+  const charge = (i: number) => acidPerKg(components[i], acid) * f('hx')
+  /** Aqueous volume that goes with the solids of `to` for a given % solids. */
+  const wet = (s: Phases, to: Phases, pct: number) => { const need = pct > 0 ? (to.sol * (100 - pct)) / pct / (d.aq * 1000) : 0; take(s, 'aq', s.aq > 0 ? need / s.aq : 0, to); if (to.sol > 0 && need > s.aq + to.aq + 1e-9) warn.push('has too little liquor for the % solids that is set.') }
+  const r = all
+
+  switch (u.type) {
+    case 'splitter': { const g = f('sh'); for (const k of PH) take(r, k, g, out[0]); out[0].vap = r.vap * g; r.vap *= 1 - g; out[1] = r; break }
+    case 'storage': {
+      const circ = v('circ'), circo = v('circo'), mk = { aq: 0, org: 0, m: {} as Record<string, number> }
+      let on = false
+      for (const [k, q] of [['aq', circ], ['org', circo]] as const) {
+        if (q === undefined) continue
+        on = true
+        const extra = q - r[k]
+        mk[k] = extra
+        // A bleed takes its share of what is dissolved; make-up liquor comes in clean
+        if (extra < 0 && r[k] > 0) components.forEach((c, i) => { const x = r.m[k][i] * (extra / r[k]); r.m[k][i] += x; if (x) mk.m[c] = (mk.m[c] ?? 0) + x })
+        r[k] = q
+      }
+      components.forEach((c, i) => {
+        const h = v('hold', i)
+        if (h === undefined) return
+        on = true
+        const k = r.aq > 0 || circo === undefined ? 'aq' : 'org', x = h * r[k] - r.m[k][i]
+        r.m[k][i] += x; mk.m[c] = (mk.m[c] ?? 0) + x
+      })
+      if (on) info.makeup = mk
+      out[0] = r
+      break
+    }
+    case 'conc': case 'magsep': {
+      const c0 = out[0], pull = f('pull')
+      const s0 = r.sol; c0.sol = s0 * pull; r.sol -= c0.sol
+      for (let i = 0; i < n; i++) { const x = r.m.sol[i] * (isAcid(components[i]) ? pull : f('rec', i)); c0.m.sol[i] = x; r.m.sol[i] -= x }
+      if (c0.m.sol.reduce((a, b) => a + b, 0) > c0.sol * (1 + 1e-9)) warn.push('recovers more metal than the mass of its concentrate. Raise the mass pull.')
+      wet(r, c0, v('s0')!); out[1] = r
+      break
+    }
+    case 'thermal': {
+      const g = out[1], dry = f('dry')
+      const w = r.aq * dry; g.vap = r.vap + w * d.aq * 1000; r.vap = 0
+      // What was dissolved in the water that leaves stays behind as a solid
+      for (let i = 0; i < n; i++) r.sol += move(r, i, 'aq', 'sol', dry)
+      r.aq -= w
+      const lost = r.sol * f('loi'); r.sol -= lost; g.gas = r.gas + lost; r.gas = 0
+      for (let i = 0; i < n; i++) { const x = r.m.sol[i] * f('gas', i); r.m.sol[i] -= x; g.m.gas[i] = r.m.gas[i] + x; r.m.gas[i] = 0; r.sol = Math.max(0, r.sol - x); g.gas += x }
+      out[0] = r
+      break
+    }
+    case 'leach': case 'cil': {
+      let need = r.sol / 1000 * (v('gang') ?? 0), gone = 0
+      const acidUse = u.type === 'leach'
+      for (let i = 0; i < n; i++) { if (isAcid(components[i])) continue; const x = move(r, i, 'sol', 'aq', f('ext', i)); gone += x; if (acidUse) need += x * charge(i) }
+      r.sol = Math.max(0, (r.sol - gone) * (1 - (acidUse ? f('loss') : 0)))
+      if (acidUse) needAcid(r, need)
+      if (u.type === 'cil') {
+        const c1 = out[1], carb = Math.min(v('carb') ?? 0, r.sol)
+        if ((v('carb') ?? 0) > r.sol + 1e-6) warn.push('takes out more carbon than the solids that enter. Add the carbon as a feed.')
+        c1.sol = carb; r.sol -= carb
+        for (let i = 0; i < n; i++) { const x = r.m.aq[i] * f('tr', i); r.m.aq[i] -= x; c1.m.sol[i] += x; c1.sol += x }
+        out[0] = r
+      } else if (u.equip === 'heap_leach' || u.equip === 'vat_leach') {
+        info.held = { sol: r.sol, m: Object.fromEntries(components.map((c, i) => [c, r.m.sol[i]])) }
+        r.sol = 0; r.m.sol.fill(0); out[0] = r
+      } else out[0] = r
+      break
+    }
+    case 'thickener': {
+      const N = Math.round(v('n') ?? 1), uf = out[1]
+      const washes = N > 1 ? inlets.filter((s) => s.sol <= 1e-9) : [], solids = N > 1 ? inlets.filter((s) => s.sol > 1e-9) : inlets
+      const w = mix(washes, n, d), s = mix(solids, n, d)
+      take(r, 'sol', 1 - f('fs'), uf)
+      if (N > 1 && w.aq > 0 && s.aq > 0) {
+        // Counter-current washing: every underflow carries U, the wash W runs from the last thickener to the first
+        const pct = v('s1')!, U = Math.min((uf.sol * (100 - pct)) / pct / (d.aq * 1000), s.aq + w.aq), W = w.aq
+        // A share 1 − E of the underflow liquor passes a thickener without meeting the wash. Unknown: overflow yj and underflow xj
+        const E = f('mix'), F = Math.max(0, s.aq - (1 - E) * U)
+        for (let i = 0; i < n; i++) {
+          const cf = s.m.aq[i] / s.aq, cw = w.m.aq[i] / W, A: number[][] = [], b: number[] = []
+          for (let j = 0; j < N; j++) {
+            const y = Array(2 * N).fill(0), x = Array(2 * N).fill(0), q = j ? E * U : F
+            y[j] = q + W; if (j < N - 1) y[j + 1] = -W; if (j) y[N + j - 1] = -q
+            A.push(y); b.push((j ? 0 : F * cf) + (j === N - 1 ? W * cw : 0))
+            x[N + j] = 1; x[j] = -E; if (j) x[N + j - 1] = E - 1
+            A.push(x); b.push(j ? 0 : (1 - E) * cf)
+          }
+          const z = solve(A, b)
+          uf.m.aq[i] = z ? Math.min(r.m.aq[i], U * z[2 * N - 1]) : 0; r.m.aq[i] -= uf.m.aq[i]
+        }
+        uf.aq = U; r.aq -= U
+      } else { if (N > 1) warn.push('has no wash stream. Add a water feed without solids.'); wet(r, uf, v('s1')!) }
+      out[0] = r
+      break
+    }
+    case 'filter': case 'adsorb': case 'elute': {
+      const cake = out[1], washes = inlets.filter((s) => s.sol <= 1e-9 && s.aq > 0), solids = inlets.filter((s) => s.sol > 1e-9)
+      if (u.type === 'adsorb') for (let i = 0; i < n; i++) r.sol += move(r, i, 'aq', 'sol', f('tr', i))
+      if (u.type === 'elute') for (let i = 0; i < n; i++) r.sol = Math.max(0, r.sol - move(r, i, 'sol', 'aq', f('tr', i)))
+      take(r, 'sol', 1 - f('fs'), cake)
+      const q = u.type === 'filter' && washes.length && solids.length ? { s: mix(solids, n, d), w: mix(washes, n, d) } : null
+      if (q && q.s.aq > 0) {
+        const V = Math.min((cake.sol * (v('moist')! / (100 - v('moist')!))) / (d.aq * 1000), r.aq), e = f('wash') * Math.min(1, V > 0 ? q.w.aq / V : 1)
+        for (let i = 0; i < n; i++) { const x = Math.min(r.m.aq[i], V * ((1 - e) * (q.s.m.aq[i] / q.s.aq) + e * (q.w.m.aq[i] / q.w.aq))); cake.m.aq[i] = x; r.m.aq[i] -= x }
+        cake.aq = V; r.aq -= V
+      } else wet(r, cake, 100 - v('moist')!)
+      out[0] = r
+      break
+    }
+    case 'cyclone': case 'screen': { take(r, 'sol', f('s2'), out[1]); wet(r, out[1], v('s1')!); out[0] = r; break }
+    case 'sx_extract': case 'sx_scrub': case 'sx_strip': {
+      const load = u.type === 'sx_extract', from: K = load ? 'aq' : 'org', to: K = load ? 'org' : 'aq'
+      if (!r.org) warn.push('receives no organic. Set the liquid of its organic feed to Organic, or put a tank with a held flow in a closed organic loop.')
+      if (!r.aq) warn.push('receives no aqueous stream. In a closed loop, such as an electrolyte circuit, put a tank with a held flow.')
+      if (r.org && r.aq) {
+        let h = 0
+        for (let i = 0; i < n; i++) { const x = move(r, i, from, to, f('tr', i)); if (!isAcid(components[i])) h += x * charge(i) }
+        // Loading gives acid to the aqueous phase, stripping takes it back
+        if (load) { if (ai >= 0 && h) { r.m.aq[ai] += h; use(ai, -h) } } else needAcid(r, h)
+      }
+      take(r, 'org', 1, out[0]); out[1] = r
+      break
+    }
+    case 'ix': { const e = out[0], ve = f('ve'); e.aq = r.aq * ve; r.aq -= e.aq; for (let i = 0; i < n; i++) { const x = r.m.aq[i] * f('tr', i); e.m.aq[i] = x; r.m.aq[i] -= x } out[1] = r; break }
+    case 'precip': {
+      let formed = 0, ac = 0
+      for (let i = 0; i < n; i++) {
+        if (isAcid(components[i])) { const x = r.m.aq[i] * f('pr', i); r.m.aq[i] -= x; use(i, x); formed += x; continue }
+        const x = move(r, i, 'aq', 'sol', f('pr', i)); formed += x; ac += x * (v('ac') ?? 0)
+      }
+      if (ac > 0) needAcid(r, ac); else if (ac < 0 && ai >= 0) { r.m.aq[ai] -= ac; use(ai, ac) }
+      r.sol += formed * (v('kf') ?? 1)
+      take(r, 'sol', 1, out[1]); wet(r, out[1], v('s1')!); out[0] = r
+      break
+    }
+    case 'crystal': { let x = 0; for (let i = 0; i < n; i++) x += move(r, i, 'aq', 'sol', f('pr', i)); r.sol += x * v('kf')!; take(r, 'sol', 1, out[1]); wet(r, out[1], 100 - v('moist')!); out[0] = r; break }
+    case 'ew': {
+      let t = 0
+      for (let i = 0; i < n; i++) { if (isAcid(components[i])) continue; const x = r.m.aq[i] * f('dep', i); r.m.aq[i] -= x; out[1].m.sol[i] = x; t += x; if (ai >= 0) { const h = x * charge(i); r.m.aq[ai] += h; use(ai, -h) } }
+      out[1].sol = t; info.power = (t / 1000) * v('kwh')!; out[0] = r
+      break
+    }
+    case 'er': {
+      let t = 0
+      const [, ca, sl] = out, other = Math.max(0, r.sol - r.m.sol.reduce((p, q) => p + q, 0))
+      for (let i = 0; i < n; i++) {
+        const a = f('cath', i), b = Math.min(f('sl', i), 1 - a), x = r.m.sol[i] + r.m.aq[i]
+        if (isAcid(components[i])) continue
+        const c = r.m.sol[i]
+        if (f('cath', i) + f('sl', i) > 1 + 1e-9) warn.push(`sends more than 100% of ${components[i]} out.`)
+        ca.m.sol[i] = x * a; ca.sol += x * a; t += x * a
+        sl.m.sol[i] = c * b; sl.sol += c * b; r.m.aq[i] = x - x * a - c * b; r.m.sol[i] = 0
+      }
+      // Anode mass that is not one of the components ends up in the slimes
+      sl.sol += other; r.sol = 0
+      info.power = (t / 1000) * v('kwh')!
+      out = [r, ca, sl]
+      break
+    }
+    case 'evap': case 'flash': { const w = r.aq * f('ev'); r.aq -= w; out[1].vap = r.vap + w * d.aq * 1000; r.vap = 0; out[1].gas = r.gas; r.gas = 0; out[1].m.gas = r.m.gas; r.m.gas = Array(n).fill(0); out[0] = r; break }
+    case 'membrane': { const p = out[0], rw = f('rw'); p.aq = r.aq * rw; r.aq -= p.aq; for (let i = 0; i < n; i++) { const x = r.m.aq[i] * rw * (1 - f('rej', i)); p.m.aq[i] = x; r.m.aq[i] -= x } out[1] = r; break }
+    case 'ed': {
+      const va = f('va'), vb = f('vb'), V = r.aq
+      if (va + vb > 1 + 1e-9) warn.push('sends more than 100% of its volume to the acid and base.')
+      out[0].aq = V * va; out[1].aq = V * Math.min(vb, 1 - va); r.aq = Math.max(0, V - out[0].aq - out[1].aq)
+      for (let i = 0; i < n; i++) { const x = r.m.aq[i], a = x * f('ta', i), b = x * Math.min(f('tb', i), 1 - f('ta', i)); out[0].m.aq[i] = a; out[1].m.aq[i] = b; r.m.aq[i] = x - a - b }
+      out[2] = r
+      break
+    }
+    case 'gasclean': { const g = out[0]; g.gas = r.gas; g.vap = r.vap; r.gas = 0; r.vap = 0; for (let i = 0; i < n; i++) { const x = r.m.gas[i] * f('cap', i); g.m.gas[i] = r.m.gas[i] - x; r.m.aq[i] += x; r.m.gas[i] = 0; g.gas = Math.max(0, g.gas - x) } take(r, 'sol', 1 - f('fs'), g); out[1] = r; break }
+    case 'dust': { take(r, 'sol', f('cap'), out[1]); out[0] = r; break }
+    case 'condense': {
+      const c = out[0], x = r.vap * f('cw')
+      r.vap -= x; take(r, 'aq', 1, c); take(r, 'org', 1, c); take(r, 'sol', 1, c); c.aq += x / (d.aq * 1000)
+      for (let i = 0; i < n; i++) { const y = r.m.gas[i] * f('cap', i); r.m.gas[i] -= y; c.m.aq[i] += y; r.gas = Math.max(0, r.gas - y) }
+      out[1] = r
+      break
+    }
+    case 'smelt': {
+      const me = out[0]
+      for (let i = 0; i < n; i++) { const x = r.m.sol[i] * f('rec', i); me.m.sol[i] = x; me.sol += x; r.m.sol[i] -= x }
+      r.sol = Math.max(0, r.sol - me.sol); out[1] = r
+      break
+    }
+    case 'orgsep': { take(r, 'org', f('eff'), out[1]); out[0] = r; break }
+    case 'crud': { take(r, 'org', 1, out[0]); take(r, 'sol', 1, out[2]); wet(r, out[2], 100 - v('moist')!); out[1] = r; break }
+    default: out[0] = r
+  }
+
+  // Heat: all outlets leave at one temperature, set by the user or following from what enters
+  const tout = v('tout'), tank = info.makeup
+  const cp = out.reduce((a, s) => a + heatCap(s, d), 0) + (info.held ? info.held.sol * CP.sol : 0), lat = out.reduce((a, s) => a + s.vap * LATENT, 0)
+  const T = tout !== undefined ? tout : tank ? mix(inlets, n, d).T : cp > 1e-9 ? T0 + (Hin - lat) / cp : T0
+  out.forEach((s) => { s.T = Math.max(-50, T) })
+  if (tout !== undefined && cp > 1e-9) info.duty = (cp * (T - T0) + lat - Hin) / 3600
+  if (tout === undefined && T < 0 && cp > 1e-9 && inlets.length) warn.push('would freeze: more water evaporates than its heat allows. Set an outlet temperature or evaporate less.')
+  return { out, info, warn }
+}
+
+const pack = (list: Phases[]) => list.flatMap((s) => [s.aq, s.org, s.sol, s.gas, s.vap, s.T, ...s.m.aq, ...s.m.org, ...s.m.sol, ...s.m.gas])
+function unpack(x: number[], n: number): Phases[] {
+  const w = 6 + 4 * n
+  return Array.from({ length: x.length / w }, (_, j) => {
+    const a = x.slice(j * w, (j + 1) * w), p = (v: number) => Math.max(0, v)
+    return { aq: p(a[0]), org: p(a[1]), sol: p(a[2]), gas: p(a[3]), vap: p(a[4]), T: a[5], m: { aq: a.slice(6, 6 + n).map(p), org: a.slice(6 + n, 6 + 2 * n).map(p), sol: a.slice(6 + 2 * n, 6 + 3 * n).map(p), gas: a.slice(6 + 3 * n).map(p) } }
+  })
+}
+
+/**
+ * Repeats a sweep until nothing changes. Plain repetition needs thousands of sweeps when a loop returns nearly
+ * everything, so the last few results are combined (Anderson acceleration), which solves such loops in tens.
+ */
+export function settle(x0: number[], sweep: (x: number[]) => number[], scaleOf: (i: number) => number, closed: () => boolean, max = 400): { x: number[]; it: number; ok: boolean } {
+  const M = 8
+  let x = x0, X: number[][] = [], F: number[][] = [], best = Infinity
+  for (let it = 1; it <= max; it++) {
+    const g = sweep(x), r = g.map((v, i) => v - x[i]), size: number[] = []
+    g.forEach((v, i) => { const s = scaleOf(i); size[s] = Math.max(size[s] ?? 1e-9, Math.abs(v)) })
+    const e = r.reduce((a, v, i) => Math.max(a, Math.abs(v) / size[scaleOf(i)]), 0)
+    if (!isFinite(e)) return { x: g, it, ok: false }
+    if (e < 1e-10 && closed()) return { x: g, it, ok: true }
+    // Away from the answer the combination can overshoot: then start again from plain steps
+    if (e > best * 1e4) { X = []; F = []; best = e }
+    best = Math.min(best, e)
+    X.push(g); F.push(r.map((v, i) => v / size[scaleOf(i)]))
+    if (X.length > M) { X.shift(); F.shift() }
+    const m = X.length
+    if (it < 3 || m < 2) { x = g; continue }
+    // Weights with sum 1 that make the combined change smallest
+    const D = F.slice(0, m - 1).map((q) => q.map((v, i) => F[m - 1][i] - v)), A = D.map((a) => D.map((b) => a.reduce((s, v, i) => s + v * b[i], 0))), b = D.map((a) => a.reduce((s, v, i) => s + v * F[m - 1][i], 0))
+    const tr = A.reduce((s, row, i) => s + row[i], 0)
+    A.forEach((row, i) => { row[i] += 1e-14 * tr + 1e-300 })
+    const w = solve(A, b)
+    x = w && w.every((v) => isFinite(v) && Math.abs(v) < 1e6) ? g.map((v, i) => v - w.reduce((s, c, j) => s + c * (X[m - 1][i] - X[j][i]), 0)) : g
+  }
+  return { x: sweep(x), it: max, ok: false }
+}
+function solve(A0: number[][], b0: number[]): number[] | null {
+  const A = A0.map((r, i) => [...r, b0[i]]), n = b0.length
+  for (let c = 0; c < n; c++) {
+    let p = c
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r
+    if (Math.abs(A[p][c]) < 1e-290) return null
+    ;[A[c], A[p]] = [A[p], A[c]]
+    for (let r = c + 1; r < n; r++) { const q = A[r][c] / A[c][c]; for (let k = c; k <= n; k++) A[r][k] -= q * A[c][k] }
+  }
+  const x = Array(n).fill(0)
+  for (let r = n - 1; r >= 0; r--) x[r] = (A[r][n] - x.reduce((s, v, k) => (k > r ? s + A[r][k] * v : s), 0)) / A[r][r]
+  return x
+}
+
+/** Units in the direction of the flow, so that one sweep carries a change as far as it goes. */
+function order(fs: Flowsheet): Unit[] {
+  const next: Record<string, string[]> = {}, by = Object.fromEntries(fs.units.map((u) => [u.id, u])), seen = new Set<string>(), out: Unit[] = []
+  for (const s of fs.streams) if (s.from && s.to) (next[s.from.unit] ??= []).push(s.to)
+  const starts = [...fs.units.filter((u) => u.type === 'feed'), ...fs.units]
+  for (const a of starts) {
+    if (seen.has(a.id)) continue
+    seen.add(a.id)
+    const stack: [string, number][] = [[a.id, 0]]
+    while (stack.length) {
+      const top = stack[stack.length - 1], to = (next[top[0]] ?? [])[top[1]++]
+      if (to === undefined) { out.push(by[top[0]]); stack.pop() } else if (!seen.has(to) && by[to]) { seen.add(to); stack.push([to, 0]) }
+    }
+  }
+  return out.reverse().filter((u) => u.type !== 'feed' && u.type !== 'product')
+}
+
+export type PhaseBalance = { it: number; ok: boolean; ph: Record<string, Phases>; units: Record<string, UnitInfo>; warnings: string[]; assumed: string[]; totals: PhaseTotals & { inMass: Record<string, number>; outMass: Record<string, number>; inFlow: number; outFlow: number } }
+
+export function solvePhases(fs: Flowsheet): PhaseBalance {
+  const { components, units, streams } = fs, n = components.length, d = { ...DENS, ...(fs.dens ?? {}) }
+  const by = Object.fromEntries(units.map((u) => [u.id, u])), phases = streamPhases(fs)
+  const list = order(fs), into: Record<string, number[]> = {}, from: Record<string, number[][]> = {}
+  streams.forEach((s, j) => { if (s.to) (into[s.to] ??= []).push(j); if (s.from) ((from[s.from.unit] ??= [])[s.from.port] ??= []).push(j) })
+  const feedOf = (s: Stream): Phases | null => {
+    const src = s.from ? by[s.from.unit] : undefined, f = src?.type === 'feed' ? src.feed : !s.from ? s.feed : undefined
+    return f ? feedPhases(f, components, (f.liquid ?? (phases[s.id] === 'organic' ? 'org' : 'aq'))) : null
+  }
+  const start = streams.map((s) => feedOf(s) ?? empty(n))
+  let last: Record<string, Out> = {}, cur = start
+  const sweep = (x: number[]) => {
+    cur = unpack(x, n); last = {}
+    for (const u of list) {
+      const q = run(u, (into[u.id] ?? []).map((j) => copy(cur[j])), components, d)
+      last[u.id] = q
+      q.out.forEach((s, p) => { const js = from[u.id]?.[p] ?? []; js.forEach((j) => { const t = copy(s); if (js.length > 1) { for (const k of PH) { t[k] /= js.length; t.m[k] = t.m[k].map((v) => v / js.length) } t.vap /= js.length } cur[j] = t }) })
+    }
+    return pack(cur)
+  }
+  const width = 6 + 4 * n
+  // Volumes, masses, temperature and every component are each compared with the largest of their own kind
+  const scaleOf = (i: number) => { const k = i % width; return k < 2 ? 0 : k < 5 ? 1 : k === 5 ? 2 : 3 + ((k - 6) % n) }
+  const sum = (s: Phases, i: number) => s.m.aq[i] + s.m.org[i] + s.m.sol[i] + s.m.gas[i]
+  const liquid = (s: Phases) => s.aq + s.org + s.vap / (d.aq * 1000)
+  /** What enters and leaves the plant; an outlet without a stream counts as leaving. */
+  const ends = () => {
+    const inn = empty(n), o = empty(n)
+    let flowIn = 0, flowOut = 0
+    const add = (t: Phases, s: Phases) => { t.sol += s.sol; for (let i = 0; i < n; i++) t.m.aq[i] += sum(s, i) }
+    streams.forEach((s, j) => {
+      if (!s.from || by[s.from.unit]?.type === 'feed') { add(inn, cur[j]); flowIn += liquid(cur[j]) }
+      if (!s.to || by[s.to]?.type === 'product') { add(o, cur[j]); flowOut += liquid(cur[j]) }
+    })
+    for (const u of list) {
+      last[u.id].out.forEach((s, p) => { if (!from[u.id]?.[p]?.length) { add(o, s); flowOut += liquid(s) } })
+      const { used, held, makeup } = last[u.id].info
+      components.forEach((c, i) => { o.m.aq[i] += (used[c] ?? 0) + (held?.m[c] ?? 0); inn.m.aq[i] += makeup?.m[c] ?? 0 })
+      if (makeup) flowIn += makeup.aq + makeup.org
+    }
+    return { inn, o, flowIn, flowOut }
+  }
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1e-8 * Math.max(1, Math.abs(a), Math.abs(b))
+  const res = settle(pack(start), sweep, scaleOf, () => { const e = ends(); return near(e.flowIn, e.flowOut) && e.inn.m.aq.every((v, i) => near(v, e.o.m.aq[i])) })
+  const e = ends(), warnings: string[] = []
+
+  for (const u of units) {
+    const outs = UNIT_TYPES[u.type].outlets
+    outs.forEach((label, p) => {
+      const k = from[u.id]?.[p]?.length ?? 0
+      if (k === 0) warnings.push(`${u.name}: outlet "${label}" is not connected. What leaves there is counted as leaving the plant.`)
+      if (k > 1) warnings.push(`${u.name}: outlet "${label}" has ${k} streams, which share it equally. Use a splitter to set the shares.`)
+    })
+    if (u.type !== 'feed' && !into[u.id]) warnings.push(`${u.name} has no inlet stream.`)
+    if (u.type === 'feed' && u.feed && !(u.feed.flow + (u.feed.solids ?? 0) + (u.feed.gas ?? 0) + (u.feed.steam ?? 0) + Object.values(u.feed.addMass ?? {}).reduce((a, b) => a + b, 0) > 0)) warnings.push(`${u.name}: flow and composition are not set yet.`)
+    if (u.type === 'feed' && u.feed && Object.values(u.feed.grade ?? {}).reduce((a, b) => a + b, 0) > 100) warnings.push(`${u.name}: the grades add up to more than 100%.`)
+  }
+  if (!units.some((u) => u.type === 'feed') && !streams.some((s) => !s.from)) warnings.push('There is no feed yet. Add a Feed block from Inputs & outputs.')
+  const active = list.filter((u) => into[u.id]), assumed = active.filter((u) => assumedOf(u, components).length).map((u) => u.id)
+  for (const u of active) for (const w of Array.from(new Set(last[u.id].warn))) warnings.push(`${u.name} ${w}`)
+  if (!res.ok) warnings.unshift('The recycle loops do not settle, so no figures are shown. A loop that keeps everything needs a bleed, or a tank with a held flow (see its settings).')
+
+  const info = Object.fromEntries(list.map((u) => [u.id, last[u.id].info])), rec = (a: number[]) => Object.fromEntries(components.map((c, i) => [c, a[i]]))
+  const held = list.reduce((a, u) => a + (last[u.id].info.held?.sol ?? 0), 0)
+  const change = list.reduce((a, u) => { const x = (into[u.id] ?? []).reduce((q, j) => q + cur[j].sol, 0), y = last[u.id].out.reduce((q, s) => q + s.sol, 0) + (last[u.id].info.held?.sol ?? 0); return y > x ? { ...a, formed: a.formed + y - x } : { ...a, dissolved: a.dissolved + x - y } }, { formed: 0, dissolved: 0 })
+  return {
+    it: res.it, ok: res.ok, ph: Object.fromEntries(streams.map((s, j) => [s.id, cur[j]])), units: info, warnings, assumed,
+    totals: {
+      inMass: rec(e.inn.m.aq), outMass: rec(e.o.m.aq), inFlow: e.flowIn, outFlow: e.flowOut, water: { in: e.flowIn, out: e.flowOut },
+      solids: { in: e.inn.sol, out: e.o.sol, held, ...change },
+      heat: list.reduce((a, u) => a + Math.max(0, info[u.id].duty ?? 0), 0), power: list.reduce((a, u) => a + (info[u.id].power ?? 0), 0),
+    },
+  }
+}

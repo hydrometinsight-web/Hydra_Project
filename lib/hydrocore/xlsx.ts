@@ -1,5 +1,5 @@
 // A small .xlsx writer: plain tables with a bold, frozen heading row and a filter. No dependencies.
-export type SheetData = { name: string; head: string[]; rows: string[][] }
+export type SheetData = { name: string; head: string[]; rows: (string | number)[][] }
 
 const enc = new TextEncoder()
 const xml = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -30,9 +30,9 @@ function zip(files: [string, string][]): Uint8Array {
 export function toXlsx(sheets: SheetData[]): Uint8Array {
   const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PK = 'http://schemas.openxmlformats.org/package/2006'
   const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-  const cell = (v: string, r: number, c: number, s: number) => (v === '' ? '' : `<c r="${col(c)}${r}" t="inlineStr"${s ? ` s="${s}"` : ''}><is><t xml:space="preserve">${xml(v)}</t></is></c>`)
+  const cell = (v: string | number, r: number, c: number, s: number) => (typeof v === 'number' ? (isFinite(v) ? `<c r="${col(c)}${r}"${s ? ` s="${s}"` : ''}><v>${v}</v></c>` : '') : v === '' ? '' : `<c r="${col(c)}${r}" t="inlineStr"${s ? ` s="${s}"` : ''}><is><t xml:space="preserve">${xml(v)}</t></is></c>`)
   const sheet = (d: SheetData) => {
-    const w = d.head.map((h, i) => Math.min(48, Math.max(h.length, ...d.rows.map((r) => (r[i] ?? '').length)) + 3))
+    const w = d.head.map((h, i) => Math.min(48, Math.max(h.length, ...d.rows.map((r) => String(r[i] ?? '').length)) + 3))
     return `${H}<worksheet xmlns="${NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${w.map((x, i) => `<col min="${i + 1}" max="${i + 1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${[d.head, ...d.rows].map((r, i) => `<row r="${i + 1}">${d.head.map((_, c) => cell(r[c] ?? '', i + 1, c, i ? 0 : 1)).join('')}</row>`).join('')}</sheetData><autoFilter ref="A1:${col(d.head.length - 1)}${d.rows.length + 1}"/></worksheet>`
   }
   return zip([

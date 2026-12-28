@@ -1,0 +1,130 @@
+'use client'
+
+import { B, Dl, Eq, Guide, H, Ol, Sec, Ul } from './GuideParts'
+import { acidPerKg } from '@/lib/hydrocore/unitPars'
+import { DENS } from '@/lib/hydrocore/balance'
+
+// Factors come from the tool itself, so the text agrees with the figures it gives.
+const f = (m: string) => acidPerKg(m, 'H2SO4').toFixed(2)
+const TOC = [['start', 'Quick start'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['loops', 'Closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
+
+export default function MassBalanceGuide() {
+  return (
+    <Guide toc={TOC}>
+      <Sec id="start" title="Quick start">
+        <p>The tool follows liquids, solids, gas and every component through a flowsheet, at steady state. It recalculates as you type.</p>
+        <Ol items={[
+          <>Start from a ready flowsheet, or open <B>Project settings</B> and choose the components to follow. Add the acid, such as H2SO4, when you want its use worked out.</>,
+          <>Click equipment in the list on the left to place it. Drag from an outlet dot to the next unit to connect them.</>,
+          <>Right-click a <B>feed</B> and enter its flow and composition.</>,
+          <>Right-click each <B>unit</B> and enter what you know: extraction, % solids, cake moisture. Orange values are starting values that nobody has confirmed yet.</>,
+          <>Read the stream table at the bottom. The top bar says whether the balance closes.</>,
+        ]} />
+      </Sec>
+
+      <Sec id="feeds" title="Feeds">
+        <Dl rows={[
+          ['Liquid', 'Volume flow, and g/L of each component. Choose Organic for the organic phase of solvent extraction: the balance keeps it apart from the aqueous.'],
+          ['Dry solids', 'Tonnes per hour of dry solids, and the grade of each component in % of the solids. A slurry has both a liquid flow and solids.'],
+          ['Gas or steam', 'Use the block "Gas / steam feed": kg/h of dry gas and of steam, and the components it carries.'],
+          ['Dissolved mass', 'A component added as kg/h without volume. Useful when only the dissolved amount is known.'],
+          ['Temperature', '25 °C until you set it.'],
+        ]} />
+      </Sec>
+
+      <Sec id="settings" title="Unit settings">
+        <p>Each unit asks for the figures its duty depends on. An empty box uses the grey starting value.</p>
+        <Dl rows={[
+          ['Leach', 'Extraction of each metal from the solids, acid used by gangue, and other solids that dissolve. In a heap or vat the leached ore stays, and is counted there.'],
+          ['Thickener, clarifier', '% solids of the underflow. The rest of the liquor overflows.'],
+          ['CCD', 'Number of thickeners and mixing efficiency. A stream without solids is the wash, and runs against the solids.'],
+          ['Filter, centrifuge', 'Moisture of the cake, and the share of mother liquor the wash displaces. A stream without solids is the wash.'],
+          ['Solvent extraction', 'Share of each metal that moves between the phases. The O/A ratio follows from the flows you feed.'],
+          ['Precipitation', 'Share of each metal precipitated, and kg of dry solids formed per kg of metal, for example 1.58 for Ni(OH)2.'],
+          ['Crystalliser', 'Share crystallised, and kg of crystals per kg of metal: NiSO4·6H2O 4.48, CuSO4·5H2O 3.93, Li2CO3 5.32.'],
+          ['Electrowinning', 'Share of each metal plated in one pass, and the power in kWh per tonne.'],
+          ['Concentrators', 'Mass pull and the recovery of each metal.'],
+          ['Evaporator', 'Share of the water evaporated.'],
+          ['Membranes', 'Water to the permeate and the rejection of each component.'],
+        ]} />
+        <p><B>Accept them</B> confirms the starting values of a unit as your own. In extraction, stripping, CCD, leach and electrowinning units, <B>Take over a saved calculation</B> fills the settings from the other HydroCore tools.</p>
+      </Sec>
+
+      <Sec id="reactions" title="Reactions and acid">
+        <p>When an acid is one of the components, the tool works out how much is used and formed, from the charge of each metal.</p>
+        <Eq>Cu {f('Cu')} · Ni {f('Ni')} · Co {f('Co')} · Zn {f('Zn')} · Fe(III) {f('Fe')} · Al {f('Al')} kg H2SO4 per kg metal</Eq>
+        <Ul items={[
+          <><B>Leaching</B> uses it, plus what the gangue takes.</>,
+          <><B>Extraction</B> with a cation exchanger gives it back to the raffinate, and <B>stripping</B> uses it. Set <B>Acid exchange</B> to 0% for a solvating extractant.</>,
+          <><B>Electrowinning</B> forms it at the anode.</>,
+          <>For another valence write it in the name of the component, such as Fe2+. A component that is not an element, such as an oxide, uses no acid.</>,
+          <>For a sulfide, or a leach with an oxidant, change <B>Acid exchange</B> to match your chemistry.</>,
+        ]} />
+      </Sec>
+
+      <Sec id="loops" title="Closed loops">
+        <p>An organic circuit, an electrolyte circuit or a raffinate pond circulates a flow that no feed sets. Put a <B>storage tank</B> or <B>pond</B> in the loop and enter the flow it should keep.</p>
+        <Ul items={[
+          'The tank adds make-up when less comes in, and bleeds when more comes in. Both are shown in its results.',
+          'With a held concentration it also adds or bleeds a component, for example acid at 180 g/L in an electrolyte.',
+          'An impurity that enters a loop and has no way out builds up forever. Give the loop a bleed with a splitter, as in a real plant.',
+        ]} />
+      </Sec>
+
+      <Sec id="heat" title="Temperature and heat">
+        <p>Streams mix to a common temperature. With an <B>outlet temperature</B> the unit shows the heat to add or remove in kW, evaporation included. Left empty, the temperature follows from what enters.</p>
+        <p>Specific heats: water 4.18, organic 2.0, solids 0.9, gas 1.0, steam 1.9 kJ/kg K; heat of evaporation 2,442 kJ/kg at 25 °C.</p>
+      </Sec>
+
+      <Sec id="results" title="Results">
+        <Dl rows={[
+          ['Stream table', 'A column for each phase that is present, then g/L in the liquid and kg/h in all phases for every component. ≈ marks a stream from a unit with unconfirmed values.'],
+          ['In / out of the plant', 'Includes what is used or formed, what stays in a heap, and make-up of tanks, so both sides agree for every component. Solids are shown without that correction.'],
+          ['Unit results', 'Right-click a unit: heat, power, acid used or formed, make-up.'],
+          ['Line colours', 'Aqueous blue, organic orange, solids and slurry brown, gas grey and dashed. You can change one in the settings of a stream; the balance does not depend on it.'],
+        ]} />
+      </Sec>
+
+      <Sec id="reports" title="Reports">
+        <Ul items={[
+          <><B>File, Export to Excel</B>: balance, streams, unit results and settings as numbers in metric units, with the assumptions.</>,
+          <><B>File, Print or save as PDF</B>: the drawing and the same tables. Choose &ldquo;Save as PDF&rdquo; as the printer.</>,
+          <><B>Make PFD</B>: a drawing linked to this balance, with its stream table.</>,
+        ]} />
+      </Sec>
+
+      <Sec id="old" title="Older flowsheets">
+        <p>Flowsheets made before version 1.0 keep their first calculation method, which mixed all phases and split them by percentages. <B>Compare the figures</B> shows both results side by side. Nothing changes until you switch, and Ctrl+Z brings the old method back.</p>
+      </Sec>
+
+      <Sec id="messages" title="Messages">
+        <Dl rows={[
+          ['The loops do not settle', 'A loop keeps everything that enters. Add a bleed, or a tank with a held flow. No figures are shown until it settles.'],
+          ['Needs more acid', 'The reaction asks for more acid than arrives. The metals still react as set, so raise the acid feed.'],
+          ['Too little liquor', 'There is not enough liquid for the % solids you set. The stream leaves drier.'],
+          ['Receives no organic', 'Set the liquid of the organic feed to Organic.'],
+          ['Would freeze', 'More water evaporates than the heat in the stream allows. Set an outlet temperature.'],
+        ]} />
+      </Sec>
+
+      <Sec id="keys" title="Shortcuts">
+        <Dl rows={[
+          ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['Mouse wheel, + −, 0', 'Zoom, and show everything'], ['Drag background', 'Move the view. Over equipment, hold the space bar.'],
+          ['Shift+click', 'Select several units. Shift+drag draws a frame, Ctrl+A selects all.'], ['Ctrl+C, V, D', 'Copy, paste, duplicate, with the streams between the units'], ['Arrow keys, Delete', 'Move or delete the selection'],
+        ]} />
+      </Sec>
+
+      <Sec id="limits" title="Limits">
+        <Ul items={[
+          'Conversions are your input. The tool does not calculate equilibrium, kinetics, pH or solubility.',
+          `One density for each phase: ${DENS.aq} aqueous, ${DENS.org} organic and ${DENS.sol} solids in t/m³, which you can change in Project settings. Volumes do not change when something dissolves.`,
+          'No entrainment between organic and aqueous, no particle sizes, no heat of reaction, no heat losses.',
+          'Reagents that are not components, such as lime or an oxidant, are not followed. Their solids are part of “Solids formed”.',
+          'The ready flowsheets hold round example figures, not plant data. Use your own tests before you size equipment.',
+        ]} />
+        <H>Checked against</H>
+        <p>Hand-worked cases for every type of duty, and the CCD washing tool, are run before each release.</p>
+      </Sec>
+    </Guide>
+  )
+}

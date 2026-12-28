@@ -158,9 +158,12 @@ export function StreamTable({ w, h, cols, fs, result, fmt }: Dim & { cols: { no:
   const rows: { label: string; val: (s: Flowsheet['streams'][number]) => string }[] = [
     { label: 'Stream name', val: (s) => s.name.slice(0, 11) },
     { label: `Flow, ${fmt.flowUnit}`, val: (s) => fmt.num(fmt.flowOut(res.streams[s.id]?.flow ?? 0)) },
+    ...(Object.values(res.streams).some((r) => r.ph && r.ph.sol > 0) ? [{ label: 'Dry solids, t/h', val: (s: Flowsheet['streams'][number]) => fmt.num((res.streams[s.id]?.ph?.sol ?? 0) / 1000) }] : []),
     ...fsx.components.map((c) => ({ label: `${c}, ${fmt.massUnit}`, val: (s: Flowsheet['streams'][number]) => fmt.num(fmt.massOut(res.streams[s.id]?.mass[c] ?? 0)) })),
     ...fsx.components.map((c) => ({ label: `${c}, g/L`, val: (s: Flowsheet['streams'][number]) => { const r = res.streams[s.id]; return r && r.flow > 0 ? fmt.num(concOf(r, c)) : '–' } })),
   ]
+  // Loops that do not settle have no figures to show
+  if (res.phases && !res.converged) for (const q of rows.slice(1)) q.val = () => '–'
   const blocks: (typeof cols)[] = []
   for (let i = 0; i < cols.length; i += perRow) blocks.push(cols.slice(i, i + perRow))
   const bh = (rows.length + 1) * RH, bottom = h - FRAME - 12

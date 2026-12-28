@@ -1,5 +1,6 @@
 'use client'
 
+import { TEMPLATES } from '@/lib/hydrocore/templates'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -38,7 +39,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const [info, setInfo] = useState<ProjectInfo>(emptyInfo())
   const [components, setComponents] = useState<string[]>(['Cu', 'H2SO4'])
   const [add, setAdd] = useState('')
-  const [template, setTemplate] = useState<'blank' | 'example'>('blank')
+  const [template, setTemplate] = useState('blank')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const first = useRef<HTMLInputElement>(null)
@@ -249,8 +250,8 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
             <div className="grid gap-3 sm:grid-cols-2">
               {([
                 ['blank', 'Blank flowsheet', 'Empty canvas with the components above.'],
-                ['example', 'Cu heap leach + SX/EW example', 'A closed copper balance to edit. Uses Cu and H2SO4.'],
-              ] as const).map(([v, t, d]) => (
+                ...TEMPLATES.map((t) => [t.id, t.title, `${t.text} Brings its own components.`]),
+              ]).map(([v, t, d]) => (
                 <label key={v} className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${template === v ? 'border-[#93D419] bg-[#93D419]/5' : 'border-[#1f2b45] hover:bg-white/5'}`}>
                   <input type="radio" name="np-template" value={v} checked={template === v} onChange={() => setTemplate(v)} className="mt-1 accent-[#93D419]" />
                   <span>

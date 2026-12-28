@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic'
 
 /** Guides by tool. Each body has sections with ids "guide-<name>". */
 export const GUIDES: Record<string, { title: string; Body: React.ComponentType }> = {
+  'mass-balance': { title: 'How to use Mass balance', Body: dynamic(() => import('./MassBalanceGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
   'pfd-pid': { title: 'How to use PFD & P&ID', Body: dynamic(() => import('./DrawingGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
   'ree-separation': { title: 'How to use REE separation', Body: dynamic(() => import('./ReeGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
 }

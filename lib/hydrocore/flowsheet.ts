@@ -1,11 +1,10 @@
 import { sanitizeInfo, type ProjectInfo } from './projectInfo'
+import { settle, solvePhases, type Phases, type PhaseTotals, type UnitInfo } from './balance'
 // HydroCore flowsheet model and steady-state mass balance.
 //
-// The balance is a split-fraction (black-box) model, the usual first step in flowsheeting:
-// every unit mixes all streams that enter it, then sends a set fraction of the volume flow and
-// of each component's mass flow to each of its outlets. Nothing reacts or dissolves inside a
-// unit, so reagents, ore leaching or plating are entered as feed streams or as outlets.
-// Recycle loops are solved by sequential substitution until the streams stop changing.
+// Projects are solved with the phase balance in balance.ts (calc 2). Flowsheets made before it (no calc) keep
+// the first method until the user switches: a split-fraction model, where every unit mixes what enters and sends
+// a set fraction of the volume and of each component to each outlet, without phases or reactions.
 
 export type UnitType =
   | 'feed' | 'product' | 'storage' | 'size_red' | 'conc' | 'magsep' | 'thermal' | 'leach' | 'thickener' | 'filter' | 'cyclone' | 'screen' | 'sx_extract' | 'sx_scrub' | 'sx_strip'
@@ -264,7 +263,7 @@ export const equipmentLabel = (u: { type: UnitType; equip?: string }) =>
 /** Fraction of the unit's total inflow sent to one outlet. The last outlet always takes the remainder. */
 export type Split = { flow: number; comps: Record<string, number> }
 
-export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed; inlets?: InletSpot[] } // inlets: connection points added by the user
+export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed; par?: Record<string, number>; inlets?: InletSpot[] } // inlets: connection points added by the user
 
 /** Place of an added connection point on the picture (160 × 124 units); with the side the stream comes from; null: at the left side, wherever there is room. */
 export type InletSpot = [number, number, ('left' | 'top' | 'right')?] | null
@@ -274,7 +273,10 @@ export const MAX_EXTRA_INLETS = 4
 export const EXTRA_INLET = 10
 
 /** External feed: volume flow with concentrations, plus mass added without volume (e.g. metal leached from ore). */
-export type Feed = { flow: number; conc: Record<string, number>; addMass?: Record<string, number> } // m³/h, g/L, kg/h
+export type Feed = { flow: number; conc: Record<string, number>; addMass?: Record<string, number> // m³/h, g/L, kg/h
+  liquid?: 'aq' | 'org'; solids?: number; grade?: Record<string, number>; T?: number // t/h dry, % of the solids, °C
+  gas?: number; steam?: number // kg/h; with gas set the feed is a gas and addMass is what it carries
+}
 
 /** What a stream mainly is; decides the colour of its line. */
 export type Phase = 'aqueous' | 'organic' | 'solid' | 'gas'
@@ -290,9 +292,10 @@ export type Stream = {
   phase?: Phase // set by the user; left out, it is worked out from the unit the stream leaves
 }
 
-export type Flowsheet = { v: 1; components: string[]; units: Unit[]; streams: Stream[]; info?: ProjectInfo }
+export type Flowsheet = { v: 1; components: string[]; units: Unit[]; streams: Stream[]; info?: ProjectInfo; calc?: 2; dens?: { aq: number; org: number; sol: number } } // dens: t/m³ of each phase
 
-export type StreamResult = { flow: number; mass: Record<string, number> } // m³/h, kg/h
+/** Liquid volume in m³/h, and kg/h of each component in all phases. ph: the phases, with calc 2. */
+export type StreamResult = { flow: number; mass: Record<string, number>; ph?: Phases }
 
 export type BalanceResult = {
   ok: boolean
@@ -301,9 +304,12 @@ export type BalanceResult = {
   streams: Record<string, StreamResult>
   warnings: string[]
   totals: { inFlow: number; outFlow: number; inMass: Record<string, number>; outMass: Record<string, number> }
+  units?: Record<string, UnitInfo> // with calc 2
+  assumed?: string[] // units with a setting nobody has given yet
+  phases?: PhaseTotals
 }
 
-export const emptyFlowsheet = (): Flowsheet => ({ v: 1, components: ['Cu', 'H2SO4'], units: [], streams: [] })
+export const emptyFlowsheet = (): Flowsheet => ({ v: 1, calc: 2, components: ['Cu', 'H2SO4'], units: [], streams: [] })
 
 export const newId = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`
 
@@ -335,7 +341,18 @@ function cleanFeed(raw: unknown, components: string[]): Feed {
     flow: nonNeg(fd.flow),
     conc: Object.fromEntries(components.map((c) => [c, nonNeg(conc[c])])),
     addMass: Object.fromEntries(components.map((c) => [c, nonNeg(add[c])])),
+    ...(fd.liquid === 'org' || fd.liquid === 'aq' ? { liquid: fd.liquid } : {}),
+    ...(nonNeg(fd.solids) ? { solids: nonNeg(fd.solids) } : {}),
+    ...(fd.grade && typeof fd.grade === 'object' ? { grade: Object.fromEntries(components.map((c) => [c, Math.min(100, nonNeg((fd.grade as Record<string, unknown>)[c]))])) } : {}),
+    ...(num(fd.T) ? { T: Math.min(2000, Math.max(-20, fd.T as number)) } : {}),
+    ...(num(fd.gas) ? { gas: nonNeg(fd.gas), steam: nonNeg(fd.steam) } : {}),
   }
+}
+const num = (v: unknown) => typeof v === 'number' && isFinite(v)
+/** Settings by key, such as "s1" or "tr:Cu"; those of a component that is gone are dropped. */
+function cleanPar(raw: unknown, components: string[]): Record<string, number> | undefined {
+  const out = Object.entries((raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>).filter(([k, v]) => /^[a-z][a-z0-9]{0,7}(:|$)/.test(k) && (!k.includes(':') || components.includes(k.slice(k.indexOf(':') + 1))) && num(v) && Math.abs(v as number) <= 1e7).slice(0, 80)
+  return out.length ? (Object.fromEntries(out) as Record<string, number>) : undefined
 }
 
 /** Most units and streams a flowsheet can hold; the editor stops there, so nothing is dropped on saving. */
@@ -366,6 +383,7 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
       ...(EQUIPMENT.some((e) => e.id === u.equip && e.type === type) ? { equip: u.equip as string } : {}),
       ...(type === 'feed' ? { feed: cleanFeed(u.feed, components) } : {}),
       ...(type !== 'feed' && type !== 'product' && Array.isArray(u.inlets) && u.inlets.length ? { inlets: u.inlets.slice(0, MAX_EXTRA_INLETS).map(cleanSpot) } : {}),
+      ...(cleanPar(u.par, components) ? { par: cleanPar(u.par, components) } : {}),
       x: Math.round(Number(u.x) || 0), y: Math.round(Number(u.y) || 0), splits,
     }]
   })
@@ -384,7 +402,8 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
     }]
   })
   const info = sanitizeInfo(r.info)
-  return { v: 1, components, units, streams, ...(info ? { info } : {}) }
+  const de = (r.dens || {}) as Record<string, unknown>, dn = (k: string, d: number) => (num(de[k]) && (de[k] as number) >= 0.3 && (de[k] as number) <= 20 ? (de[k] as number) : d)
+  return { v: 1, ...(r.calc === 2 ? { calc: 2 as const } : {}), components, units, streams, ...(info ? { info } : {}), ...(r.dens ? { dens: { aq: dn('aq', 1), org: dn('org', 0.85), sol: dn('sol', 2.7) } } : {}) }
 }
 
 /** Fractions actually used: the last outlet takes whatever the others leave. */
@@ -400,7 +419,17 @@ export function effectiveSplits(unit: Unit, components: string[]): Split[] {
   return out
 }
 
-export function solveBalance(fs: Flowsheet, maxIter = 2000, tol = 1e-10): BalanceResult {
+export function solveBalance(fs: Flowsheet): BalanceResult {
+  if (fs.calc !== 2) return solveSplits(fs)
+  const r = solvePhases(fs), sum = (p: Phases, i: number) => p.m.aq[i] + p.m.org[i] + p.m.sol[i] + p.m.gas[i]
+  return {
+    ok: r.ok, iterations: r.it, converged: r.ok, warnings: r.warnings, units: r.units, assumed: r.assumed, phases: r.totals,
+    streams: Object.fromEntries(Object.entries(r.ph).map(([id, p]) => [id, { flow: p.aq + p.org, mass: Object.fromEntries(fs.components.map((c, i) => [c, sum(p, i)])), ph: p }])),
+    totals: { inFlow: r.totals.inFlow, outFlow: r.totals.outFlow, inMass: r.totals.inMass, outMass: r.totals.outMass },
+  }
+}
+
+function solveSplits(fs: Flowsheet): BalanceResult {
   const { components, units, streams } = fs
   const warnings: string[] = []
   const zero = (): StreamResult => ({ flow: 0, mass: Object.fromEntries(components.map((c) => [c, 0])) })
@@ -438,11 +467,9 @@ export function solveBalance(fs: Flowsheet, maxIter = 2000, tol = 1e-10): Balanc
   }
   if (!streams.some((s) => !s.from) && !units.some((u) => u.type === 'feed')) warnings.push('There is no feed yet. Add a Feed block from Inputs & outputs.')
 
-  let it = 0
-  let converged = false
-  for (; it < maxIter; it++) {
-    let delta = 0
-    let scale = 1e-12
+  const n = components.length
+  const sweep = (x: number[]) => {
+    streams.forEach((s, j) => { val[s.id] = { flow: x[j * (n + 1)], mass: Object.fromEntries(components.map((c, i) => [c, x[j * (n + 1) + 1 + i]])) } })
     for (const u of units) {
       if (u.type === 'feed' || u.type === 'product') continue
       const inlet = zero()
@@ -452,20 +479,12 @@ export function solveBalance(fs: Flowsheet, maxIter = 2000, tol = 1e-10): Balanc
         for (const c of components) inlet.mass[c] += val[s.id].mass[c]
       }
       splits[u.id].forEach((sp, port) => {
-        for (const s of streams) {
-          if (s.from?.unit !== u.id || s.from.port !== port) continue
-          const next: StreamResult = {
-            flow: inlet.flow * sp.flow,
-            mass: Object.fromEntries(components.map((c) => [c, inlet.mass[c] * (sp.comps[c] ?? 0)])),
-          }
-          delta = Math.max(delta, Math.abs(next.flow - val[s.id].flow), ...components.map((c) => Math.abs(next.mass[c] - val[s.id].mass[c])))
-          scale = Math.max(scale, Math.abs(next.flow), ...components.map((c) => Math.abs(next.mass[c])))
-          val[s.id] = next
-        }
+        for (const s of streams) if (s.from?.unit === u.id && s.from.port === port) val[s.id] = { flow: inlet.flow * sp.flow, mass: Object.fromEntries(components.map((c) => [c, inlet.mass[c] * (sp.comps[c] ?? 0)])) }
       })
     }
-    if (delta <= tol * scale) { converged = true; it++; break }
+    return streams.flatMap((s) => [val[s.id].flow, ...components.map((c) => val[s.id].mass[c])])
   }
+  const { it, ok: converged } = settle(streams.flatMap((s) => [val[s.id].flow, ...components.map((c) => val[s.id].mass[c])]), sweep, (i) => i % (n + 1), () => true)
   if (!converged) warnings.push('The recycle loops did not settle. Check for a loop that sends 100% of a stream back to itself.')
 
   const sumMass = (ids: string[]) => Object.fromEntries(components.map((c) => [c, ids.reduce((a, id) => a + val[id].mass[c], 0)]))
@@ -480,47 +499,39 @@ export function solveBalance(fs: Flowsheet, maxIter = 2000, tol = 1e-10): Balanc
   return { ok: converged, iterations: it, converged, streams: val, warnings, totals }
 }
 
-/** Concentration in g/L (= kg/m³) from a stream result. */
-export const concOf = (r: StreamResult, c: string) => (r.flow > 0 ? r.mass[c] / r.flow : 0)
+/** Concentration in the liquid in g/L (= kg/m³) from a stream result. */
+export const concOf = (r: StreamResult, c: string) => {
+  if (!(r.flow > 0)) return 0
+  const i = r.ph ? Object.keys(r.mass).indexOf(c) : -1
+  return (r.ph ? r.ph.m.aq[i] + r.ph.m.org[i] : r.mass[c]) / r.flow
+}
 
 /**
- * Starting template: copper heap leach, SX and EW. Every number here is an example input chosen
- * so the balance closes in round figures (PLS 500 m³/h, O/A 1), not plant data. Users replace them.
- * Inputs and outputs are Feed and Product blocks. The organic enters as a feed and leaves as a
- * product, so its loop does not need closing.
+ * The same flowsheet with the phase balance. Splits that mean the same become settings; for the others, such as
+ * a thickener that had volume and component shares, the setting stays open and is marked as an assumption.
  */
-export function exampleFlowsheet(): Flowsheet {
-  const components = ['Cu', 'H2SO4']
-  const comp = (cu: number, acid: number) => ({ Cu: cu, H2SO4: acid })
-  const u = (id: string, type: UnitType, equip: string, name: string, x: number, y: number, splits: [number, Record<string, number>][] = [], feed?: Feed): Unit =>
-    ({ id, type, equip, name, x, y, splits: type === 'feed' ? defaultSplits('feed', components) : splits.map(([flow, comps]) => ({ flow, comps })), ...(feed ? { feed } : {}) })
-  const units: Unit[] = [
-    u('f_ore', 'feed', 'feed', 'Cu leached from ore', 20, 110, [], { flow: 0, conc: comp(0, 0), addMass: comp(1000, 0) }),
-    u('f_acid', 'feed', 'reagent', 'Make-up acid solution', 20, 270, [], { flow: 50, conc: comp(0, 20), addMass: comp(0, 0) }),
-    u('leach', 'leach', 'heap_leach', 'Heap leach', 260, 190, [[1, comp(1, 1)]]),
-    u('f_org', 'feed', 'feed', 'Barren organic in', 390, 40, [], { flow: 500, conc: comp(2, 0), addMass: comp(0, 0) }),
-    u('ext', 'sx_extract', 'ms_extract', 'Extraction', 600, 190, [[0.5, comp(0.9, 0)], [0.5, comp(0.1, 1)]]),
-    u('split', 'splitter', 'splitter', 'Raffinate split', 600, 420, [[0.9, comp(0.9, 0.9)], [0.1, comp(0.1, 0.1)]]),
-    u('p_bleed', 'product', 'bleed_out', 'Raffinate bleed', 940, 420),
-    u('strip', 'sx_strip', 'ms_strip', 'Stripping', 940, 190, [[0.5, comp(0.235, 0)], [0.5, comp(0.765, 1)]]),
-    u('p_org', 'product', 'product', 'Barren organic out', 1280, 20),
-    u('ew', 'ew', 'ew_cell', 'Electrowinning', 1280, 190, [[1, comp(0.7, 1)], [0, comp(0.3, 0)]]),
-    u('p_cath', 'product', 'product', 'Cathode copper', 1560, 190),
-  ]
-  const st = (id: string, name: string, unit: string, port: number, to: string): Stream => ({ id, name, from: { unit, port }, to })
-  const streams: Stream[] = [
-    st('ore', 'Leached Cu', 'f_ore', 0, 'leach'),
-    st('mu', 'Make-up acid', 'f_acid', 0, 'leach'),
-    st('pls', 'PLS', 'leach', 0, 'ext'),
-    st('bo_in', 'Barren organic', 'f_org', 0, 'ext'),
-    st('lo', 'Loaded organic', 'ext', 0, 'strip'),
-    st('raf', 'Raffinate', 'ext', 1, 'split'),
-    st('rec', 'Raffinate to heap', 'split', 0, 'leach'),
-    st('bleed', 'Bleed', 'split', 1, 'p_bleed'),
-    st('bo_out', 'Barren organic', 'strip', 0, 'p_org'),
-    st('re', 'Rich electrolyte', 'strip', 1, 'ew'),
-    st('se', 'Spent electrolyte', 'ew', 0, 'strip'),
-    st('cath', 'Cathode', 'ew', 1, 'p_cath'),
-  ]
-  return { v: 1, components, units, streams }
+export function upgradeFlowsheet(fs: Flowsheet, phases: Record<string, Phase>): Flowsheet {
+  const pc = (v: number) => Math.round(v * 1e6) / 1e4
+  const units = fs.units.map((u): Unit => {
+    if (u.type === 'feed' && u.feed) {
+      const out = fs.streams.find((s) => s.from?.unit === u.id), org = !!out && phases[out.id] === 'organic'
+      return { ...u, feed: { ...u.feed, liquid: org ? 'org' : 'aq' } }
+    }
+    const n = u.splits.length, fresh = n > 1 && u.splits.every((s) => Math.abs(s.flow - 1 / n) < 1e-9 && fs.components.every((c) => Math.abs((s.comps[c] ?? 0) - 1 / n) < 1e-9))
+    if (n < 2 || (fresh && u.type !== 'splitter')) return u
+    const e = effectiveSplits(u, fs.components), par: Record<string, number> = {}
+    const comps = (k: string, i: number) => fs.components.forEach((c) => { par[`${k}:${c}`] = pc(e[i].comps[c] ?? 0) })
+    if (u.type === 'splitter') par.sh = pc(e[0].flow)
+    if (u.type === 'sx_extract') comps('tr', 0)
+    if (u.type === 'sx_scrub' || u.type === 'sx_strip') comps('tr', 1)
+    if (u.type === 'conc' || u.type === 'magsep' || u.type === 'smelt') comps('rec', 0)
+    if (u.type === 'ix') { par.ve = pc(e[0].flow); comps('tr', 0) }
+    if (u.type === 'precip' || u.type === 'crystal') comps('pr', 1)
+    if (u.type === 'ew') comps('dep', 1)
+    if (u.type === 'evap' || u.type === 'flash') par.ev = pc(e[1].flow)
+    if (u.type === 'ed') { par.va = pc(e[0].flow); par.vb = pc(e[1].flow); comps('ta', 0); comps('tb', 1) }
+    if (u.type === 'membrane' && e[0].flow > 0) { par.rw = pc(e[0].flow); fs.components.forEach((c) => { par[`rej:${c}`] = pc(Math.max(0, 1 - (e[0].comps[c] ?? 0) / e[0].flow)) }) }
+    return Object.keys(par).length ? { ...u, par } : u
+  })
+  return { ...fs, calc: 2, units }
 }

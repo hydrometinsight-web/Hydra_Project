@@ -1,0 +1,272 @@
+'use client'
+
+// Panels and tables of the phase balance (calc 2).
+import { useEffect, useState } from 'react'
+import { UNIT_TYPES, type BalanceResult, type Feed, type Flowsheet, type Stream, type StreamResult, type Unit } from '@/lib/hydrocore/flowsheet'
+import { PHASES } from '@/lib/hydrocore/flowLines'
+import type { Phase } from '@/lib/hydrocore/flowsheet'
+import { solidsPct, DENS } from '@/lib/hydrocore/balance'
+import { acidOf, assumedOf, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
+import { fromCalc, toolsFor, type SavedCalc } from '@/lib/hydrocore/fromCalc'
+import type { units } from '@/lib/hydrocore/settings'
+
+/** Number format and units of the user. */
+export type Fmt = { num: (v: number) => string; U: ReturnType<typeof units> }
+const cell = 'h-8 w-full rounded-md border bg-[#0b1220] px-2 text-right font-mono text-sm text-white focus:border-[#93D419] focus:outline-none'
+const box = 'rounded-lg border border-[#1f2b45] p-3'
+/** One decimal, for temperatures and percentages. */
+const d1 = (v: number) => String(Math.round(v * 10) / 10)
+const r6 = (v: number) => Number(v.toPrecision(6))
+
+/** Number box that can be empty: then the grey starting value counts, or nothing for an optional setting. */
+export function Opt({ value, start, label, onChange, open, min = 0, max }: { value?: number; start?: number; label: string; onChange: (v: number | undefined) => void; open?: boolean; min?: number; max?: number }) {
+  const [txt, setTxt] = useState(value === undefined ? '' : String(value))
+  useEffect(() => { if ((txt === '' ? undefined : Number(txt.replace(',', '.'))) !== value) setTxt(value === undefined ? '' : String(value)) }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  const bad = txt !== '' && !isFinite(Number(txt.replace(',', '.')))
+  return (
+    <input
+      aria-label={label} aria-invalid={bad} inputMode="decimal" value={txt} placeholder={start === undefined ? 'none' : String(r6(start))}
+      onChange={(e) => {
+        setTxt(e.target.value)
+        const t = e.target.value.trim().replace(',', '.')
+        if (t === '') onChange(undefined)
+        else if (isFinite(Number(t))) onChange(Math.min(max ?? 1e7, Math.max(min, Number(t))))
+      }}
+      onBlur={() => setTxt(value === undefined ? '' : String(value))}
+      className={`${cell} ${bad ? 'border-red-400' : open ? 'border-amber-400 placeholder:text-amber-300' : 'border-[#1f2b45] placeholder:text-slate-500'}`}
+    />
+  )
+}
+
+/** What the unit does, as an engineer would give it. */
+export function UnitSettings({ unit, components, fmt, onChange }: { unit: Unit; components: string[]; fmt: Fmt; onChange: (u: Unit) => void }) {
+  const pars = parsOf(unit), { U } = fmt, acid = acidOf(components), open = assumedOf(unit, components)
+  const isOpen = (p: Par, c?: string) => open.some((q) => q.p.k === p.k && q.c === c)
+  const set = (key: string, v: number | undefined) => { const par = { ...unit.par }; if (v === undefined) delete par[key]; else par[key] = v; onChange({ ...unit, par: Object.keys(par).length ? par : undefined }) }
+  const unitOf = (p: Par) => (p.unit === 'flow' ? U.flowUnit : p.unit)
+  const toUi = (p: Par, v?: number) => (v === undefined ? undefined : p.unit === 'flow' ? r6(U.flowOut(v)) : r6(v)), fromUi = (p: Par, v?: number) => (v !== undefined && p.unit === 'flow' ? U.flowIn(v) : v)
+  const one = pars.filter((p) => !p.per && !(p.k === 'hx' && !acid) && !(p.k === 'gang' && !acid) && !(p.k === 'ac' && !acid)), many = pars.filter((p) => p.per)
+  if (!pars.length) return <p className="text-xs leading-relaxed text-slate-500">{UNIT_TYPES[unit.type].hint} It mixes what enters and has nothing to set.</p>
+  return (
+    <section aria-label="Settings" className="flex flex-col gap-3">
+      <p className="text-xs leading-relaxed text-slate-500">{UNIT_TYPES[unit.type].hint}</p>
+      {open.length > 0 && (
+        <div className="flex items-center gap-2 rounded-md border border-amber-400/60 bg-amber-400/10 px-2.5 py-2 text-xs text-amber-200">
+          <span className="flex-1">{open.length === 1 ? 'One setting is' : `${open.length} settings are`} still a starting value, marked in orange.</span>
+          <button type="button" onClick={() => onChange({ ...unit, par: { ...unit.par, ...Object.fromEntries(open.map(({ p, c }) => [parKey(p, c), parValue(unit, p, c, c ? components.indexOf(c) : 0)!])) } })} className="shrink-0 rounded border border-amber-300/60 px-2 py-1 font-semibold hover:bg-white/10">Accept them</button>
+        </div>
+      )}
+      {many.map((p) => {
+        const list = components.filter((c) => !p.only || p.only(c))
+        return (
+          <fieldset key={p.k} className={box}>
+            <legend className="px-1 text-xs font-semibold text-slate-200">{p.label}, {unitOf(p)}</legend>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+              {list.map((c) => (
+                <label key={c} className="grid grid-cols-[1fr_72px] items-center gap-2 text-xs text-slate-300"><span className="truncate" title={c}>{c}</span>
+                  <Opt label={`${p.label} ${c}`} value={unit.par?.[parKey(p, c)]} start={typeof p.d === 'function' ? p.d(c, components.indexOf(c)) : p.d} min={p.min} max={p.max} open={isOpen(p, c)} onChange={(v) => set(parKey(p, c), v)} />
+                </label>
+              ))}
+            </div>
+            {p.hint && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{p.hint}</p>}
+          </fieldset>
+        )
+      })}
+      {one.length > 0 && (
+        <div className={`${box} flex flex-col gap-2.5`}>
+          {one.map((p) => (
+            <label key={p.k} className="grid grid-cols-[1fr_84px] items-center gap-x-3 text-xs text-slate-300">
+              <span>{p.label}{unitOf(p) && <span className="text-slate-500">, {unitOf(p)}</span>}{p.hint && <span className="block text-[11px] leading-snug text-slate-500">{p.hint}</span>}</span>
+              <Opt label={p.label} value={toUi(p, unit.par?.[p.k])} start={toUi(p, parValue({ par: undefined }, p))} min={p.min} max={p.max} open={isOpen(p)} onChange={(v) => set(p.k, fromUi(p, v))} />
+            </label>
+          ))}
+        </div>
+      )}
+      <FromCalc unit={unit} components={components} onApply={(par) => onChange({ ...unit, par: { ...unit.par, ...par } })} />
+    </section>
+  )
+}
+
+/** Takes a saved calculation of another tool over into the settings. */
+function FromCalc({ unit, components, onApply }: { unit: Unit; components: string[]; onApply: (p: Record<string, number>) => void }) {
+  const tools = toolsFor(unit).join(','), [list, setList] = useState<SavedCalc[] | null>(null), [pick, setPick] = useState(''), [done, setDone] = useState(''), [err, setErr] = useState('')
+  if (!tools) return null
+  const load = async () => {
+    setErr(''); setDone('')
+    const r = await fetch(`/api/hydrocore/calcs?tools=${tools}`).catch(() => null), j = r?.ok ? await r.json().catch(() => null) : null
+    if (!j) { setErr('The saved calculations could not be loaded. Try again.'); return }
+    setList(j.calcs); setPick(j.calcs[0]?.id ?? '')
+  }
+  const chosen = list?.find((c) => c.id === pick), res = chosen && fromCalc(chosen, unit, components)
+  return (
+    <div className={`${box} flex flex-col gap-2 text-xs`}>
+      {!list ? <button type="button" onClick={() => { void load() }} className="h-8 rounded-md border border-[#1f2b45] font-semibold text-[#38bdf8] hover:bg-white/5">Take over a saved calculation…</button>
+        : list.length === 0 ? <p className="text-slate-400">No saved calculation fits this unit yet. Save one in the {tools === 'ccd' ? 'CCD washing' : tools === 'acid' ? 'Acid consumption' : tools === 'electrowinning' ? 'Electrowinning' : 'SX staging'} tool first.</p>
+          : <>
+            <select aria-label="Saved calculation" value={pick} onChange={(e) => { setPick(e.target.value); setDone('') }} className="h-8 rounded-md border border-[#1f2b45] bg-[#0b1220] px-2 text-white">{list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+            <p className="leading-relaxed text-slate-400">{res?.text}</p>
+            {res?.par && <button type="button" onClick={() => { onApply(res.par!); setDone('Taken over.') }} className="h-8 rounded-md bg-[#93D419] font-semibold text-[#0b1220] hover:brightness-110">Use these figures</button>}
+          </>}
+      {(done || err) && <p role="status" className={err ? 'text-red-300' : 'text-[#93D419]'}>{err || done}</p>}
+    </div>
+  )
+}
+
+const Row = ({ a, b }: { a: string; b: string }) => <div className="flex justify-between gap-3 py-0.5"><span className="text-slate-400">{a}</span><span className="text-right">{b}</span></div>
+
+/** Heat, power, acid and make-up of a unit. */
+export function UnitResults({ unit, result, components, fmt }: { unit: Unit; result: BalanceResult; components: string[]; fmt: Fmt }) {
+  const i = result.units?.[unit.id], { num, U } = fmt
+  if (!i || !result.converged) return null
+  const small = (v: number) => Math.abs(v) < 1e-6
+  const rows: [string, string][] = []
+  if (i.duty !== undefined) rows.push([i.duty >= 0 ? 'Heat to add' : 'Heat to remove', `${num(Math.abs(i.duty))} kW`])
+  if (i.power) rows.push(['Electric power', `${num(i.power)} kW`])
+  components.forEach((c) => { const u = i.used[c] ?? 0; if (!small(u)) rows.push([u > 0 ? `${c} used` : `${c} formed`, `${num(U.massOut(Math.abs(u)))} ${U.massUnit}`]) })
+  if (i.held?.sol) rows.push(['Solids that stay', `${num(i.held.sol / 1000)} t/h`])
+  if (i.makeup) {
+    for (const [k, v] of [['liquor', i.makeup.aq], ['organic', i.makeup.org]] as const) if (!small(v)) rows.push([v > 0 ? `Make-up ${k}` : `Bled ${k}`, `${num(U.flowOut(Math.abs(v)))} ${U.flowUnit}`])
+    components.forEach((c) => { const v = i.makeup!.m[c] ?? 0; if (!small(v)) rows.push([v > 0 ? `${c} added` : `${c} bled`, `${num(U.massOut(Math.abs(v)))} ${U.massUnit}`]) })
+  }
+  if (!rows.length) return null
+  return <div aria-label="Results" className="rounded-lg bg-[#111c33] p-3 font-mono text-xs"><div className="mb-1.5 font-sans text-xs font-semibold text-slate-300">Results</div>{rows.map(([a, b]) => <Row key={a} a={a} b={b} />)}</div>
+}
+
+/** One stream, or the sum of a few, by phase. */
+export function StreamPhases({ list, components, dens, fmt, title }: { list: StreamResult[]; components: string[]; dens: typeof DENS; fmt: Fmt; title: string }) {
+  const p = list.map((s) => s.ph!).filter(Boolean), { num, U } = fmt, sum = (f: (x: (typeof p)[number]) => number) => p.reduce((a, x) => a + f(x), 0)
+  if (!p.length) return null
+  const aq = sum((x) => x.aq), org = sum((x) => x.org), sol = sum((x) => x.sol), gas = sum((x) => x.gas), vap = sum((x) => x.vap), one = p.length === 1 ? p[0] : null
+  return (
+    <div className="rounded-lg bg-[#111c33] p-3 font-mono text-xs">
+      <div className="mb-1.5 font-sans text-xs font-semibold text-slate-300">{title}</div>
+      {(aq > 0 || (!org && !sol && !gas && !vap)) && <Row a="Aqueous" b={`${num(U.flowOut(aq))} ${U.flowUnit}`} />}
+      {org > 0 && <Row a="Organic" b={`${num(U.flowOut(org))} ${U.flowUnit}`} />}
+      {sol > 0 && <Row a="Dry solids" b={`${sol < 100 ? `${num(sol)} kg/h` : `${num(sol / 1000)} t/h`}${one && (aq || org) ? ` · ${d1(solidsPct(one, dens))}% w/w` : ''}`} />}
+      {gas > 0 && <Row a="Dry gas" b={`${num(gas)} kg/h`} />}
+      {vap > 0 && <Row a="Water vapour" b={`${num(vap)} kg/h`} />}
+      {one && <Row a="Temperature" b={`${d1(one.T)} °C`} />}
+      {components.map((c, i) => {
+        const parts = [aq > 0 && sum((x) => x.m.aq[i]) > 0 ? `${num(sum((x) => x.m.aq[i]) / aq)} g/L` : '', org > 0 && sum((x) => x.m.org[i]) > 0 ? `${num(sum((x) => x.m.org[i]) / org)} g/L org` : '', sol > 0 && sum((x) => x.m.sol[i]) > 0 ? `${num((100 * sum((x) => x.m.sol[i])) / sol)}% of solids` : ''].filter(Boolean)
+        const kg = sum((x) => x.m.aq[i] + x.m.org[i] + x.m.sol[i] + x.m.gas[i])
+        return <Row key={c} a={c} b={[...parts, `${num(U.massOut(kg))} ${U.massUnit}`].join(' · ')} />
+      })}
+    </div>
+  )
+}
+
+/** Composition of a feed: liquid and solids, or a gas. */
+export function FeedPhases({ feed: f, gas, components, fmt, onChange }: { feed: Feed; gas: boolean; components: string[]; fmt: Fmt; onChange: (f: Feed) => void }) {
+  const { U } = fmt, [more, setMore] = useState(Object.values(f.addMass ?? {}).some((v) => v > 0))
+  const put = (k: 'conc' | 'grade' | 'addMass', c: string, v: number) => onChange({ ...f, [k]: { ...(f[k] ?? {}), [c]: v } })
+  const line = (label: string, unit: string, value: number, set: (v: number) => void, start = 0, min = 0, max?: number) => (
+    <label key={label} className="grid grid-cols-[1fr_96px] items-center gap-3 text-xs text-slate-300"><span>{label}<span className="text-slate-500">, {unit}</span></span><Opt label={`${label} ${unit}`} value={value === start ? (start === 25 ? undefined : value || undefined) : value} start={start} min={min} max={max} onChange={(v) => set(v ?? start)} /></label>
+  )
+  const temp = line('Temperature', '°C', f.T ?? 25, (v) => onChange({ ...f, T: v }), 25, -20, 2000)
+  if (gas) {
+    const g = { ...f, gas: f.gas ?? 0, steam: f.steam ?? 0 }
+    return (
+      <div className={`${box} flex flex-col gap-2.5`}>
+        {line('Dry gas', 'kg/h', g.gas, (v) => onChange({ ...g, gas: v }))}
+        {line('Steam', 'kg/h', g.steam, (v) => onChange({ ...g, steam: v }))}
+        {temp}
+        {components.map((c) => line(`${c} carried`, U.massUnit, r6(U.massOut(f.addMass?.[c] ?? 0)), (v) => onChange({ ...g, addMass: { ...f.addMass, [c]: U.massIn(v) } })))}
+      </div>
+    )
+  }
+  const org = f.liquid === 'org', cols = org ? 'grid-cols-[1fr_84px]' : more ? 'grid-cols-[1fr_72px_72px_72px]' : 'grid-cols-[1fr_84px_84px]'
+  return (
+    <div className={`${box} flex flex-col gap-2.5`}>
+      <div role="group" aria-label="Liquid" className="grid grid-cols-2 gap-1 rounded-md bg-[#111c33] p-1 text-xs font-semibold">
+        {([['aq', 'Aqueous'], ['org', 'Organic']] as const).map(([v, t]) => <button key={v} type="button" aria-pressed={org === (v === 'org')} onClick={() => onChange({ ...f, liquid: v })} className={`h-7 rounded ${org === (v === 'org') ? 'bg-[#1a2744] text-white' : 'text-slate-400 hover:text-white'}`}>{t}</button>)}
+      </div>
+      {line('Liquid', U.flowUnit, r6(U.flowOut(f.flow)), (v) => onChange({ ...f, flow: U.flowIn(v) }))}
+      {!org && line('Dry solids', 't/h', f.solids ?? 0, (v) => onChange({ ...f, solids: v }))}
+      {temp}
+      <div className={`grid ${cols} items-center gap-2 border-t border-[#1f2b45] pt-2.5 text-xs text-slate-300`}>
+        <span className="text-[11px] text-slate-500">Component</span><span className="text-right text-[11px] text-slate-500">g/L</span>{!org && <span className="text-right text-[11px] text-slate-500">% of solids</span>}{!org && more && <span className="text-right text-[11px] text-slate-500">+ {U.massUnit}</span>}
+        {components.map((c) => [
+          <span key={c} className="truncate" title={c}>{c}</span>,
+          <Opt key={`${c}g`} label={`${c} g/L`} value={f.conc[c] || undefined} start={0} onChange={(v) => put('conc', c, v ?? 0)} />,
+          !org && <Opt key={`${c}s`} label={`${c} % of solids`} value={f.grade?.[c] || undefined} start={0} max={100} onChange={(v) => put('grade', c, v ?? 0)} />,
+          !org && more && <Opt key={`${c}m`} label={`${c} added ${U.massUnit}`} value={f.addMass?.[c] ? r6(U.massOut(f.addMass[c])) : undefined} start={0} onChange={(v) => put('addMass', c, U.massIn(v ?? 0))} />,
+        ])}
+      </div>
+      {!org && !more && <button type="button" onClick={() => setMore(true)} className="self-start text-[11px] text-[#38bdf8] hover:underline">Add a dissolved mass without volume</button>}
+    </div>
+  )
+}
+
+/** All streams, with a column for each phase that is present. */
+export function PhaseTable({ fs, result, phases, dens, fmt, selected, onSelect, onOpen, nameOf }: {
+  fs: Flowsheet; result: BalanceResult; phases: Record<string, Phase>; dens: typeof DENS; fmt: Fmt; selected?: string
+  onSelect: (id: string) => void; onOpen: (e: React.MouseEvent, id: string) => void; nameOf: (id: string) => string | undefined
+}) {
+  const { num, U } = fmt, ok = result.converged, all = Object.values(result.streams).map((s) => s.ph!), has = { org: all.some((s) => s.org > 0), sol: all.some((s) => s.sol > 0), gas: all.some((s) => s.gas > 0 || s.vap > 0) }
+  const v = (x: number, unitless = false) => (!ok ? '—' : x === 0 && !unitless ? '' : num(x)), th = 'whitespace-nowrap px-2 py-1.5 text-right font-semibold'
+  return (
+    <table className="w-full min-w-[860px] font-mono text-xs">
+      <thead><tr className="border-b border-[#1f2b45] text-left text-slate-500">
+        <th className="w-8 px-2 py-1.5 font-semibold">#</th><th className="px-2 py-1.5 font-semibold">Stream</th><th className="px-2 py-1.5 font-semibold">From → To</th>
+        <th className={th}>Aqueous {U.flowUnit}</th>{has.org && <th className={th}>Organic {U.flowUnit}</th>}{has.sol && <><th className={th}>Solids t/h</th><th className={th}>% solids</th></>}{has.gas && <th className={th}>Gas, steam kg/h</th>}<th className={th}>°C</th>
+        {fs.components.map((c) => <th key={c} className={th}>{c} g/L · {U.massUnit}</th>)}
+      </tr></thead>
+      <tbody>
+        {fs.streams.map((s, i) => {
+          const r = result.streams[s.id], p = r?.ph
+          if (!p) return null
+          const liq = p.aq + p.org, open = !!s.from && !!result.assumed?.includes(s.from.unit)
+          return (
+            <tr key={s.id} onClick={() => onSelect(s.id)} onDoubleClick={(e) => onOpen(e, s.id)} onContextMenu={(e) => { e.preventDefault(); onOpen(e, s.id) }} className={`cursor-pointer border-b border-[#1f2b45]/60 ${selected === s.id ? 'bg-[#1a2744]' : 'hover:bg-white/5'}`}>
+              <td className="px-2 py-1.5 text-slate-400">{i + 1}</td>
+              <td className="whitespace-nowrap px-2 py-1.5 text-white"><span title={PHASES[phases[s.id]].label} className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-[-1px]" style={{ background: PHASES[phases[s.id]].css }} />{s.name}{open && <span title="Leaves a unit with a starting value that is not confirmed" className="ml-1.5 text-amber-300">≈</span>}</td>
+              <td className="whitespace-nowrap px-2 py-1.5 text-slate-400">{s.from ? nameOf(s.from.unit) : 'outside'} → {s.to ? nameOf(s.to) : 'outside'}</td>
+              <td className="px-2 py-1.5 text-right">{v(U.flowOut(p.aq))}</td>{has.org && <td className="px-2 py-1.5 text-right">{v(U.flowOut(p.org))}</td>}
+              {has.sol && <><td className="px-2 py-1.5 text-right">{v(p.sol / 1000)}</td><td className="px-2 py-1.5 text-right">{p.sol > 0 ? (ok ? d1(solidsPct(p, dens)) : '—') : ''}</td></>}
+              {has.gas && <td className="px-2 py-1.5 text-right">{v(p.gas + p.vap)}</td>}
+              <td className="px-2 py-1.5 text-right">{ok && (liq || p.sol || p.gas || p.vap) ? d1(p.T) : ''}</td>
+              {fs.components.map((c, k) => <td key={c} className="whitespace-nowrap px-2 py-1.5 text-right">{!ok ? '—' : r.mass[c] === 0 ? '' : `${liq > 0 ? num((p.m.aq[k] + p.m.org[k]) / liq) : '–'} · ${num(U.massOut(r.mass[c]))}`}</td>)}
+            </tr>
+          )
+        })}
+        <tr className="text-slate-300">
+          <td className="px-2 py-1.5 font-semibold" colSpan={3}>In / out of the plant</td>
+          <td className="px-2 py-1.5 text-right" colSpan={1 + (has.org ? 1 : 0)}>{ok ? `${num(U.flowOut(result.totals.inFlow))} / ${num(U.flowOut(result.totals.outFlow))}` : '—'}</td>
+          {has.sol && <td className="px-2 py-1.5 text-right" colSpan={2} title="Solids that enter / leave. The difference dissolves, stays in a heap, or forms in a unit.">{ok && result.phases ? `${num(result.phases.solids.in / 1000)} / ${num(result.phases.solids.out / 1000)}` : '—'}</td>}
+          {has.gas && <td />}<td />
+          {fs.components.map((c) => <td key={c} className="whitespace-nowrap px-2 py-1.5 text-right" title="Includes what is used, formed, or stays in a unit">{ok ? `${num(U.massOut(result.totals.inMass[c]))} / ${num(U.massOut(result.totals.outMass[c]))}` : '—'}</td>)}
+        </tr>
+      </tbody>
+    </table>
+  )
+}
+
+/** Old and new figures side by side, before a project changes its method. */
+export function Compare({ streams, components, before, after, fmt, onSwitch, onClose }: { streams: Stream[]; components: string[]; before: BalanceResult; after: BalanceResult; fmt: Fmt; onSwitch: () => void; onClose: () => void }) {
+  const { num, U } = fmt, td = 'px-2 py-1.5 text-right'
+  const far = (a: number, b: number) => Math.abs(a - b) > 0.005 * Math.max(Math.abs(a), Math.abs(b), 1e-9)
+  const pair = (a: number, b: number, key: string) => [<td key={`${key}a`} className={`${td} border-l border-[#1f2b45] text-slate-400`}>{before.converged ? num(a) : '—'}</td>, <td key={`${key}b`} className={`${td} ${far(a, b) ? 'font-bold text-amber-300' : 'text-slate-200'}`}>{after.converged ? num(b) : '—'}</td>]
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }; window.addEventListener('keydown', k, true); return () => window.removeEventListener('keydown', k, true) }, [onClose])
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div role="dialog" aria-label="Compare the calculation methods" className="flex max-h-[88vh] w-full max-w-5xl flex-col rounded-xl border border-[#2a3a5c] bg-[#0f1a2e] shadow-2xl">
+        <div className="border-b border-[#1f2b45] p-5">
+          <h2 className="text-base font-bold text-white">Compare before you switch</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-400">The new method keeps aqueous, organic, solids and gas apart. Settings with the same meaning are taken over; the others start from a marked starting value. Figures that change by more than 0.5% are orange. You can undo the switch with Ctrl+Z.</p>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto px-5">
+          <table className="w-full font-mono text-xs">
+            <thead className="sticky top-0 bg-[#0f1a2e]"><tr className="text-slate-300"><th className="py-2 text-left" rowSpan={2}>Stream</th><th className="border-l border-[#1f2b45] px-2 pt-2" colSpan={2}>Liquid {U.flowUnit}</th>{components.map((c) => <th key={c} className="border-l border-[#1f2b45] px-2 pt-2" colSpan={2}>{c} {U.massUnit}</th>)}</tr>
+              <tr className="border-b border-[#1f2b45] text-slate-500">{['', ...components].map((c) => [<th key={`${c}o`} className={`${td} border-l border-[#1f2b45]`}>now</th>, <th key={`${c}n`} className={td}>new</th>])}</tr></thead>
+            <tbody>{streams.map((s) => <tr key={s.id} className="border-b border-[#1f2b45]/60"><td className="py-1.5 pr-2 text-slate-200">{s.name}</td>{pair(U.flowOut(before.streams[s.id]?.flow ?? 0), U.flowOut(after.streams[s.id]?.flow ?? 0), 'f')}{components.map((c) => pair(U.massOut(before.streams[s.id]?.mass[c] ?? 0), U.massOut(after.streams[s.id]?.mass[c] ?? 0), c))}</tr>)}</tbody>
+          </table>
+          {after.warnings.length > 0 && <ul className="my-4 list-disc space-y-1 pl-5 text-xs text-slate-400">{after.warnings.slice(0, 12).map((w) => <li key={w}>{w}</li>)}</ul>}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-[#1f2b45] p-4 text-sm font-semibold">
+          <button type="button" onClick={onClose} className="h-9 rounded-md border border-[#1f2b45] px-4 text-slate-200 hover:bg-white/5">Keep the old method</button>
+          <button type="button" onClick={onSwitch} className="h-9 rounded-md bg-[#93D419] px-4 text-[#0b1220] hover:brightness-110">Switch to the new method</button>
+        </div>
+      </div>
+    </div>
+  )
+}

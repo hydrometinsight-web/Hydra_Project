@@ -8,6 +8,7 @@
     "postinstall": "prisma generate",
     "start": "next start",
     "lint": "next lint",
+    "test:balance": "npx tsx --test tests/balance.test.ts",
     "translate-categories": "npx tsx scripts/translate-categories.ts",
     "add-sample-sponsor": "npx tsx scripts/add-sample-sponsor.ts"
   },

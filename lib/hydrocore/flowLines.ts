@@ -40,7 +40,10 @@ export function streamPhases(fs: Flowsheet): Record<string, Phase> {
     if (out[s.id]) return out[s.id]
     const u = s.from ? unit[s.from.unit] : undefined
     if (!u) return (out[s.id] = feedPhase(s.name))
-    if (u.type === 'feed') return (out[s.id] = feedPhase(u.name, u.equip))
+    if (u.type === 'feed') {
+      const f = u.feed
+      return (out[s.id] = f?.gas !== undefined ? 'gas' : f?.liquid === 'org' ? 'organic' : f?.solids ? 'solid' : f?.liquid === 'aq' && f.flow > 0 ? 'aqueous' : feedPhase(u.name, u.equip))
+    }
     // Heaps and vats keep their solids; the solution runs off
     if (u.equip === 'heap_leach' || u.equip === 'vat_leach') return (out[s.id] = 'aqueous')
     const fixed = OUT[u.type]?.[s.from!.port]
@@ -107,7 +110,7 @@ export function routeStreams(wires: Wire[], boxes: Box[], fixed?: Record<string,
     }
     const top = Math.min(a.y, b.y), bot = Math.max(a.y, b.y), far = (y: number) => (y < top ? top - y : y > bot ? y - bot : 0)
     const ys = Array.from(new Set(boxes.flatMap((o) => [o.y0 - 12, o.y0 - 12 - LANE, o.y1 + 10, o.y1 + 10 + LANE]).map(Math.round)))
-      .filter((y) => y >= 10).sort((p, q) => far(p) - far(q)).slice(0, 36)
+      .filter((y) => y >= 10).sort((p, q) => far(p) - far(q)).slice(0, 80)
     for (let k = 0; k < 6; k++) ys.push(low + k * LANE)
     for (const y of ys) for (const i of [16, 16 + LANE, 16 + 2 * LANE]) for (const j of [18, 18 + LANE, 18 + 2 * LANE])
       add([a, { x: a.x + i, y: a.y }, { x: a.x + i, y }, { x: b.x - j, y }, { x: b.x - j, y: b.y }, b])
