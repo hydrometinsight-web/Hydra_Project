@@ -11,9 +11,12 @@ import {
   UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
   type Equipment, type Feed, type Flowsheet, type Stream, type Unit,
 } from '@/lib/hydrocore/flowsheet'
+import { UNIT_ICON_DEFS, unitIcon, unitIconEdges } from '@/lib/hydrocore/unitIcons'
 
 const UW = 150
 const UH = 72
+/** Size of the equipment pictures on the canvas. */
+const ICON_K = 0.94
 const CANVAS_W = 1800
 const CANVAS_H = 1000
 const C = { bg: '#0b1220', panel: '#111c33', line: '#1f2b45', mut: '#94a3b8', lime: '#93D419', blue: '#38bdf8' }
@@ -80,10 +83,18 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   }, [fs.units])
   useEffect(() => { fitView() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const svgRef = useRef<SVGSVGElement>(null)
+  // Equipment as pictures or as plain boxes, remembered on this computer
+  const [pictures, setPictures] = useState(true)
+  // With pictures, streams start and end at the edge of the drawing instead of the box
+  const drawn = (u: Unit) => (pictures && unitIcon(u.type, u.equip) ? unitIconEdges(u.type, u.equip) : null)
+  const outAt = (u: Unit, i: number) => { const p = portPos(u, i), e = drawn(u); return e ? { ...p, x: Math.round(u.x + UW / 2 + (e[1] - 80) * ICON_K) + 5 } : p }
+  const inAt = (u: Unit) => { const p = inPos(u), e = drawn(u); return e ? { ...p, x: Math.round(u.x + UW / 2 + (e[0] - 80) * ICON_K) - 1 } : p }
+  useEffect(() => { try { setPictures(localStorage.getItem('hc-unit-boxes') !== '1') } catch { /* private window */ } }, [])
+  const showPictures = (v: boolean) => { setPictures(v); try { localStorage.setItem('hc-unit-boxes', v ? '0' : '1') } catch { /* private window */ } }
 
   const result = useMemo(() => solveBalance(fs), [fs])
   const unitById = useMemo(() => Object.fromEntries(fs.units.map((u) => [u.id, u])), [fs.units])
-  const lowY = useMemo(() => Math.max(200, ...fs.units.map((u) => u.y + UH)) + 60, [fs.units])
+  const lowY = useMemo(() => Math.max(200, ...fs.units.map((u) => u.y + UH)) + (pictures ? 84 : 60), [fs.units, pictures])
 
   const file = useDocument({ type: 'p', id, name, list: '/hydrocore/demo/tools/mass-balance', body: () => ({ name, data: fs }), content: () => ({ data: fs }) })
   const seen = useRef({ fs, name }), { touch } = file
@@ -208,6 +219,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               <span className="w-10 text-center font-mono text-slate-400">{Math.round(zoom * 100)}%</span>
               <button type="button" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.1).toFixed(2)))} className="h-7 w-7 rounded-md hover:bg-white/10">+</button>
               <button type="button" onClick={fitView} className="h-7 rounded-md px-2 hover:bg-white/10">Fit</button>
+              <button type="button" aria-pressed={pictures} title="Show equipment as pictures or as boxes" onClick={() => showPictures(!pictures)} className={`h-7 rounded-md px-2 hover:bg-white/10 ${pictures ? 'text-[#93D419]' : 'text-slate-400'}`}>Pictures</button>
             </div>
             <svg
               ref={svgRef}
@@ -222,6 +234,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               role="img"
               aria-label="Flowsheet canvas"
             >
+              <defs dangerouslySetInnerHTML={{ __html: UNIT_ICON_DEFS }} />
               <defs>
                 <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#243352" /></pattern>
                 <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill={C.lime} /></marker>
@@ -238,13 +251,13 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                 const on = sel?.kind === 'stream' && sel.id === s.id
                 const stroke = on ? '#fff' : s.from ? C.lime : C.blue
                 let a: { x: number; y: number }, b: { x: number; y: number }
-                if (s.from && unitById[s.from.unit]) a = portPos(unitById[s.from.unit], s.from.port)
+                if (s.from && unitById[s.from.unit]) a = outAt(unitById[s.from.unit], s.from.port)
                 else if (s.to && unitById[s.to]) {
-                  const t = inPos(unitById[s.to])
+                  const t = inAt(unitById[s.to])
                   const k = fs.streams.filter((x) => !x.from && x.to === s.to).indexOf(s)
                   a = { x: t.x - 150, y: t.y - 26 - 22 * k }
                 } else return null
-                if (s.to && unitById[s.to]) b = inPos(unitById[s.to])
+                if (s.to && unitById[s.to]) b = inAt(unitById[s.to])
                 else b = { x: a.x + 110, y: a.y }
                 const r = s.from
                   ? route(a, b, lowY + 22 * (fs.streams.filter((x) => x.from).indexOf(s) % 6))
@@ -278,6 +291,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               {fs.units.map((u) => {
                 const spec = UNIT_TYPES[u.type]
                 const on = sel?.kind === 'unit' && sel.id === u.id
+                const icon = pictures ? unitIcon(u.type, u.equip) : undefined
                 return (
                   <g key={u.id}>
                     <g
@@ -298,17 +312,23 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                           <rect x={u.x} y={u.y + 8} width={UW} height={UH - 16} rx={(UH - 16) / 2} fill={u.type === 'feed' ? '#0c2236' : '#15260e'} stroke={on ? '#fff' : spec.color} strokeWidth={on ? 2.5 : 1.5} />
                           <path d={u.type === 'feed' ? `M${u.x + 14} ${u.y + UH / 2 - 6}l8 6-8 6` : `M${u.x + UW - 22} ${u.y + UH / 2 - 6}l8 6-8 6`} stroke={spec.color} strokeWidth="2" fill="none" />
                         </>
+                      ) : icon ? (
+                        <>
+                          {/* Grab area and selection; the picture reaches a little above and below the ports */}
+                          <rect x={u.x} y={u.y - 30} width={UW} height={UH + 84} rx="10" fill={on ? '#93D419' : 'transparent'} fillOpacity={on ? 0.08 : 1} stroke={on ? C.lime : 'none'} strokeWidth="1.5" strokeDasharray="5 4" />
+                          <g transform={`translate(${u.x + UW / 2 - 80 * ICON_K} ${u.y + UH / 2 - 68 * ICON_K}) scale(${ICON_K})`} dangerouslySetInnerHTML={{ __html: icon }} />
+                        </>
                       ) : (
                         <>
                           <rect x={u.x} y={u.y} width={UW} height={UH} rx="9" fill={C.panel} stroke={on ? '#fff' : spec.color} strokeWidth={on ? 2.5 : 1.5} />
                           <rect x={u.x} y={u.y} width="5" height={UH} rx="2" fill={spec.color} />
                         </>
                       )}
-                      <text x={u.x + UW / 2} y={u.y + UH / 2 - 4} textAnchor="middle" fill="#fff" fontSize="13" fontWeight="600">{u.name.length > 18 ? u.name.slice(0, 17) + '…' : u.name}</text>
-                      <text x={u.x + UW / 2} y={u.y + UH / 2 + 13} textAnchor="middle" fill={C.mut} fontSize="10.5" fontFamily="ui-monospace, monospace">{fit(u.type === 'feed' ? `${num(U.flowOut(u.feed?.flow ?? 0))} ${U.flowUnit} in` : u.type === 'product' ? `${num(U.flowOut(fs.streams.filter((x) => x.to === u.id).reduce((t, x) => t + (result.streams[x.id]?.flow ?? 0), 0)))} ${U.flowUnit} out` : equipmentLabel(u), UW - 16)}</text>
+                      <text x={u.x + UW / 2} y={u.y + (icon ? UH + 31 : UH / 2 - 4)} textAnchor="middle" fill="#fff" fontSize="13" fontWeight="600">{u.name.length > 18 ? u.name.slice(0, 17) + '…' : u.name}</text>
+                      <text x={u.x + UW / 2} y={u.y + (icon ? UH + 46 : UH / 2 + 13)} textAnchor="middle" fill={C.mut} fontSize="10.5" fontFamily="ui-monospace, monospace">{fit(u.type === 'feed' ? `${num(U.flowOut(u.feed?.flow ?? 0))} ${U.flowUnit} in` : u.type === 'product' ? `${num(U.flowOut(fs.streams.filter((x) => x.to === u.id).reduce((t, x) => t + (result.streams[x.id]?.flow ?? 0), 0)))} ${U.flowUnit} out` : equipmentLabel(u), UW - 16)}</text>
                     </g>
                     {spec.outlets.map((label, i) => {
-                      const p = portPos(u, i)
+                      const p = outAt(u, i)
                       const used = fs.streams.some((s) => s.from?.unit === u.id && s.from.port === i)
                       return (
                         <g
@@ -333,7 +353,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               })}
 
               {drag?.kind === 'connect' && unitById[drag.unit] && (() => {
-                const p = portPos(unitById[drag.unit], drag.port)
+                const p = outAt(unitById[drag.unit], drag.port)
                 return <path d={`M${p.x} ${p.y}L${drag.x} ${drag.y}`} stroke="#fff" strokeDasharray="4 3" strokeWidth="1.5" />
               })()}
             </svg>
@@ -489,9 +509,11 @@ function EquipmentPalette({ onAdd }: { onAdd: (e: Equipment) => void }) {
                         type="button"
                         onClick={() => onAdd(e)}
                         title={`${UNIT_TYPES[e.type].hint} Outlets: ${UNIT_TYPES[e.type].outlets.join(', ')}.`}
-                        className="flex h-9 w-full items-center gap-2 rounded-md border border-[#1f2b45] bg-[#111c33] px-2 text-left text-[12.5px] text-slate-200 hover:border-slate-500"
+                        className="flex h-11 w-full items-center gap-2 rounded-md border border-[#1f2b45] bg-[#111c33] px-2 text-left text-[12.5px] text-slate-200 hover:border-slate-500"
                       >
-                        <span className="h-3.5 w-4 shrink-0 rounded-[3px] border-[1.5px]" style={{ borderColor: UNIT_TYPES[e.type].color }} />
+                        {unitIcon(e.type, e.id)
+                          ? <svg aria-hidden="true" viewBox="0 0 160 126" className="h-8 w-10 shrink-0" dangerouslySetInnerHTML={{ __html: unitIcon(e.type, e.id)! }} />
+                          : <span className="mx-3 h-3.5 w-4 shrink-0 rounded-[3px] border-[1.5px]" style={{ borderColor: UNIT_TYPES[e.type].color }} />}
                         <span className="min-w-0 flex-1 truncate">{e.label}</span>
                         <span aria-hidden="true" className="text-slate-500">+</span>
                       </button>

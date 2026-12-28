@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { CATEGORIES, EQUIPMENT, UNIT_TYPES } from '@/lib/hydrocore/flowsheet'
+import { UNIT_ICON_DEFS, unitIcon } from '@/lib/hydrocore/unitIcons'
 
 export default function LibraryBrowser() {
   const [q, setQ] = useState('')
@@ -12,6 +13,7 @@ export default function LibraryBrowser() {
     (!term || `${e.label} ${e.desc} ${e.category} ${UNIT_TYPES[e.type].outlets.join(' ')}`.toLowerCase().includes(term)))
   return (
     <div className="flex flex-col gap-5">
+      <svg aria-hidden="true" width="0" height="0" className="absolute"><defs dangerouslySetInnerHTML={{ __html: UNIT_ICON_DEFS }} /></svg>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <input
           value={q}
@@ -48,7 +50,9 @@ export default function LibraryBrowser() {
               return (
                 <article key={e.id} className="flex flex-col gap-2 rounded-xl border border-[#1f2b45] bg-[#111c33] p-4">
                   <div className="flex items-center gap-2">
-                    <span className="h-3.5 w-4 shrink-0 rounded-[3px] border-[1.5px]" style={{ borderColor: spec.color }} />
+                    {unitIcon(e.type, e.id)
+                      ? <svg aria-hidden="true" viewBox="0 0 160 126" className="mr-1 h-[63px] w-20 shrink-0" dangerouslySetInnerHTML={{ __html: unitIcon(e.type, e.id)! }} />
+                      : <span className="h-3.5 w-4 shrink-0 rounded-[3px] border-[1.5px]" style={{ borderColor: spec.color }} />}
                     <h3 className="text-sm font-semibold text-white">{e.label}</h3>
                   </div>
                   <p className="text-[13px] leading-relaxed text-slate-400">{e.desc}</p>
