@@ -14,16 +14,18 @@ export default function MassBalanceGuide() {
       <Sec id="start" title="Quick start">
         <p>The tool follows liquids, solids, gas and every component through a flowsheet, at steady state. It recalculates as you type.</p>
         <Ol items={[
-          <>Start from a ready flowsheet, or open <B>Project settings</B> and choose the components to follow. Add the acid, such as H2SO4, when you want its use worked out.</>,
+          <>Start from a ready flowsheet or a blank one.</>,
           <>Click equipment in the list on the left to place it. Drag from an outlet dot to the next unit to connect them.</>,
-          <>Right-click a <B>feed</B> and enter its flow and composition.</>,
+          <>Right-click a <B>feed</B>, enter its flow, and add the metals, reagents and ions it brings. The balance follows each one from there.</>,
           <>Right-click each <B>unit</B> and enter what you know: extraction, % solids, cake moisture. Orange values are starting values that nobody has confirmed yet.</>,
           <>Read the stream table at the bottom. The top bar says whether the balance closes.</>,
         ]} />
       </Sec>
 
       <Sec id="feeds" title="Feeds">
+        <p>Metals, reagents and ions are added in the feed that brings them, with <B>Add metal, reagent or ion</B>. What one feed has added is offered in the others. The × takes it out of the feed; when no other feed or tank has it, it leaves the flowsheet too.</p>
         <Dl rows={[
+          ['Reagent', 'The block "Reagent addition" has buttons for usual strengths, such as H2SO4 98% or HCl 37%. You then only enter the flow.'],
           ['Liquid', 'Volume flow, and g/L of each component. Choose Organic for the organic phase of solvent extraction: the balance keeps it apart from the aqueous.'],
           ['Dry solids', 'Tonnes per hour of dry solids, and the grade of each component in % of the solids. A slurry has both a liquid flow and solids.'],
           ['Gas or steam', 'Use the block "Gas / steam feed": kg/h of dry gas and of steam, and the components it carries.'],
@@ -63,7 +65,7 @@ export default function MassBalanceGuide() {
       </Sec>
 
       <Sec id="ions" title="Ions: sulfate, chloride">
-        <p>Add SO4, Cl or another ion in <B>Project settings</B> when you want to follow it. Without them the balance works as before.</p>
+        <p>Add SO4, Cl or another ion in a feed when you want to follow it. Without them the balance works as before.</p>
         <Ul items={[
           <><B>SO4</B> and <B>Cl</B> are the ions held by the metals. The free acid stays in H2SO4 or HCl, so total sulfate is SO4 plus 0.979 × H2SO4.</>,
           'Acid that reacts leaves its ion with the metals. Extraction and electrowinning turn it back into acid.',
@@ -132,7 +134,7 @@ export default function MassBalanceGuide() {
           'Conversions are your input. The tool does not calculate equilibrium, kinetics, pH or solubility.',
           `One density for each phase: ${DENS.aq} aqueous, ${DENS.org} organic and ${DENS.sol} solids in t/m³, which you can change in Project settings. Volumes do not change when something dissolves.`,
           'No entrainment between organic and aqueous, no particle sizes, no heat of reaction, no heat losses.',
-          'Reagents that are not components, such as lime or an oxidant, are not followed. Their solids are part of “Solids formed”.',
+          'Only acids react by themselves. NaOH, H2O2 and other reagents are followed as an amount; what they do is part of the settings of each unit, and their solids are part of “Solids formed”.',
           'The ready flowsheets hold round example figures, not plant data. Use your own tests before you size equipment.',
         ]} />
         <H>Checked against</H>

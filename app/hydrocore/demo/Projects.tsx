@@ -8,7 +8,7 @@ import { NewProjectDialog } from './NewProjectModal'
 import DetailsFields from './calc/DetailsFields'
 import { StartScreen, primary } from './calc/StartScreen'
 import { TEMPLATES } from '@/lib/hydrocore/templates'
-import { COMMODITIES, emptyInfo } from '@/lib/hydrocore/projectInfo'
+import { emptyInfo } from '@/lib/hydrocore/projectInfo'
 import type { CalcInfo, Details } from '@/lib/hydrocore/calcInfo'
 
 type P = { id: string; name: string; updatedAt: string }
@@ -20,7 +20,7 @@ export default function Projects({ projects, details, hours }: { projects: P[]; 
   const [template, setTemplate] = useState('blank')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [big, setBig] = useState(false) // the full project form, for capacity and components
+  const [big, setBig] = useState(false) // the full project form, for capacity and stage
 
   async function submit(e: React.FormEvent, close: () => void) {
     e.preventDefault()
@@ -28,8 +28,7 @@ export default function Projects({ projects, details, hours }: { projects: P[]; 
     setBusy(true)
     setErr('')
     const info = { ...emptyInfo(), client: d.project, site: d.site, commodity: d.commodity, preparedBy: d.preparedBy, description: d.note, hoursPerYear: hours }
-    const components = COMMODITIES.find((c) => c.id === d.commodity)?.components ?? ['Cu', 'H2SO4']
-    const r = await fetch('/api/hydrocore/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: d.name, template, info, components }) }).catch(() => null)
+    const r = await fetch('/api/hydrocore/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: d.name, template, info }) }).catch(() => null)
     const j = r ? await r.json().catch(() => ({})) : {}
     if (!r || !r.ok || !j.id) { setErr(j.error || 'Could not create the flowsheet. Please try again.'); setBusy(false); return }
     openDoc('p', j.id)
@@ -63,7 +62,7 @@ export default function Projects({ projects, details, hours }: { projects: P[]; 
             {err && <p role="alert" className="text-sm text-red-300">{err}</p>}
             <button type="submit" disabled={busy} className={primary}>{busy ? 'Opening…' : 'Create flowsheet'}</button>
           </form>
-          <button type="button" onClick={() => { close(); setBig(true) }} className="mt-2 h-10 w-full rounded-lg text-sm font-semibold text-slate-300 hover:bg-white/5 hover:text-white">Set capacity, stage and components too</button>
+          <button type="button" onClick={() => { close(); setBig(true) }} className="mt-2 h-10 w-full rounded-lg text-sm font-semibold text-slate-300 hover:bg-white/5 hover:text-white">Set capacity and stage too</button>
         </>
       )}
     />

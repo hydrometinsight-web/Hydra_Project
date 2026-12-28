@@ -24,7 +24,7 @@ const ACIDS: Record<string, { M: number; h: number }> = { H2SO4: { M: 98.079, h:
 export const isAcid = (c: string) => c in ACIDS
 /** The acid of a project: the first component that is one. */
 export const acidOf = (components: string[]) => components.find(isAcid)
-const notAcid = (c: string) => !isAcid(c)
+const notAcid = (c: string) => !isAcid(c) && !isReagent(c)
 
 /** Ions that balance the charge of the metals. As a component, SO4 is the sulfate held by metals and salts; the free acid is counted by itself. */
 const ANIONS: Record<string, { M: number; z: number }> = { SO4: { M: 96.06, z: 2 }, Cl: { M: 35.45, z: 1 }, NO3: { M: 62.004, z: 1 }, F: { M: 18.998, z: 1 }, CO3: { M: 60.009, z: 2 }, PO4: { M: 94.971, z: 3 }, CH3SO3: { M: 95.1, z: 1 } }
@@ -34,8 +34,18 @@ export function anionName(c: string): string | undefined {
   return t in ANIONS ? t : /[\s⁻−-]/.test(c) && t.slice(0, -1) in ANIONS ? t.slice(0, -1) : undefined
 }
 export const isAnion = (c: string) => anionName(c) !== undefined
-/** Neither an acid nor an anion. */
-export const isMetal = (c: string) => !isAcid(c) && !isAnion(c)
+/** Reagents with their usual strength, as they are bought: name, component, g/L. */
+export const REAGENTS: { label: string; c: string; gl: number }[] = [
+  { label: 'H2SO4 98%', c: 'H2SO4', gl: 1800 }, { label: 'HCl 37%', c: 'HCl', gl: 437 }, { label: 'HNO3 68%', c: 'HNO3', gl: 955 },
+  { label: 'NaOH 50%', c: 'NaOH', gl: 763 }, { label: 'H2O2 30%', c: 'H2O2', gl: 333 }, { label: 'NH3 25%', c: 'NH3', gl: 227 },
+]
+const OTHER = ['NaOH', 'H2O2', 'NH3', 'Na2CO3', 'NaHS', 'Na2S', 'Na2S2O5', 'Ca(OH)2', 'CaO', 'CaCO3', 'MgO', 'SO2', 'O2', 'KOH', 'NaCN', 'NaClO', '(NH4)2SO4']
+/** A reagent that is not an acid: its amount is followed, but it does not react by itself. */
+export const isReagent = (c: string) => OTHER.includes(c.trim())
+/** A metal or other target: not an acid, an anion or a reagent. */
+export const isMetal = (c: string) => !isAcid(c) && !isAnion(c) && !isReagent(c)
+/** Salts that usually pass through, so nothing is assumed to react or load. */
+const passes = (c: string) => /^(Na|K)\+?$/.test(c.trim())
 const SALT: Record<string, string> = { H2SO4: 'SO4', HCl: 'Cl', HNO3: 'NO3', CH4SO3: 'CH3SO3' }
 /** The anion an acid leaves behind when it reacts, if it is followed, and kg of it per kg of acid. */
 export function saltOf(components: string[], acid: string | undefined): { i: number; per: number } | null {
@@ -68,7 +78,7 @@ export function acidPerKg(metal: string, acid: string | undefined): number {
 
 const pct = (k: string, label: string, d: number | undefined, more: Partial<Par> = {}): Par => ({ k, label, unit: '%', max: 100, ...(d === undefined ? {} : { d }), ...more })
 const each = (k: string, label: string, d: (c: string, i: number) => number, more: Partial<Par> = {}): Par => ({ k, label, unit: '%', max: 100, d, per: true, ask: true, ...more })
-const metal = (v: number) => (c: string) => (isMetal(c) ? v : 0)
+const metal = (v: number) => (c: string) => (isMetal(c) && !passes(c) ? v : 0)
 const TOUT = (d?: number): Par => ({ k: 'tout', label: 'Outlet temperature', unit: '°C', max: 2000, ...(d === undefined ? {} : { d }), hint: d === undefined ? 'Leave empty to let it follow from the inlets.' : 'Heat needed to reach it is worked out.' })
 const HX: Par = pct('hx', 'Acid exchange', 100, { max: 300, hint: '100% is one charge of acid for each charge of metal.' })
 const MOIST = (d: number, label = 'Cake moisture'): Par => pct('moist', label, d, { ask: true, max: 95, hint: 'Weight of liquor in the wet cake.' })
@@ -111,7 +121,7 @@ export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
     er: [each('cath', 'To the cathode', (c, i) => (i === 0 ? 98 : 0), { only: isMetal }), each('sl', 'To the anode slimes', (c, i) => (i === 0 || !isMetal(c) ? 0 : 50), { only: isMetal }), { k: 'kwh', label: 'Power', unit: 'kWh/t', d: 300, max: 50000 }],
     evap: [pct('ev', 'Water evaporated', e === 'cooling_tower' ? 2 : e === 'evap_pond' ? 60 : 70, { ask: true }), TOUT(e === 'cooling_tower' ? undefined : e === 'evap_pond' ? 25 : 100)],
     membrane: [pct('rw', 'Water to the permeate', 75, { ask: true }), each('rej', 'Rejection', () => (e === 'nf' ? 90 : 98), { hint: 'Compared at the feed concentration.' })],
-    ed: [pct('va', 'Volume to the acid', 25, { ask: true }), pct('vb', 'Volume to the base', 25, { ask: true }), each('ta', 'To the acid', (c) => (isMetal(c) ? 0 : 80)), each('tb', 'To the base', metal(80))],
+    ed: [pct('va', 'Volume to the acid', 25, { ask: true }), pct('vb', 'Volume to the base', 25, { ask: true }), each('ta', 'To the acid', (c) => (isAcid(c) || isAnion(c) ? 80 : 0)), each('tb', 'To the base', metal(80))],
     gasclean: [each('cap', 'Captured in the liquor', () => 95), pct('fs', 'Dust captured', 95)],
     dust: [pct('cap', 'Dust captured', 99, { ask: true })],
     condense: [pct('cw', 'Steam condensed', 95, { ask: true }), each('cap', 'Taken up by the condensate', () => 95, { ask: false }), TOUT(40)],
@@ -133,7 +143,7 @@ export function parValue(u: Pick<Unit, 'par'>, p: Par, c = '', i = 0): number | 
 /** Settings the result depends on that nobody has set yet. */
 export function assumedOf(u: Unit, components: string[]): { p: Par; c?: string }[] {
   return parsOf(u).filter((p) => p.ask).flatMap((p) => (p.per
-    ? components.filter((c) => (p.only ? p.only(c) : true) && !(!isMetal(c) && typeof p.d === 'function' && p.d(c, 0) === 0)).map((c) => ({ p, c }))
+    ? components.filter((c) => (p.only ? p.only(c) : true) && !((!isMetal(c) || passes(c)) && typeof p.d === 'function' && p.d(c, 0) === 0)).map((c) => ({ p, c }))
     : [{ p }]
   )).filter(({ p, c }: { p: Par; c?: string }) => u.par?.[parKey(p, c)] === undefined)
 }

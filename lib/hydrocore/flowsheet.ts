@@ -309,7 +309,7 @@ export type BalanceResult = {
   phases?: PhaseTotals
 }
 
-export const emptyFlowsheet = (): Flowsheet => ({ v: 1, calc: 2, components: ['Cu', 'H2SO4'], units: [], streams: [] })
+export const emptyFlowsheet = (): Flowsheet => ({ v: 1, calc: 2, components: [], units: [], streams: [] })
 
 export const newId = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`
 

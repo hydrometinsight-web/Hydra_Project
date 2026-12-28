@@ -2,11 +2,11 @@
 
 // Panels and tables of the phase balance (calc 2).
 import { useEffect, useState } from 'react'
-import { UNIT_TYPES, type BalanceResult, type Feed, type Flowsheet, type Stream, type StreamResult, type Unit } from '@/lib/hydrocore/flowsheet'
+import { MAX_COMPONENTS, UNIT_TYPES, type BalanceResult, type Feed, type Flowsheet, type Stream, type StreamResult, type Unit } from '@/lib/hydrocore/flowsheet'
 import { PHASES } from '@/lib/hydrocore/flowLines'
 import type { Phase } from '@/lib/hydrocore/flowsheet'
 import { anionFor, ionBalance, solidsPct, DENS } from '@/lib/hydrocore/balance'
-import { acidOf, assumedOf, isAnion, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
+import { REAGENTS, acidOf, assumedOf, isAnion, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
 import { fromCalc, toolsFor, type SavedCalc } from '@/lib/hydrocore/fromCalc'
 import type { units } from '@/lib/hydrocore/settings'
 
@@ -39,7 +39,7 @@ export function Opt({ value, start, label, onChange, open, min = 0, max }: { val
 }
 
 /** What the unit does, as an engineer would give it. */
-export function UnitSettings({ unit, components, fmt, onChange }: { unit: Unit; components: string[]; fmt: Fmt; onChange: (u: Unit) => void }) {
+export function UnitSettings({ unit, components, fmt, onChange, onAdd }: { unit: Unit; components: string[]; fmt: Fmt; onChange: (u: Unit) => void; onAdd: (c: string) => void }) {
   const pars = parsOf(unit), { U } = fmt, acid = acidOf(components), open = assumedOf(unit, components)
   const isOpen = (p: Par, c?: string) => open.some((q) => q.p.k === p.k && q.c === c)
   const set = (key: string, v: number | undefined) => { const par = { ...unit.par }; if (v === undefined) delete par[key]; else par[key] = v; onChange({ ...unit, par: Object.keys(par).length ? par : undefined }) }
@@ -69,7 +69,9 @@ export function UnitSettings({ unit, components, fmt, onChange }: { unit: Unit; 
                 </label>
               ))}
             </div>
+            {list.length === 0 && <p className="text-[11px] leading-relaxed text-slate-500">No metals yet. Add them in a feed: right-click it.</p>}
             {p.hint && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{p.hint}</p>}
+            {p.k === 'hold' && <div className="mt-2"><AddComponent have={components} all={components} label="+ Hold another component, such as an acid" onAdd={onAdd} /></div>}
           </fieldset>
         )
       })}
@@ -170,14 +172,51 @@ function Ions({ p, components, num }: { p: NonNullable<StreamResult['ph']>; comp
   )
 }
 
-/** Composition of a feed: liquid and solids, or a gas. */
-export function FeedPhases({ feed: f, gas, components, fmt, onChange }: { feed: Feed; gas: boolean; components: string[]; fmt: Fmt; onChange: (f: Feed) => void }) {
-  const { U } = fmt, [more, setMore] = useState(Object.values(f.addMass ?? {}).some((v) => v > 0))
-  const put = (k: 'conc' | 'grade' | 'addMass', c: string, v: number) => onChange({ ...f, [k]: { ...(f[k] ?? {}), [c]: v } })
+const PICK: [string, string[]][] = [
+  ['Metals', ['Cu', 'Ni', 'Co', 'Mn', 'Li', 'Zn', 'Fe', 'Al', 'Ag', 'Au', 'Mg', 'Ca', 'Nd', 'Pr', 'Dy', 'Tb', 'La', 'Ce']],
+  ['Acids and reagents', ['H2SO4', 'HCl', 'HNO3', 'NaOH', 'H2O2', 'NH3', 'Na2CO3', 'NaHS', 'SO2']],
+  ['Ions', ['SO4', 'Cl', 'NO3', 'F', 'CO3', 'PO4', 'Na', 'K']],
+]
+/** Adds a metal, reagent or ion: one the flowsheet has already, a usual one, or any name. */
+export function AddComponent({ have, all, onAdd, label = '+ Add metal, reagent or ion' }: { have: string[]; all: string[]; onAdd: (c: string) => void; label?: string }) {
+  const [open, setOpen] = useState(false), [txt, setTxt] = useState(''), full = all.length >= MAX_COMPONENTS
+  const add = (v: string) => {
+    const t = v.trim().slice(0, 24)
+    if (!t) return
+    // One spelling for each component, however it is typed
+    const known = [...all, ...PICK.flatMap(([, l]) => l)], c = known.find((x) => x === t) ?? known.find((x) => x.toLowerCase() === t.toLowerCase()) ?? t
+    if (have.includes(c) || (full && !all.includes(c))) return
+    onAdd(c); setTxt('')
+  }
+  const chip = (c: string, own = false) => <button key={c} type="button" disabled={full && !own} onClick={() => add(c)} className={`h-7 rounded-full border px-2.5 text-xs hover:bg-white/5 disabled:opacity-40 ${own ? 'border-[#93D419] text-white' : 'border-[#1f2b45] text-slate-300'}`}>{c}</button>
+  const mine = all.filter((c) => !have.includes(c))
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="h-8 w-full rounded-md border border-dashed border-slate-400/60 text-xs font-semibold text-slate-200 hover:bg-white/5">{label}</button>
+  return (
+    <div role="group" aria-label="Add a component" className="flex flex-col gap-2 rounded-md bg-[#111c33] p-2.5">
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); add(txt) }}>
+        <input autoFocus value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="Any name, e.g. Ga" aria-label="Component name" className="h-8 min-w-0 flex-1 rounded-md border border-[#1f2b45] bg-[#0b1220] px-2 text-sm text-white focus:border-[#93D419] focus:outline-none" />
+        <button type="submit" className="h-8 rounded-md bg-[#93D419] px-3 text-xs font-bold text-[#0b1220]">Add</button>
+        <button type="button" onClick={() => setOpen(false)} className="h-8 rounded-md px-2 text-xs text-slate-400 hover:text-white">Done</button>
+      </form>
+      {mine.length > 0 && <div><div className="mb-1 text-[11px] text-slate-500">Already in this flowsheet</div><div className="flex flex-wrap gap-1.5">{mine.map((c) => chip(c, true))}</div></div>}
+      {PICK.map(([t, l]) => { const rest = l.filter((c) => !all.includes(c)); return rest.length > 0 && <div key={t}><div className="mb-1 text-[11px] text-slate-500">{t}</div><div className="flex flex-wrap gap-1.5">{rest.map((c) => chip(c))}</div></div> })}
+      {full && <p className="text-[11px] text-amber-300">A flowsheet follows up to {MAX_COMPONENTS} components. Remove one that you do not need.</p>}
+    </div>
+  )
+}
+
+/** What a feed brings: liquid and solids, or a gas, with its own metals, reagents and ions. */
+export function FeedPhases({ feed: f, equip, components: all, fmt, onChange, onDrop }: { feed: Feed; equip?: string; components: string[]; fmt: Fmt; onChange: (f: Feed, add?: string) => void; onDrop: (c: string) => void }) {
+  const gas = equip === 'gas_feed', { U } = fmt, [more, setMore] = useState(Object.values(f.addMass ?? {}).some((v) => v > 0)), [added, setAdded] = useState<string[]>([])
+  // Only what this feed brings; the others are one click away
+  const components = all.filter((c) => (f.conc[c] ?? 0) > 0 || (f.grade?.[c] ?? 0) > 0 || (f.addMass?.[c] ?? 0) > 0 || added.includes(c))
+  const put = (k: 'conc' | 'grade' | 'addMass', c: string, v: number) => { setAdded((l) => (l.includes(c) ? l : [...l, c])); onChange({ ...f, [k]: { ...(f[k] ?? {}), [c]: v } }) }
   const line = (label: string, unit: string, value: number, set: (v: number) => void, start = 0, min = 0, max?: number) => (
     <label key={label} className="grid grid-cols-[1fr_96px] items-center gap-3 text-xs text-slate-300"><span>{label}<span className="text-slate-500">, {unit}</span></span><Opt label={`${label} ${unit}`} value={value === start ? (start === 25 ? undefined : value || undefined) : value} start={start} min={min} max={max} onChange={(v) => set(v ?? start)} /></label>
   )
   const temp = line('Temperature', '°C', f.T ?? 25, (v) => onChange({ ...f, T: v }), 25, -20, 2000)
+  const drop = (c: string) => <button key={`${c}x`} type="button" aria-label={`Remove ${c}`} title="Take it out of this feed. When no other feed or tank has it, it also leaves the flowsheet." onClick={() => { setAdded((l) => l.filter((x) => x !== c)); onDrop(c) }} className="h-6 w-6 rounded text-slate-400 hover:bg-white/10 hover:text-red-300">×</button>
+  const picker = <AddComponent have={components} all={all} onAdd={(c) => { setAdded((l) => [...l, c]); if (!all.includes(c)) onChange(f, c) }} />
   if (gas) {
     const g = { ...f, gas: f.gas ?? 0, steam: f.steam ?? 0 }
     return (
@@ -185,30 +224,45 @@ export function FeedPhases({ feed: f, gas, components, fmt, onChange }: { feed: 
         {line('Dry gas', 'kg/h', g.gas, (v) => onChange({ ...g, gas: v }))}
         {line('Steam', 'kg/h', g.steam, (v) => onChange({ ...g, steam: v }))}
         {temp}
-        {components.map((c) => line(`${c} carried`, U.massUnit, r6(U.massOut(f.addMass?.[c] ?? 0)), (v) => onChange({ ...g, addMass: { ...f.addMass, [c]: U.massIn(v) } })))}
+        {components.map((c) => <div key={c} className="flex items-center gap-1"><div className="flex-1">{line(`${c} carried`, U.massUnit, r6(U.massOut(f.addMass?.[c] ?? 0)), (v) => put('addMass', c, U.massIn(v)))}</div>{drop(c)}</div>)}
+        {picker}
       </div>
     )
   }
-  const org = f.liquid === 'org', cols = org ? 'grid-cols-[1fr_84px]' : more ? 'grid-cols-[1fr_72px_72px_72px]' : 'grid-cols-[1fr_84px_84px]'
+  const org = f.liquid === 'org', cols = org ? 'grid-cols-[1fr_84px_24px]' : more ? 'grid-cols-[1fr_64px_64px_64px_24px]' : 'grid-cols-[1fr_78px_78px_24px]'
   return (
     <div className={`${box} flex flex-col gap-2.5`}>
-      <div role="group" aria-label="Liquid" className="grid grid-cols-2 gap-1 rounded-md bg-[#111c33] p-1 text-xs font-semibold">
-        {([['aq', 'Aqueous'], ['org', 'Organic']] as const).map(([v, t]) => <button key={v} type="button" aria-pressed={org === (v === 'org')} onClick={() => onChange({ ...f, liquid: v })} className={`h-7 rounded ${org === (v === 'org') ? 'bg-[#1a2744] text-white' : 'text-slate-400 hover:text-white'}`}>{t}</button>)}
-      </div>
+      {equip === 'reagent' ? (
+        <div>
+          <div className="mb-1.5 text-[11px] text-slate-500">Usual strengths</div>
+          <div className="flex flex-wrap gap-1.5">{REAGENTS.map((q) => { const on = f.conc[q.c] === q.gl; return <button key={q.label} type="button" aria-pressed={on} disabled={!all.includes(q.c) && all.length >= MAX_COMPONENTS} onClick={() => { setAdded([q.c]); onChange({ ...f, liquid: 'aq', conc: { ...Object.fromEntries(all.map((c) => [c, 0])), [q.c]: q.gl } }, all.includes(q.c) ? undefined : q.c) }} className={`h-7 rounded-full border px-2.5 text-xs disabled:opacity-40 ${on ? 'border-[#93D419] text-white' : 'border-[#1f2b45] text-slate-300 hover:bg-white/5'}`}>{q.label}</button> })}</div>
+        </div>
+      ) : equip !== 'water' && (
+        <div role="group" aria-label="Liquid" className="grid grid-cols-2 gap-1 rounded-md bg-[#111c33] p-1 text-xs font-semibold">
+          {([['aq', 'Aqueous'], ['org', 'Organic']] as const).map(([v, t]) => <button key={v} type="button" aria-pressed={org === (v === 'org')} onClick={() => onChange({ ...f, liquid: v })} className={`h-7 rounded ${org === (v === 'org') ? 'bg-[#1a2744] text-white' : 'text-slate-400 hover:text-white'}`}>{t}</button>)}
+        </div>
+      )}
       {line('Liquid', U.flowUnit, r6(U.flowOut(f.flow)), (v) => onChange({ ...f, flow: U.flowIn(v) }))}
       {!org && line('Dry solids', 't/h', f.solids ?? 0, (v) => onChange({ ...f, solids: v }))}
       {temp}
-      <div className={`grid ${cols} items-center gap-2 border-t border-[#1f2b45] pt-2.5 text-xs text-slate-300`}>
-        <span className="text-[11px] text-slate-500">Component</span><span className="text-right text-[11px] text-slate-500">g/L</span>{!org && <span className="text-right text-[11px] text-slate-500">% of solids</span>}{!org && more && <span className="text-right text-[11px] text-slate-500">+ {U.massUnit}</span>}
-        {components.map((c) => [
-          <span key={c} className="truncate" title={c}>{c}</span>,
-          <Opt key={`${c}g`} label={`${c} g/L`} value={f.conc[c] || undefined} start={0} onChange={(v) => put('conc', c, v ?? 0)} />,
-          !org && <Opt key={`${c}s`} label={`${c} % of solids`} value={f.grade?.[c] || undefined} start={0} max={100} onChange={(v) => put('grade', c, v ?? 0)} />,
-          !org && more && <Opt key={`${c}m`} label={`${c} added ${U.massUnit}`} value={f.addMass?.[c] ? r6(U.massOut(f.addMass[c])) : undefined} start={0} onChange={(v) => put('addMass', c, U.massIn(v ?? 0))} />,
-        ])}
+      <div className="flex flex-col gap-2 border-t border-[#1f2b45] pt-2.5">
+        <div className="text-xs font-semibold text-slate-200">Metals, reagents and ions</div>
+        {components.length === 0 ? <p className="text-[11px] leading-relaxed text-slate-500">{equip === 'water' ? 'Clean water. Add a component if it brings something.' : 'Nothing yet. Add what this feed brings; the balance follows it through the plant.'}</p> : (
+          <div className={`grid ${cols} items-center gap-2 text-xs text-slate-300`}>
+            <span className="text-[11px] text-slate-500">Component</span><span className="text-right text-[11px] text-slate-500">g/L</span>{!org && <span className="text-right text-[11px] text-slate-500">% of solids</span>}{!org && more && <span className="text-right text-[11px] text-slate-500">+ {U.massUnit}</span>}<span />
+            {components.map((c) => [
+              <span key={c} className="truncate" title={c}>{c}</span>,
+              <Opt key={`${c}g`} label={`${c} g/L`} value={f.conc[c] || undefined} start={0} onChange={(v) => put('conc', c, v ?? 0)} />,
+              !org && <Opt key={`${c}s`} label={`${c} % of solids`} value={f.grade?.[c] || undefined} start={0} max={100} onChange={(v) => put('grade', c, v ?? 0)} />,
+              !org && more && <Opt key={`${c}m`} label={`${c} added ${U.massUnit}`} value={f.addMass?.[c] ? r6(U.massOut(f.addMass[c])) : undefined} start={0} onChange={(v) => put('addMass', c, U.massIn(v ?? 0))} />,
+              drop(c),
+            ])}
+          </div>
+        )}
+        {picker}
       </div>
       {!org && f.flow > 0 && components.filter(isAnion).map((a) => <button key={a} type="button" onClick={() => put('conc', a, r6(anionFor(f.conc, components, a)))} className="self-start text-[11px] text-[#38bdf8] hover:underline">Set {a} to balance the metals</button>)}
-      {!org && !more && <button type="button" onClick={() => setMore(true)} className="self-start text-[11px] text-[#38bdf8] hover:underline">Add a dissolved mass without volume</button>}
+      {!org && !more && components.length > 0 && <button type="button" onClick={() => setMore(true)} className="self-start text-[11px] text-[#38bdf8] hover:underline">Add a dissolved mass without volume</button>}
     </div>
   )
 }

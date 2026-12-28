@@ -37,8 +37,6 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter()
   const [name, setName] = useState('')
   const [info, setInfo] = useState<ProjectInfo>(emptyInfo())
-  const [components, setComponents] = useState<string[]>(['Cu', 'H2SO4'])
-  const [add, setAdd] = useState('')
   const [template, setTemplate] = useState('blank')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -58,8 +56,6 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
           hoursPerYear: st.defaultHours || i.hoursPerYear,
           commodity: i.commodity || st.defaultCommodity || '',
         }))
-        const c = COMMODITIES.find((x) => x.id === st.defaultCommodity)
-        if (c) setComponents((cur) => (cur.join() === 'Cu,H2SO4' ? c.components : cur))
       })
       .catch(() => {})
     return () => { off = true }
@@ -79,18 +75,6 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
 
   const set = <K extends keyof ProjectInfo>(k: K, v: ProjectInfo[K]) => setInfo((i) => ({ ...i, [k]: v }))
 
-  function pickCommodity(id: string) {
-    set('commodity', id)
-    const c = COMMODITIES.find((x) => x.id === id)
-    if (c) setComponents(c.components)
-  }
-
-  function addComponent() {
-    const v = add.trim().slice(0, 24)
-    if (v && !components.includes(v) && components.length < 16) setComponents([...components, v])
-    setAdd('')
-  }
-
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!name.trim()) {
@@ -103,7 +87,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
     const res = await fetch('/api/hydrocore/projects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, template, info, components }),
+      body: JSON.stringify({ name, template, info }),
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) {
@@ -172,7 +156,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
             <legend className="mb-3 text-[11px] font-bold tracking-widest text-[#93D419]">PROCESS &amp; DESIGN BASIS</legend>
             <div>
               <label htmlFor="np-comm" className={label}>Commodity / process</label>
-              <select id="np-comm" value={info.commodity} onChange={(e) => pickCommodity(e.target.value)} className={field}>
+              <select id="np-comm" value={info.commodity} onChange={(e) => set('commodity', e.target.value)} className={field}>
                 <option value="">Select…</option>
                 {COMMODITIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
               </select>
@@ -210,28 +194,6 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
               </p>
             </div>
             <div className="sm:col-span-2">
-              <span className={label}>Components tracked</span>
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#1f2b45] bg-[#0b1220] p-2">
-                {components.map((c) => (
-                  <span key={c} className="flex items-center gap-1 rounded-full border border-[#1f2b45] bg-[#111c33] py-0.5 pl-3 pr-1 text-sm text-white">
-                    {c}
-                    <button type="button" aria-label={`Remove ${c}`} disabled={components.length <= 1} onClick={() => setComponents(components.filter((x) => x !== c))} className="rounded-full px-1.5 text-slate-500 hover:text-red-300 disabled:opacity-30">×</button>
-                  </span>
-                ))}
-                <input
-                  value={add}
-                  onChange={(e) => setAdd(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addComponent() } }}
-                  onBlur={addComponent}
-                  placeholder={components.length < 16 ? 'Add, e.g. Fe' : 'Max 16'}
-                  disabled={components.length >= 12}
-                  aria-label="Add component"
-                  className="h-7 min-w-[110px] flex-1 bg-transparent px-1 text-sm text-white placeholder:text-slate-500 focus:outline-none"
-                />
-              </div>
-              <p className="mt-1 text-[11px] text-slate-500">Species carried in every stream (g/L and kg/h). Picking a commodity suggests a set; edit it freely.</p>
-            </div>
-            <div className="sm:col-span-2">
               <label htmlFor="np-desc" className={label}>Description / scope</label>
               <textarea
                 id="np-desc"
@@ -249,8 +211,8 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
             <legend className="mb-3 text-[11px] font-bold tracking-widest text-[#93D419]">START FROM</legend>
             <div className="grid gap-3 sm:grid-cols-2">
               {([
-                ['blank', 'Blank flowsheet', 'Empty canvas with the components above.'],
-                ...TEMPLATES.map((t) => [t.id, t.title, `${t.text} Brings its own components.`]),
+                ['blank', 'Blank flowsheet', 'Empty canvas. You add metals and reagents in the feeds.'],
+                ...TEMPLATES.map((t) => [t.id, t.title, `${t.text}`]),
               ]).map(([v, t, d]) => (
                 <label key={v} className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${template === v ? 'border-[#93D419] bg-[#93D419]/5' : 'border-[#1f2b45] hover:bg-white/5'}`}>
                   <input type="radio" name="np-template" value={v} checked={template === v} onChange={() => setTemplate(v)} className="mt-1 accent-[#93D419]" />

@@ -6,7 +6,7 @@ import { streamPhases } from '../lib/hydrocore/flowLines'
 import { ccd } from '../lib/hydrocore/ccd'
 import { TEMPLATES } from '../lib/hydrocore/templates'
 import { anionFor, ionBalance, recyclesOf } from '../lib/hydrocore/balance'
-import { anionName, parsOf } from '../lib/hydrocore/unitPars'
+import { anionName, assumedOf, parsOf } from '../lib/hydrocore/unitPars'
 
 const near = (a: number, b: number, tol = 1e-6, what = '') => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${what} got ${a}, expected ${b}`)
 /** Units as [id, equipment, settings or feed]; streams as 'from.port>to'. */
@@ -170,6 +170,18 @@ test('every unit closes with a feed of all phases', () => {
     // Heat closes too: what enters plus the duty leaves
     parsOf({ type: e.type, equip: e.id }).forEach((p) => assert.ok(p.label && (p.d === undefined || typeof p.d === 'function' || p.d <= (p.max ?? 1e9)), p.k))
   }
+})
+
+test('a flowsheet without components yet still balances its flows', () => {
+  const fs = sanitizeFlowsheet(plant([], [['f', 'water', { flow: 10, conc: {} }], ['m', 'mix_tank'], ['s', 'splitter', { sh: 50 }]], ['f>m', 'm>s', 's.0>m', 's.1>']))
+  assert.deepEqual(fs.components, []); near(closes(fs).streams.s1.flow, 10)
+})
+
+test('reagents and sodium are not taken for metals', () => {
+  const comps = ['Cu', 'NaOH', 'H2O2', 'Na', 'H2SO4']
+  const fs = plant(comps, [['f', 'feed', { flow: 10, conc: { Cu: 5, NaOH: 1, H2O2: 2, Na: 3 } }], ['o', 'feed', { flow: 10, conc: {}, liquid: 'org' }], ['x', 'ms_extract']], ['f>x', 'o>x', 'x.0>', 'x.1>'])
+  const r = closes(fs); assert.deepEqual(r.streams.x0.ph!.m.org.map((v) => v > 0), [true, false, false, false, false])
+  assert.deepEqual(assumedOf(fs.units[2], comps).map((q) => q.c), ['Cu'])
 })
 
 test('old projects keep their method and their figures', () => {

@@ -17,7 +17,6 @@ import { toolVersion } from '@/lib/hydrocore/tools'
 import HowTo from '../../help/HowTo'
 import { Compare, FeedPhases, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
 import { printReport, workbook } from './report'
-import { anionName } from '@/lib/hydrocore/unitPars'
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges, unitPorts } from '@/lib/hydrocore/unitIcons'
 
 const UW = 150
@@ -855,13 +854,15 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                 components={fs.components}
                 streams={fs.streams}
                 result={result.streams}
+                onFeed={(feed, add) => update((f) => { const g = add ? withComponent(f, add) : f; return { ...g, units: g.units.map((x) => (x.id === selUnit.id ? { ...x, feed: { ...feed, conc: { ...x.feed?.conc, ...feed.conc } } } : x)) } })}
+                onDrop={(c) => update((f) => dropFromFeed(f, selUnit.id, c))}
                 onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))}
                 onDelete={removeSelected}
               />
             ) : <UnitPanel
               unit={selUnit}
               components={fs.components}
-              body={v2 ? <><UnitSettings key={selUnit.id} unit={selUnit} components={fs.components} fmt={fmt} onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))} /><UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} /></> : undefined}
+              body={v2 ? <><UnitSettings key={selUnit.id} unit={selUnit} components={fs.components} fmt={fmt} onAdd={(c) => update((f) => withComponent(f, c))} onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))} /><UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} /></> : undefined}
               onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))}
               inputs={<UnitInputs
                 key={selUnit.id}
@@ -974,6 +975,15 @@ function syncComponents(f: Flowsheet, components: string[]): Flowsheet {
     })),
     streams: f.streams.map((s) => (s.feed ? { ...s, feed: { ...s.feed, conc: fill(s.feed.conc, 0), addMass: fill(s.feed.addMass, 0) } } : s)),
   }
+}
+
+const withComponent = (f: Flowsheet, c: string): Flowsheet => (f.components.includes(c) || f.components.length >= MAX_COMPONENTS ? f : syncComponents(f, [...f.components, c]))
+/** Takes a component out of a feed, and out of the flowsheet when no other feed or tank has it. */
+function dropFromFeed(f: Flowsheet, id: string, c: string): Flowsheet {
+  const off = (m?: Record<string, number>) => (m ? { ...m, [c]: 0 } : m)
+  const g: Flowsheet = { ...f, units: f.units.map((u) => (u.id === id && u.feed ? { ...u, feed: { ...u.feed, conc: { ...u.feed.conc, [c]: 0 }, addMass: off(u.feed.addMass), ...(u.feed.grade ? { grade: off(u.feed.grade) } : {}) } } : u)) }
+  const has = (q?: Feed) => !!q && ((q.conc[c] ?? 0) > 0 || (q.grade?.[c] ?? 0) > 0 || (q.addMass?.[c] ?? 0) > 0)
+  return g.units.some((u) => has(u.feed) || u.par?.[`hold:${c}`] !== undefined) || g.streams.some((x) => has(x.feed)) ? g : syncComponents(g, g.components.filter((x) => x !== c))
 }
 
 const field = 'h-9 w-full rounded-md border border-[#1f2b45] bg-[#0b1220] px-2.5 text-sm text-white focus:border-[#93D419] focus:outline-none'
@@ -1213,9 +1223,10 @@ function FeedFields({ feed: f, components, onChange }: { feed: Feed; components:
   )
 }
 
-function TerminalPanel({ v2, dens, unit, components, streams, result, onChange, onDelete }: {
+function TerminalPanel({ v2, dens, unit, components, streams, result, onFeed, onDrop, onChange, onDelete }: {
   v2: boolean; dens: typeof DENS
   unit: Unit; components: string[]; streams: Stream[]; result: Record<string, StreamResult>
+  onFeed: (f: Feed, add?: string) => void; onDrop: (c: string) => void
   onChange: (u: Unit) => void; onDelete: () => void
 }) {
   const isFeed = unit.type === 'feed'
@@ -1244,7 +1255,7 @@ function TerminalPanel({ v2, dens, unit, components, streams, result, onChange, 
       {isFeed ? (
         <>
           <p className="text-xs leading-relaxed text-slate-500">A stream entering the plant. Drag from its outlet dot to the unit it feeds.</p>
-          {v2 ? <FeedPhases key={unit.id} feed={unit.feed ?? { flow: 0, conc: {} }} gas={unit.equip === 'gas_feed'} components={components} fmt={{ num, U }} onChange={(feed) => onChange({ ...unit, feed })} /> : <FeedFields feed={unit.feed ?? { flow: 0, conc: {}, addMass: {} }} components={components} onChange={(feed) => onChange({ ...unit, feed })} />}
+          {v2 ? <FeedPhases key={unit.id} feed={unit.feed ?? { flow: 0, conc: {} }} equip={unit.equip} components={components} fmt={{ num, U }} onChange={onFeed} onDrop={onDrop} /> : <FeedFields feed={unit.feed ?? { flow: 0, conc: {}, addMass: {} }} components={components} onChange={(feed) => onChange({ ...unit, feed })} />}
         </>
       ) : (
         <>
@@ -1310,7 +1321,7 @@ function ProjectPanel({ components, onChange, info: info0, onInfo, dens, onDens 
           <p className="mt-1 text-[11px] leading-relaxed text-slate-500">Used for % solids, evaporation and heat.</p>
         </fieldset>
       )}
-      <div>
+      {!dens && <div>
         <div className="mb-2 text-sm font-semibold text-white">Components</div>
         <p className="mb-3 text-xs leading-relaxed text-slate-500">Species tracked in every stream, as g/L in solution and {U.massUnit}. Flow is in {U.flowUnit}.</p>
         <ul className="flex flex-wrap gap-2">
@@ -1325,14 +1336,7 @@ function ProjectPanel({ components, onChange, info: info0, onInfo, dens, onDens 
           <input value={add} onChange={(e) => setAdd(e.target.value)} placeholder="e.g. Fe, Ni, Co" aria-label="Add component" className={field} />
           <button type="submit" className="h-9 shrink-0 rounded-md bg-[#93D419] px-3 text-sm font-bold text-[#0b1220]">Add</button>
         </form>
-        {dens && (
-          <div className="mt-3 border-t border-[#1f2b45] pt-3">
-            <div className="text-xs font-semibold text-slate-200">Ions, when you need them</div>
-            <div className="mt-2 flex flex-wrap gap-1.5">{['SO4', 'Cl', 'NO3', 'F', 'CO3', 'PO4', 'Na', 'Ca', 'Mg', 'K'].filter((c) => !components.some((x) => x === c || anionName(x) === c)).map((c) => <button key={c} type="button" disabled={components.length >= MAX_COMPONENTS} onClick={() => onChange([...components, c])} className="h-7 rounded-full border border-dashed border-slate-400/60 px-2.5 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-40">+ {c}</button>)}</div>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">SO4 and Cl are the ions held by metals; the free acid stays H2SO4 or HCl. Reactions move them between the two, and each stream shows its ion balance.</p>
-          </div>
-        )}
-      </div>
+      </div>}
       {!dens && <div className="rounded-lg border border-[#1f2b45] p-3 text-xs leading-relaxed text-slate-400">
         <div className="mb-1 font-semibold text-slate-200">How the balance works</div>
         Each unit mixes everything that enters it and sends the share you set of the flow and of each component to each outlet.
