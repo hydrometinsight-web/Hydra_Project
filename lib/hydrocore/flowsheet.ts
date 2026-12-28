@@ -10,6 +10,7 @@ import { sanitizeInfo, type ProjectInfo } from './projectInfo'
 export type UnitType =
   | 'feed' | 'product' | 'storage' | 'size_red' | 'conc' | 'magsep' | 'thermal' | 'leach' | 'thickener' | 'filter' | 'cyclone' | 'screen' | 'sx_extract' | 'sx_scrub' | 'sx_strip'
   | 'ix' | 'precip' | 'crystal' | 'ew' | 'mixer' | 'splitter'
+  | 'pass' | 'evap' | 'membrane' | 'ed' | 'gasclean' | 'dust' | 'condense' | 'flash' | 'smelt' | 'orgsep' | 'crud' | 'adsorb' | 'cil' | 'elute' | 'er'
 
 export type UnitSpec = { label: string; color: string; outlets: string[]; hint: string }
 
@@ -34,6 +35,21 @@ export const UNIT_TYPES: Record<UnitType, UnitSpec> = {
   crystal: { label: 'Crystalliser', color: '#f472b6', outlets: ['Mother liquor', 'Crystals'], hint: 'Salt product such as NiSO4 or CoSO4.' },
   ew: { label: 'Electrowinning', color: '#93D419', outlets: ['Spent electrolyte', 'Cathode'], hint: 'Metal leaves as cathode.' },
   mixer: { label: 'Mixer', color: '#64748b', outlets: ['Out'], hint: 'Combines streams.' },
+  pass: { label: 'Transfer', color: '#64748b', outlets: ['Out'], hint: 'Moves, heats or cools a stream; the mass balance does not change.' },
+  evap: { label: 'Evaporation', color: '#f472b6', outlets: ['Concentrate', 'Vapour'], hint: 'Water leaves as vapour and the salts stay in the concentrate.' },
+  membrane: { label: 'Membrane', color: '#22d3ee', outlets: ['Permeate', 'Concentrate'], hint: 'Set the recovery as the flow to permeate, and the passage of each component.' },
+  ed: { label: 'Electrodialysis', color: '#a78bfa', outlets: ['Acid', 'Base', 'Depleted salt'], hint: 'Splits a salt into its acid and base. Water for the acid and base loops enters as a feed.' },
+  gasclean: { label: 'Gas cleaning', color: '#94a3b8', outlets: ['Clean gas', 'Scrub liquor'], hint: 'Fumes and mist go into a liquor; the scrubbing solution enters as a feed.' },
+  dust: { label: 'Dust collection', color: '#94a3b8', outlets: ['Clean gas', 'Dust'], hint: 'Takes dust out of a dry gas.' },
+  condense: { label: 'Condenser', color: '#38bdf8', outlets: ['Condensate', 'Vent gas'], hint: 'Vapour turns to liquid; what does not condense leaves as vent gas.' },
+  flash: { label: 'Pressure let-down', color: '#f59e0b', outlets: ['Slurry', 'Flash steam'], hint: 'Hot slurry drops in pressure and part of its water leaves as steam.' },
+  smelt: { label: 'Melting furnace', color: '#ef4444', outlets: ['Metal', 'Slag / dross'], hint: 'Melts metal and separates the slag.' },
+  orgsep: { label: 'Organic removal', color: '#38bdf8', outlets: ['Clean aqueous', 'Recovered organic'], hint: 'Takes entrained organic out of an aqueous stream.' },
+  crud: { label: 'Crud treatment', color: '#38bdf8', outlets: ['Clean organic', 'Aqueous', 'Solids'], hint: 'Separates crud into organic, aqueous and solids.' },
+  adsorb: { label: 'Adsorption', color: '#a78bfa', outlets: ['Barren solution', 'Loaded carbon'], hint: 'Metal loads onto activated carbon; fresh carbon enters as a feed.' },
+  cil: { label: 'Leach with adsorption', color: '#f59e0b', outlets: ['Barren slurry', 'Loaded carbon'], hint: 'Leaching and loading onto carbon in the same tanks.' },
+  elute: { label: 'Elution', color: '#a78bfa', outlets: ['Eluate', 'Stripped resin / carbon'], hint: 'Washes the metal off loaded resin or carbon; the eluant enters as a feed.' },
+  er: { label: 'Electrorefining', color: '#93D419', outlets: ['Electrolyte', 'Cathode', 'Anode slimes'], hint: 'Anodes dissolve, pure metal plates and the noble metals drop as slimes.' },
   splitter: { label: 'Splitter', color: '#64748b', outlets: ['A', 'B'], hint: 'Divides one stream in two.' },
 }
 
@@ -43,7 +59,7 @@ export type Equipment = { id: string; label: string; type: UnitType; category: s
 export const CATEGORIES = [
   'Inputs & outputs', 'Storage & handling', 'Comminution', 'Classification', 'Flotation', 'Gravity & magnetic',
   'Thermal treatment', 'Leaching', 'Solid-liquid separation', 'Filtration', 'Solvent extraction', 'Ion exchange',
-  'Precipitation & crystallisation', 'Electrometallurgy', 'Mixing & splitting',
+  'Precipitation & crystallisation', 'Electrometallurgy', 'Water & membranes', 'Heat & gas', 'Mixing & splitting',
 ] as const
 
 const E = (category: string, type: UnitType, list: [string, string, string][]): Equipment[] =>
@@ -55,11 +71,13 @@ export const EQUIPMENT: Equipment[] = [
     ['ore_feed', 'Run-of-mine ore', 'Ore as delivered from the mine, before crushing.'],
     ['reagent', 'Reagent addition', 'Acid, base, oxidant, collector or flocculant dosing.'],
     ['water', 'Water / wash feed', 'Process water, wash water or make-up water.'],
+    ['gas_feed', 'Gas / steam feed', 'Oxygen, air, SO2, H2S, ammonia or live steam.'],
   ]),
   ...E('Inputs & outputs', 'product', [
     ['product', 'Product (output)', 'A saleable product or a stream sent to the next plant.'],
     ['residue', 'Residue / tailings', 'Solids sent to the tailings storage facility.'],
     ['bleed_out', 'Bleed / effluent', 'Solution bled to control impurities, or treated effluent.'],
+    ['offgas_out', 'Off-gas / vapour', 'Cleaned gas to the stack, or vapour lost to air.'],
   ]),
   ...E('Storage & handling', 'storage', [
     ['stockpile', 'Stockpile', 'Coarse ore or concentrate stockpile.'],
@@ -68,22 +86,30 @@ export const EQUIPMENT: Equipment[] = [
     ['storage_tank', 'Storage tank', 'Solution or slurry holding tank.'],
     ['pond', 'Pond', 'PLS, raffinate or event pond.'],
   ]),
+  ...E('Storage & handling', 'pass', [
+    ['pump', 'Pump', 'Moves solution or slurry; no change to the balance.'],
+  ]),
   ...E('Comminution', 'size_red', [
     ['jaw_crusher', 'Jaw crusher', 'Primary crushing of run-of-mine ore.'],
     ['gyratory_crusher', 'Gyratory crusher', 'High-capacity primary crushing.'],
     ['cone_crusher', 'Cone crusher', 'Secondary and tertiary crushing.'],
+    ['impact_crusher', 'Impact crusher', 'Fines and shaped product from softer or less abrasive rock.'],
     ['hpgr', 'HPGR', 'High-pressure grinding rolls; micro-cracks aid later leaching.'],
     ['sag_mill', 'SAG mill', 'Semi-autogenous grinding of crushed ore.'],
     ['ball_mill', 'Ball mill', 'Fine grinding, usually in closed circuit with cyclones.'],
     ['rod_mill', 'Rod mill', 'Coarse grinding with a narrow size distribution.'],
     ['regrind_mill', 'Regrind / stirred mill', 'Fine regrinding of concentrate before cleaning or leaching.'],
+    ['scrubber_drum', 'Washing / attrition scrubber', 'Breaks up clay before screening, as in laterite and rare-earth ores.'],
+    ['shredder', 'Shredder', 'Cuts batteries, solar panels and electronic scrap before leaching.'],
   ]),
   ...E('Classification', 'cyclone', [
     ['hydrocyclone', 'Hydrocyclone', 'Splits slurry by size; fines to overflow.'],
+    ['spiral_classifier', 'Spiral classifier', 'Rakes sand up a trough while the fines overflow.'],
   ]),
   ...E('Classification', 'screen', [
     ['screen', 'Vibrating screen', 'Splits by particle size at the aperture.'],
     ['trommel', 'Trommel', 'Rotating screen at the mill discharge.'],
+    ['sieve_bend', 'Sieve bend', 'Fixed curved screen for fine wet separation; also resin and carbon screens.'],
   ]),
   ...E('Flotation', 'conc', [
     ['rougher', 'Rougher flotation cells', 'First flotation stage; recovers most of the mineral.'],
@@ -108,12 +134,28 @@ export const EQUIPMENT: Equipment[] = [
     ['roaster', 'Roaster', 'Oxidising or sulfating roast of concentrate.'],
     ['calciner', 'Calciner / kiln', 'Thermal decomposition, e.g. spodumene conversion.'],
     ['dryer', 'Dryer', 'Removes moisture from concentrate or product.'],
+    ['acid_bake', 'Acid bake kiln', 'Mixes and bakes concentrate with strong sulphuric acid, for rare earths or lithium.'],
+    ['spray_dryer', 'Spray dryer', 'Dries a solution or slurry straight to powder.'],
+    ['h2_furnace', 'Hydrogen reduction furnace', 'Reduces oxides or salts to metal powder with hydrogen.'],
+  ]),
+  ...E('Thermal treatment', 'smelt', [
+    ['smelt_furnace', 'Melting / smelting furnace', 'Melts precipitate, cement or cathode to metal, with a slag.'],
   ]),
   ...E('Leaching', 'leach', [
     ['agitated_leach', 'Agitated leach tank', 'Stirred tank leaching of ground ore or concentrate.'],
     ['autoclave', 'Autoclave (POX / HPAL)', 'Leaching at high temperature and pressure.'],
     ['heap_leach', 'Heap / dump leach', 'Solution percolates through stacked ore.'],
     ['vat_leach', 'Vat leach', 'Flooded leaching of coarse ore in vats.'],
+    ['bioleach', 'Bioleach tank', 'Aerated tank in which bacteria oxidise sulphides.'],
+  ]),
+  ...E('Leaching', 'mixer', [
+    ['agglomerator', 'Agglomeration drum', 'Binds fines with acid and water before heap leaching.'],
+  ]),
+  ...E('Leaching', 'flash', [
+    ['flash_vessel', 'Flash vessel', 'Lets the pressure of autoclave slurry down to atmosphere.'],
+  ]),
+  ...E('Leaching', 'cil', [
+    ['cil', 'CIL / CIP tank', 'Gold leaching with activated carbon in the slurry.'],
   ]),
   ...E('Solid-liquid separation', 'thickener', [
     ['thickener', 'Thickener', 'Settles solids to an underflow; clear overflow.'],
@@ -124,12 +166,14 @@ export const EQUIPMENT: Equipment[] = [
     ['filter_press', 'Filter press', 'Batch pressure filtration to a dry cake.'],
     ['belt_filter', 'Belt filter', 'Continuous vacuum filtration with cake washing.'],
     ['drum_filter', 'Vacuum drum filter', 'Continuous filtration on a rotating drum.'],
+    ['centrifuge', 'Centrifuge', 'Dewaters crystals or fine solids by spinning.'],
     ['candle_filter', 'Candle / pressure filter', 'Fine solids removal under pressure.'],
     ['polish_filter', 'Polishing filter', 'Removes traces of solids before SX, IX or EW.'],
   ]),
   ...E('Solvent extraction', 'sx_extract', [
     ['ms_extract', 'Mixer-settler, extraction', 'Metal transfers from aqueous to organic.'],
     ['column_extract', 'Pulsed column, extraction', 'Extraction in a column with pulsed mixing.'],
+    ['centrifugal_contactor', 'Centrifugal contactor', 'Very short contact time and small organic inventory.'],
   ]),
   ...E('Solvent extraction', 'sx_scrub', [
     ['ms_scrub', 'Mixer-settler, scrubbing', 'Washes co-extracted impurities off the loaded organic.'],
@@ -137,25 +181,70 @@ export const EQUIPMENT: Equipment[] = [
   ...E('Solvent extraction', 'sx_strip', [
     ['ms_strip', 'Mixer-settler, stripping', 'Metal transfers from organic back to a strong acid.'],
   ]),
-  ...E('Solvent extraction', 'splitter', [
+  ...E('Solvent extraction', 'orgsep', [
     ['coalescer', 'Coalescer / after-settler', 'Recovers entrained organic from aqueous streams.'],
+    ['carbon_filter', 'Activated carbon filter', 'Takes the last organic out of electrolyte or raffinate.'],
+  ]),
+  ...E('Solvent extraction', 'crud', [
+    ['tricanter', 'Crud centrifuge (tricanter)', 'Recovers organic from crud and rejects the solids.'],
   ]),
   ...E('Ion exchange', 'ix', [
-    ['ix_column', 'IX column, loading', 'Metal loads onto resin in a fixed bed.'],
+    ['ix_column', 'IX columns, load and elute', 'Fixed resin beds; loading and elution balanced as one block.'],
     ['ix_carousel', 'IX carousel (CIX)', 'Continuous ion exchange with rotating columns.'],
     ['rip', 'Resin-in-pulp', 'Resin contacts slurry directly, without filtration.'],
+  ]),
+  ...E('Ion exchange', 'adsorb', [
+    ['cic', 'Carbon columns (CIC)', 'Gold or molybdenum from clear solution onto activated carbon.'],
+  ]),
+  ...E('Ion exchange', 'elute', [
+    ['elution_column', 'Elution column', 'Separate elution of loaded resin or carbon.'],
   ]),
   ...E('Precipitation & crystallisation', 'precip', [
     ['precip_reactor', 'Precipitation reactor', 'Hydroxide, sulfide or carbonate precipitation.'],
     ['iron_removal', 'Iron / aluminium removal', 'Raises pH to drop Fe and Al before metal recovery.'],
+    ['sulfide_precip', 'Sulphide precipitation', 'Mixed sulphide or copper removal with H2S or NaHS.'],
+    ['neutralisation', 'Neutralisation', 'Lime or limestone treatment of acid and effluent, with gypsum.'],
     ['cementation', 'Cementation', 'Metal displacement, e.g. Cu onto scrap iron.'],
   ]),
   ...E('Precipitation & crystallisation', 'crystal', [
     ['crystalliser', 'Evaporative crystalliser', 'Salt product such as NiSO4, CoSO4 or Li2CO3.'],
+    ['cooling_crystalliser', 'Cooling crystalliser', 'Salts that drop on cooling, such as CuSO4 or Glauber salt.'],
+  ]),
+  ...E('Precipitation & crystallisation', 'evap', [
+    ['evaporator', 'Evaporator (MVR / multi-effect)', 'Concentrates a solution before crystallisation, or recovers water.'],
   ]),
   ...E('Electrometallurgy', 'ew', [
     ['ew_cell', 'Electrowinning cell', 'Plates metal from electrolyte onto cathodes.'],
+  ]),
+  ...E('Electrometallurgy', 'er', [
     ['er_cell', 'Electrorefining cell', 'Dissolves impure anodes and plates pure cathode.'],
+  ]),
+  ...E('Water & membranes', 'membrane', [
+    ['ro', 'Reverse osmosis', 'Clean water for reuse; salts stay in the concentrate.'],
+    ['nf', 'Nanofiltration', 'Lets acid and single-charge ions pass and holds back metals.'],
+  ]),
+  ...E('Water & membranes', 'ed', [
+    ['electrodialysis', 'Electrodialysis (salt splitting)', 'Turns sodium or lithium sulphate back into acid and base.'],
+  ]),
+  ...E('Water & membranes', 'evap', [
+    ['evap_pond', 'Evaporation pond', 'Solar evaporation of brine or effluent.'],
+  ]),
+  ...E('Heat & gas', 'pass', [
+    ['heat_exchanger', 'Heat exchanger', 'One side of the exchanger; add a second unit for the other stream.'],
+    ['heater', 'Heater / boiler', 'Heats a solution or raises steam.'],
+    ['blower', 'Blower / compressor', 'Air or oxygen to leaching, flotation or a furnace.'],
+  ]),
+  ...E('Heat & gas', 'evap', [
+    ['cooling_tower', 'Cooling tower', 'Cools a solution; part of the water evaporates.'],
+  ]),
+  ...E('Heat & gas', 'condense', [
+    ['condenser', 'Condenser', 'Recovers water or acid from vapour.'],
+  ]),
+  ...E('Heat & gas', 'gasclean', [
+    ['gas_scrubber', 'Gas scrubber', 'Washes HCl, SO2, Cl2, NOx or acid mist out of off-gas.'],
+  ]),
+  ...E('Heat & gas', 'dust', [
+    ['baghouse', 'Baghouse / dust collector', 'Dry dust from crushing, drying and furnaces.'],
   ]),
   ...E('Mixing & splitting', 'mixer', [
     ['mix_tank', 'Mix tank / pump box', 'Combines streams.'],
@@ -232,13 +321,17 @@ function cleanFeed(raw: unknown, components: string[]): Feed {
   }
 }
 
+/** Most units and streams a flowsheet can hold; the editor stops there, so nothing is dropped on saving. */
+export const MAX_UNITS = 200
+export const MAX_STREAMS = 600
+
 /** Cleans a flowsheet sent by a browser before it is stored. */
 export function sanitizeFlowsheet(raw: unknown): Flowsheet {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const components = Array.isArray(r.components)
     ? Array.from(new Set(r.components.map((c) => str(c, 24).trim()).filter(Boolean))).slice(0, 12)
     : ['Cu']
-  const units: Unit[] = (Array.isArray(r.units) ? r.units : []).slice(0, 60).flatMap((u0) => {
+  const units: Unit[] = (Array.isArray(r.units) ? r.units : []).slice(0, MAX_UNITS).flatMap((u0) => {
     const u = u0 as Record<string, unknown>
     const type = u.type as UnitType
     if (!UNIT_TYPES[type]) return []
@@ -257,7 +350,7 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
     }]
   })
   const ids = new Set(units.map((u) => u.id))
-  const streams: Stream[] = (Array.isArray(r.streams) ? r.streams : []).slice(0, 200).flatMap((s0) => {
+  const streams: Stream[] = (Array.isArray(r.streams) ? r.streams : []).slice(0, MAX_STREAMS).flatMap((s0) => {
     const s = s0 as Record<string, unknown>
     const f = s.from as { unit?: unknown; port?: unknown } | null
     const from = f && typeof f.unit === 'string' && ids.has(f.unit) ? { unit: f.unit, port: Math.max(0, Math.floor(Number(f.port) || 0)) } : null
@@ -310,6 +403,9 @@ export function solveBalance(fs: Flowsheet, maxIter = 2000, tol = 1e-10): Balanc
     })
     if (u.type !== 'feed' && !streams.some((s) => s.to === u.id)) warnings.push(`${u.name} has no inlet stream.`)
     if (u.type === 'feed' && !(u.feed && u.feed.flow + Object.values(u.feed.addMass || {}).reduce((a, b) => a + b, 0) > 0)) warnings.push(`${u.name}: flow and composition are not set yet.`)
+    // Nobody chose these figures: they are what a new unit starts with
+    const n0 = UNIT_TYPES[u.type].outlets.length
+    if (n0 > 1 && u.type !== 'splitter' && u.splits.every((sp) => Math.abs(sp.flow - 1 / n0) < 1e-9 && components.every((c) => Math.abs((sp.comps[c] ?? 0) - 1 / n0) < 1e-9))) warnings.push(`${u.name}: still at the starting split, the same share to every outlet. Set what goes where.`)
     splits[u.id].forEach((sp, i) => {
       if (i < splits[u.id].length - 1) return
       const raw = u.splits.slice(0, -1)

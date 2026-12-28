@@ -7,7 +7,10 @@ export function symbolFor(u: Unit): string {
   const e = u.equip || ''
   const own: Record<string, string> = {
     heap_leach: 'lx_heap', vat_leach: 'lx_vat', ix_carousel: 'ix_carousel', cementation: 'px_cementation', coalescer: 'sx_coalescer', jaw_crusher: 'so_jaw', cone_crusher: 'so_cone', gyratory_crusher: 'so_cone',
-    hpgr: 'so_hpgr', regrind_mill: 'so_stirred', roaster: 'so_fluid_bed', candle_filter: 'sp_leaf', polish_filter: 'sp_sand', drum_filter: 'drum_filter', spiral: 'sp_spiral', shaking_table: 'sp_table',
+    hpgr: 'so_hpgr', regrind_mill: 'so_stirred', roaster: 'so_fluid_bed', candle_filter: 'sp_leaf', polish_filter: 'sp_sand', drum_filter: 'drum_filter',
+    pump: 'pump', scrubber_drum: 'mill', shredder: 'crusher', impact_crusher: 'crusher', spiral_classifier: 'sp_classifier', sieve_bend: 'screen', acid_bake: 'lx_acid_bake', spray_dryer: 'so_spray', h2_furnace: 'kiln', smelt_furnace: 'ew_molten',
+    agglomerator: 'lx_agglomerator', bioleach: 'lx_bio', flash_vessel: 'lx_flash', centrifuge: 'centrifuge', centrifugal_contactor: 'sx_centrifugal', tricanter: 'sx_crud', carbon_filter: 'sp_sand', ix_column: 'ix_column', rip: 'ix_rip', elution_column: 'ix_elution', cic: 'ix_carbon',
+    cooling_crystalliser: 'px_cooling', evaporator: 'px_mvr', ro: 'ix_membrane', nf: 'ix_membrane', electrodialysis: 'ix_ed', evap_pond: 'pond', heat_exchanger: 'hx', heater: 'fired_heater', blower: 'blower', cooling_tower: 'cooling_tower', condenser: 'hx', gas_scrubber: 'rg_scrubber', baghouse: 'sp_dust', column_extract: 'sx_pulsed', spiral: 'sp_spiral', shaking_table: 'sp_table',
   }
   if (own[e]) return own[e]
   switch (u.type) {
@@ -26,11 +29,32 @@ export function symbolFor(u: Unit): string {
     case 'ix': return 'column'
     case 'precip': return 'tank_agitated'
     case 'crystal': return 'crystalliser'
-    case 'ew': return 'ew_cell'
+    case 'ew': case 'er': return 'ew_cell'
+    case 'cil': return 'tank_agitated'
     case 'mixer': return 'tank_agitated'
     case 'splitter': return 'node'
     default: return 'tank'
   }
+}
+
+/** Ports of a symbol for a unit: where its streams enter, and one port per outlet in the order of the flowsheet. */
+type Wire = { in: number[]; out: number[] }
+const WIRE: Record<string, Wire> = {
+  cyclone: { in: [0], out: [1, 2] }, sp_classifier: { in: [0], out: [1, 2] }, screen: { in: [0], out: [2, 1] }, flotation: { in: [0], out: [1, 2] }, sp_spiral: { in: [0], out: [1, 2] }, sp_table: { in: [0], out: [1, 2] }, magsep: { in: [0], out: [1, 2] },
+  so_fluid_bed: { in: [0, 2], out: [3, 1] }, kiln: { in: [0], out: [1, 2] }, lx_acid_bake: { in: [0], out: [1, 2] }, so_spray: { in: [0, 1], out: [3, 2] }, ew_molten: { in: [0], out: [2, 1] },
+  lx_bio: { in: [0, 2], out: [1] }, lx_agglomerator: { in: [0, 2], out: [1] }, lx_flash: { in: [0], out: [2, 1] }, thickener: { in: [0], out: [1, 2] },
+  filter_press: { in: [0], out: [1, 2] }, belt_filter: { in: [0], out: [1, 2] }, drum_filter: { in: [0], out: [1, 2] }, centrifuge: { in: [0], out: [1, 2] }, sp_leaf: { in: [0], out: [1, 2] }, sp_sand: { in: [0], out: [1, 2] },
+  sx_pulsed: { in: [2, 3], out: [0, 1] }, sx_centrifugal: { in: [1, 0], out: [2, 3] }, sx_coalescer: { in: [0], out: [1, 2] }, sx_crud: { in: [0], out: [1, 2, 2] },
+  ix_column: { in: [0, 2], out: [3, 1] }, ix_carousel: { in: [0, 1], out: [3, 2] }, ix_rip: { in: [0, 2], out: [3, 1] }, ix_elution: { in: [0, 2], out: [3, 1] },
+  crystalliser: { in: [0], out: [1, 2] }, px_mvr: { in: [0], out: [1, 2] }, px_cementation: { in: [0, 2], out: [1, 1] }, px_cooling: { in: [0], out: [1, 1] },
+  ew_cell: { in: [0], out: [1, 2, 2] }, ix_membrane: { in: [0], out: [2, 1] }, ix_ed: { in: [0, 1], out: [3, 3, 2] }, cooling_tower: { in: [0], out: [1, 1] }, rg_scrubber: { in: [1, 2], out: [0, 3] }, sp_dust: { in: [0], out: [1, 2] },
+}
+function wireOf(sym: string, u: Unit | undefined): Wire | undefined {
+  // Aqueous comes first in extraction, the loaded organic in scrubbing and stripping
+  if (sym === 'mixer_settler') return { in: u?.type === 'sx_extract' ? [1, 0] : [0, 1], out: [2, 3] }
+  if (sym === 'tank_agitated') return { in: [0], out: u?.type === 'cil' ? [1, 3] : [1, 2] }
+  if (sym === 'hx') return { in: [0], out: u?.type === 'condense' ? [3, 1] : [1] }
+  return WIRE[sym]
 }
 
 const near = (pts: Pt[], target: Pt) => {
@@ -92,7 +116,8 @@ export function pfdFromFlowsheet(fs: Flowsheet, prev?: Drawing): Drawing {
       const target = dst ? { x: dst.x, y: dst.y + SYM[dst.sym].h / 2 } : { x: src.x + 400, y: src.y }
       // prefer a port on the right for outlets; spread outlets over the available ports
       const right = sp.map((p, i) => ({ p, i })).filter((o) => o.p.x >= src.x + SYM[src.sym].w / 2 || sp.length === 1)
-      const pick = right.length ? right[Math.min(s.from!.port, right.length - 1)].i : near(sp, target)
+      const w = wireOf(src.sym, fs.units.find((x) => x.id === s.from!.unit))
+      const pick = w ? w.out[Math.min(s.from!.port, w.out.length - 1)] : right.length ? right[Math.min(s.from!.port, right.length - 1)].i : near(sp, target)
       a = sp[pick]; from = { item: src.id, port: pick }
     } else {
       // external feed stream without a feed unit: start from an off-page connector on the left
@@ -104,7 +129,8 @@ export function pfdFromFlowsheet(fs: Flowsheet, prev?: Drawing): Drawing {
     if (dst) {
       const dp = SYM[dst.sym].ports.map((_, i) => portXY(dst, i))
       const left = dp.map((p, i) => ({ p, i })).filter((o) => o.p.x <= dst.x + SYM[dst.sym].w / 2)
-      const pick = (left.length ? left : dp.map((p, i) => ({ p, i })))[0].i
+      const w = wireOf(dst.sym, fs.units.find((x) => x.id === s.to)), nth = lines.filter((l) => l.to?.item === dst.id).length
+      const pick = w ? w.in[Math.min(nth, w.in.length - 1)] : (left.length ? left : dp.map((p, i) => ({ p, i })))[0].i
       b = dp[pick]; to = { item: dst.id, port: pick }
     } else {
       const conn: DItem = { id: dId('i'), sym: 'offpage', rot: 0, x: a.x + 140, y: a.y - 12, tag: s.name.slice(0, 16) }

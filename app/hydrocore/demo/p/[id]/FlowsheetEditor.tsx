@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydroco
 import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
+  MAX_UNITS, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
   type Equipment, type Feed, type Flowsheet, type Stream, type Unit,
 } from '@/lib/hydrocore/flowsheet'
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges } from '@/lib/hydrocore/unitIcons'
@@ -122,7 +122,9 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   }
   const unitAt = (x: number, y: number) => fs.units.find((u) => x >= u.x - 6 && x <= u.x + UW + 6 && y >= u.y - 6 && y <= u.y + UH + 6)
 
+  const full = fs.units.length >= MAX_UNITS
   function addUnit(eq: Equipment) {
+    if (full) return
     const type = eq.type
     const u: Unit = {
       id: newId('u'), type, equip: eq.id, name: `${eq.label.split(/[,(/]/)[0].trim()} ${fs.units.filter((x) => x.equip === eq.id).length + 1}`,
@@ -134,6 +136,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   }
 
   function addFeed(unitId: string) {
+    if (full) return
     const t = unitById[unitId]
     const n = fs.units.filter((x) => x.type === 'feed').length + 1
     const f: Unit = {
@@ -242,6 +245,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               </defs>
               <rect data-bg="1" width={CANVAS_W} height={CANVAS_H} fill={settings.gridDots ? 'url(#dots)' : 'transparent'} />
 
+              {full && <text x={60} y={30} fill="#fbbf24" fontSize="13">This flowsheet is full: {MAX_UNITS} units. Delete one to add another.</text>}
               {fs.units.length === 0 && (
                 <text x={60} y={80} fill={C.mut} fontSize="15">Add a unit from the left to start your flowsheet.</text>
               )}
