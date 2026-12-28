@@ -266,8 +266,8 @@ export type Split = { flow: number; comps: Record<string, number> }
 
 export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed; inlets?: InletSpot[] } // inlets: connection points added by the user
 
-/** Place of an added connection point on the picture (160 × 124 units); null: at the left side, wherever there is room. */
-export type InletSpot = [number, number] | null
+/** Place of an added connection point on the picture (160 × 124 units); with the side the stream comes from; null: at the left side, wherever there is room. */
+export type InletSpot = [number, number, ('left' | 'top' | 'right')?] | null
 
 /** Most connection points a user can add to a unit; they are numbered from EXTRA_INLET. */
 export const MAX_EXTRA_INLETS = 4
@@ -342,7 +342,7 @@ function cleanFeed(raw: unknown, components: string[]): Feed {
 export const MAX_UNITS = 200
 export const MAX_STREAMS = 600
 
-const cleanSpot = (v: unknown): InletSpot => (Array.isArray(v) && v.length === 2 && v.every((q) => typeof q === 'number' && isFinite(q)) ? [Math.round(Math.min(160, Math.max(0, v[0]))), Math.round(Math.min(120, Math.max(4, v[1])))] : null)
+const cleanSpot = (v: unknown): InletSpot => (Array.isArray(v) && v.length >= 2 && v.slice(0, 2).every((q) => typeof q === 'number' && isFinite(q)) ? [Math.round(Math.min(160, Math.max(0, v[0]))), Math.round(Math.min(120, Math.max(4, v[1]))), v[2] === 'top' || v[2] === 'right' ? v[2] : 'left'] : null)
 
 /** Cleans a flowsheet sent by a browser before it is stored. */
 export function sanitizeFlowsheet(raw: unknown): Flowsheet {

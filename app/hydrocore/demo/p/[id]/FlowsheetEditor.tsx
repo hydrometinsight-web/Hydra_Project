@@ -9,7 +9,7 @@ import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, type ProjectInfo } from
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   MAX_UNITS, MAX_EXTRA_INLETS, EXTRA_INLET, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
-  type Equipment, type Feed, type Flowsheet, type Phase, type Stream, type Unit,
+  type Equipment, type Feed, type Flowsheet, type InletSpot, type Phase, type Stream, type Unit,
 } from '@/lib/hydrocore/flowsheet'
 import { PHASES, drawStreams, labelSpot, productEquip, routeStreams, streamPhases, type Box, type Pt, type Wire } from '@/lib/hydrocore/flowLines'
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges, unitPorts } from '@/lib/hydrocore/unitIcons'
@@ -76,12 +76,8 @@ function placedInlets(u: Unit): (Inlet & { at: readonly [number, number, string?
     return { ...q, at: [edge, y] as const }
   })
 }
-/** Side of the picture a stream comes in from to reach a point the user placed. */
-function sideOf(u: Unit, [x, y]: readonly [number, number, string?]): 'left' | 'top' | 'right' {
-  const [a, b] = unitIconEdges(u.type, u.equip) ?? [20, 140]
-  if (y < 44 && x > a + 14 && x < b - 14 && u.y >= 56) return 'top'
-  return x - a > b - x && u.y >= 56 ? 'right' : 'left'
-}
+/** Side of the picture a stream comes in from to reach a placed point; from above and around it needs room over the unit. */
+const sideOf = (u: Unit, at: readonly [number, number, string?]): 'left' | 'top' | 'right' => (u.y >= 56 && (at[2] === 'top' || at[2] === 'right') ? at[2] : 'left')
 /** The point a stream enters at: the one the user chose, or the one that takes its phase. */
 function inletFor(list: Inlet[], s: Stream, src: Unit | undefined, phase: Phase): number {
   if (s.inlet !== undefined && list.some((q) => q.n === s.inlet)) return s.inlet
@@ -257,7 +253,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   }))
 
   /** Lets a stream enter at a place on the picture: moves the added point it has to itself, or adds one. */
-  const placeInlet = (unitId: string, streamId: string, at: [number, number]) => update((f) => {
+  const placeInlet = (unitId: string, streamId: string, at: NonNullable<InletSpot>) => update((f) => {
     const u = f.units.find((x) => x.id === unitId)!, s = f.streams.find((x) => x.id === streamId)
     if (!s) return f
     const inlets = [...(u.inlets ?? [])], taken = (n: number) => f.streams.some((q) => q.id !== streamId && q.to === unitId && q.inlet === n)
@@ -792,7 +788,7 @@ function UnitPanel({ unit, components, onChange, inputs, onDelete }: {
 /** Inputs of a unit: what enters, where it enters, and a way to add more. */
 function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onPlace, onInlet, onFlow, onOpen, onRemove }: {
   unit: Unit; fs: Flowsheet; phases: Record<string, Phase>; flows: Record<string, { flow: number }>; full: boolean
-  onAdd: (what: string) => void; onPoints: (n: number) => void; onPlace: (stream: string, at: [number, number]) => void; onInlet: (stream: string, n: number | undefined) => void; onFlow: (feed: string, flow: number) => void; onOpen: (feed: string) => void; onRemove: (stream: string) => void
+  onAdd: (what: string) => void; onPoints: (n: number) => void; onPlace: (stream: string, at: NonNullable<InletSpot>) => void; onInlet: (stream: string, n: number | undefined) => void; onFlow: (feed: string, flow: number) => void; onOpen: (feed: string) => void; onRemove: (stream: string) => void
 }) {
   const [what, setWhat] = useState('new:feed')
   const [active, setActive] = useState('')
@@ -812,16 +808,22 @@ function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onPlace, o
     const b = e.currentTarget.getBoundingClientRect(), g = e.currentTarget.querySelector('[data-picture]')
     // Beside the equipment: the point slides towards its middle until it touches it
     const mx = b.left + b.width / 2, my = b.top + b.height * 0.6
+    const hit = (h: number, v: number) => document.elementsFromPoint(h, v).some((q) => q !== g && g?.contains(q))
     let cx = e.clientX, cy = e.clientY
     for (let k = 0; k <= 40; k++) {
       const px = e.clientX + ((mx - e.clientX) * k) / 40, py = e.clientY + ((my - e.clientY) * k) / 40
-      if (document.elementsFromPoint(px, py).some((q) => q !== g && g?.contains(q))) { cx = px; cy = py; break }
+      if (hit(px, py)) { cx = px; cy = py; break }
     }
     const toPic = (h: number, v: number) => [((h - b.left) / b.width) * 176 - 8, ((v - b.top) / b.height) * 132 - 4]
     const [hx, hy] = toPic(e.clientX, e.clientY), [x, y] = toPic(cx, cy)
     const near = placedInlets(unit).map((q) => ({ q, d: Math.hypot(q.at[0] - hx, q.at[1] - hy) })).sort((g, h) => g.d - h.d)[0]
     if (near && near.d <= 7) onInlet(cur.s.id, near.q.n)
-    else if (canPlace) onPlace(cur.s.id, [Math.round(Math.min(160, Math.max(0, x))), Math.round(Math.min(120, Math.max(4, y)))])
+    else if (canPlace) {
+      // The stream comes from the side where it crosses the least of the picture
+      const step = b.width / 88, across = (dx: number, dy: number) => { let n = 0; for (let k = 2; k < 90; k++) { const h = cx + dx * k * step, v = cy + dy * k * step; if (h < b.left || h > b.right || v < b.top) break; if (hit(h, v)) n++ } return n }
+      const side = ([['left', across(-1, 0)], ['top', across(0, -1)], ['right', across(1, 0) + 4]] as const).reduce((p, q) => (q[1] < p[1] ? q : p))[0]
+      onPlace(cur.s.id, [Math.round(Math.min(160, Math.max(0, x))), Math.round(Math.min(120, Math.max(4, y))), side])
+    }
   }
   const nameOf = (n: number) => (n >= EXTRA_INLET ? `Added point ${n - EXTRA_INLET + 1}` : `Inlet ${n + 1}`)
   return (
