@@ -9,12 +9,17 @@ import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, type ProjectInfo } from
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   MAX_UNITS, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, concOf,
-  type Equipment, type Feed, type Flowsheet, type Stream, type Unit,
+  type Equipment, type Feed, type Flowsheet, type Phase, type Stream, type Unit,
 } from '@/lib/hydrocore/flowsheet'
+import { PHASES, drawStreams, labelSpot, productEquip, routeStreams, streamPhases, type Box, type Wire } from '@/lib/hydrocore/flowLines'
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges } from '@/lib/hydrocore/unitIcons'
 
 const UW = 150
 const UH = 72
+/** Width of the arrow tag of a feed or product. */
+const TW = 184
+const isTag = (u: Unit) => u.type === 'feed' || u.type === 'product'
+const widthOf = (u: Unit) => (isTag(u) ? TW : UW)
 /** Size of the equipment pictures on the canvas. */
 const ICON_K = 0.94
 const CANVAS_W = 1800
@@ -35,7 +40,7 @@ const pct = (v: number) => Math.round(v * 1000) / 10
 
 function portPos(u: Unit, i: number) {
   const n = UNIT_TYPES[u.type].outlets.length
-  return { x: u.x + UW, y: u.y + (UH * (i + 1)) / (n + 1) }
+  return { x: u.x + widthOf(u), y: Math.round(u.y + (UH * (i + 1)) / (n + 1)) }
 }
 const inPos = (u: Unit) => ({ x: u.x, y: u.y + UH / 2 })
 
@@ -47,19 +52,18 @@ function freeSpot(units: Unit[]) {
   return { x: 60, y: 60 }
 }
 
-function route(a: { x: number; y: number }, b: { x: number; y: number }, low: number) {
-  if (b.x > a.x + 20) {
-    const mid = Math.round((a.x + b.x) / 2)
-    // label sits on the first horizontal run, which is mid - a.x wide
-    return { d: `M${a.x} ${a.y}H${mid}V${b.y}H${b.x - 2}`, lx: a.x + 10, ly: a.y, room: mid - a.x - 14, anchor: 'start' as const }
-  }
-  return { d: `M${a.x} ${a.y}H${a.x + 24}V${low}H${b.x - 24}V${b.y}H${b.x - 2}`, lx: (a.x + 24 + b.x - 24) / 2, ly: low, room: Math.abs(a.x - b.x) + 20, anchor: 'middle' as const }
-}
-
 /** Cuts a label to the width available on its line (monospace, about 6.6 px per character at 11 px). */
 function fit(text: string, room: number) {
   const n = Math.max(4, Math.floor(room / 6.6))
   return text.length > n ? text.slice(0, n - 1) + '…' : text
+}
+
+/** Name of a tag on one or two lines. */
+function twoLines(name: string, max: number): string[] {
+  if (name.length <= max) return [name]
+  const cut = name.lastIndexOf(' ', max), at = cut > 3 ? cut : max
+  const rest = name.slice(at).trim()
+  return [name.slice(0, at).trim(), rest.length > max ? rest.slice(0, max - 1) + '…' : rest]
 }
 
 export default function FlowsheetEditor({ id, initialName, initial, settings = DEFAULT_SETTINGS }: { id: string; initialName: string; initial: Flowsheet; settings?: HcSettings }) {
@@ -77,7 +81,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   const fitView = useCallback(() => {
     const el = boxRef.current
     if (!el || fs.units.length === 0) return setZoom(1)
-    const maxX = Math.max(...fs.units.map((u) => u.x + UW)) + 140
+    const maxX = Math.max(...fs.units.map((u) => u.x + widthOf(u))) + 60
     const maxY = Math.max(...fs.units.map((u) => u.y + UH)) + 200
     setZoom(Math.max(0.4, Math.min(1.25, (el.clientWidth - 16) / maxX, (el.clientHeight - 16) / maxY)))
   }, [fs.units])
@@ -86,7 +90,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   // Equipment as pictures or as plain boxes, remembered on this computer
   const [pictures, setPictures] = useState(true)
   // With pictures, streams start and end at the edge of the drawing instead of the box
-  const drawn = (u: Unit) => (pictures && unitIcon(u.type, u.equip) ? unitIconEdges(u.type, u.equip) : null)
+  const drawn = (u: Unit) => (pictures && !isTag(u) && unitIcon(u.type, u.equip) ? unitIconEdges(u.type, u.equip) : null)
   const outAt = (u: Unit, i: number) => { const p = portPos(u, i), e = drawn(u); return e ? { ...p, x: Math.round(u.x + UW / 2 + (e[1] - 80) * ICON_K) + 5 } : p }
   const inAt = (u: Unit) => { const p = inPos(u), e = drawn(u); return e ? { ...p, x: Math.round(u.x + UW / 2 + (e[0] - 80) * ICON_K) - 1 } : p }
   useEffect(() => { try { setPictures(localStorage.getItem('hc-unit-boxes') !== '1') } catch { /* private window */ } }, [])
@@ -94,7 +98,32 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
 
   const result = useMemo(() => solveBalance(fs), [fs])
   const unitById = useMemo(() => Object.fromEntries(fs.units.map((u) => [u.id, u])), [fs.units])
-  const lowY = useMemo(() => Math.max(200, ...fs.units.map((u) => u.y + UH)) + (pictures ? 84 : 60), [fs.units, pictures])
+  const phases = useMemo(() => streamPhases(fs), [fs])
+  // Streams go around the equipment and its names
+  const moving = drag?.kind === 'move' ? drag.id : ''
+  const lastPaths = useRef<ReturnType<typeof routeStreams>>({})
+  const lines = useMemo(() => {
+    const byId = Object.fromEntries(fs.units.map((u) => [u.id, u]))
+    const boxes: Box[] = fs.units.flatMap((u): Box[] => {
+      const e = drawn(u)
+      if (isTag(u)) return [{ id: u.id, x0: u.x, x1: u.x + TW, y0: u.y + 7, y1: u.y + UH - 7 }]
+      if (!e) return [{ id: u.id, x0: u.x, x1: u.x + UW, y0: u.y, y1: u.y + UH }]
+      const c = u.x + UW / 2, half = Math.min(18, u.name.length) * 3.7
+      return [{ id: u.id, x0: c + (e[0] - 80) * ICON_K, x1: c + (e[1] - 80) * ICON_K, y0: u.y - 26, y1: u.y + UH + 14 }, { id: u.id, x0: c - half, x1: c + half, y0: u.y + UH + 14, y1: u.y + UH + 50 }]
+    })
+    const wires = fs.streams.flatMap((s): Wire[] => {
+      const src = s.from ? byId[s.from.unit] : undefined, dst = s.to ? byId[s.to] : undefined
+      if (!src && !dst) return []
+      const t = dst && inAt(dst)
+      const a = src ? outAt(src, s.from!.port) : { x: t!.x - 150, y: t!.y - 26 - 22 * fs.streams.filter((x) => !x.from && x.to === s.to).indexOf(s) }
+      return [{ id: s.id, a, b: t ?? { x: a.x + 110, y: a.y }, from: src && `${src.id}`, to: dst?.id }]
+    })
+    // While a unit is dragged only its own streams follow; the rest is tidied up when it is dropped
+    const keep = moving ? Object.fromEntries(fs.streams.filter((s) => s.to !== moving && s.from?.unit !== moving && lastPaths.current[s.id]).map((s) => [s.id, lastPaths.current[s.id]])) : undefined
+    const paths = routeStreams(wires, boxes, keep)
+    lastPaths.current = paths
+    return { paths, d: drawStreams(paths) }
+  }, [fs.units, fs.streams, pictures, moving]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const file = useDocument({ type: 'p', id, name, list: '/hydrocore/demo/tools/mass-balance', body: () => ({ name, data: fs }), content: () => ({ data: fs }) })
   const seen = useRef({ fs, name }), { touch } = file
@@ -120,7 +149,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     const p = pt.matrixTransform(svg.getScreenCTM()!.inverse())
     return { x: p.x, y: p.y }
   }
-  const unitAt = (x: number, y: number) => fs.units.find((u) => x >= u.x - 6 && x <= u.x + UW + 6 && y >= u.y - 6 && y <= u.y + UH + 6)
+  const unitAt = (x: number, y: number) => fs.units.find((u) => x >= u.x - 6 && x <= u.x + widthOf(u) + 6 && y >= u.y - 6 && y <= u.y + UH + 6)
 
   const full = fs.units.length >= MAX_UNITS
   function addUnit(eq: Equipment) {
@@ -223,6 +252,9 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               <button type="button" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.1).toFixed(2)))} className="h-7 w-7 rounded-md hover:bg-white/10">+</button>
               <button type="button" onClick={fitView} className="h-7 rounded-md px-2 hover:bg-white/10">Fit</button>
               <button type="button" aria-pressed={pictures} title="Show equipment as pictures or as boxes" onClick={() => showPictures(!pictures)} className={`h-7 rounded-md px-2 hover:bg-white/10 ${pictures ? 'text-[#93D419]' : 'text-slate-400'}`}>Pictures</button>
+              {(Object.keys(PHASES) as Phase[]).filter((p) => fs.streams.some((x) => phases[x.id] === p)).map((p) => (
+                <span key={p} className="flex items-center gap-1.5 px-1.5 text-slate-400"><svg aria-hidden="true" width="16" height="4"><path d="M0 2H16" style={{ stroke: PHASES[p].css }} strokeWidth="3" strokeDasharray={p === 'gas' ? '6 4' : undefined} /></svg>{PHASES[p].label}</span>
+              ))}
             </div>
             <svg
               ref={svgRef}
@@ -233,6 +265,8 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerDown={(e) => { if (e.button === 0 && (e.target === svgRef.current || (e.target as Element).getAttribute('data-bg'))) { setSel(null); setPanel(null) } }}
+              // Pressing a unit hands the pointer to the canvas, so its double click arrives here
+              onDoubleClick={(e) => { if (sel) openPanel(e) }}
               onContextMenu={(e) => { e.preventDefault(); setSel(null); openPanel(e, 'project') }}
               role="img"
               aria-label="Flowsheet canvas"
@@ -240,7 +274,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               <defs dangerouslySetInnerHTML={{ __html: UNIT_ICON_DEFS }} />
               <defs>
                 <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#243352" /></pattern>
-                <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill={C.lime} /></marker>
+                {(Object.keys(PHASES) as Phase[]).map((p) => <marker key={p} id={`arr-${p}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" style={{ fill: PHASES[p].css }} /></marker>)}
                 <marker id="arrs" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#fff" /></marker>
               </defs>
               <rect data-bg="1" width={CANVAS_W} height={CANVAS_H} fill={settings.gridDots ? 'url(#dots)' : 'transparent'} />
@@ -251,22 +285,14 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               )}
 
               {/* Streams */}
-              {fs.streams.map((s) => {
+              {fs.streams.map((s, i) => {
+                const path = lines.paths[s.id]
+                if (!path) return null
                 const on = sel?.kind === 'stream' && sel.id === s.id
-                const stroke = on ? '#fff' : s.from ? C.lime : C.blue
-                let a: { x: number; y: number }, b: { x: number; y: number }
-                if (s.from && unitById[s.from.unit]) a = outAt(unitById[s.from.unit], s.from.port)
-                else if (s.to && unitById[s.to]) {
-                  const t = inAt(unitById[s.to])
-                  const k = fs.streams.filter((x) => !x.from && x.to === s.to).indexOf(s)
-                  a = { x: t.x - 150, y: t.y - 26 - 22 * k }
-                } else return null
-                if (s.to && unitById[s.to]) b = inAt(unitById[s.to])
-                else b = { x: a.x + 110, y: a.y }
-                const r = s.from
-                  ? route(a, b, lowY + 22 * (fs.streams.filter((x) => x.from).indexOf(s) % 6))
-                  : { d: `M${a.x} ${a.y}H${b.x - 24}V${b.y}H${b.x - 2}`, lx: a.x, ly: a.y, room: 150, anchor: 'start' as const }
+                const ph = phases[s.id], a = path[0], b = path[path.length - 1], spot = labelSpot(path)
                 const res = result.streams[s.id]
+                const full = s.name + (res && res.flow > 0 ? ` · ${num(U.flowOut(res.flow))} ${U.flowUnit}` : '')
+                const room = on ? 400 : spot.room - 34, r = i > 98 ? 12 : 9
                 return (
                   <g
                     key={s.id}
@@ -274,19 +300,18 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                     onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setSel({ kind: 'stream', id: s.id }); openPanel(e) }}
                     onDoubleClick={(e) => { setSel({ kind: 'stream', id: s.id }); openPanel(e) }}
                     className="cursor-pointer"
+                    data-stream={s.id}
                   >
-                    <path d={r.d} stroke="transparent" strokeWidth="12" fill="none" />
-                    <path d={r.d} stroke={stroke} strokeWidth={on ? 2.5 : 2} fill="none" markerEnd={`url(#${on ? 'arrs' : 'arr'})`} strokeDasharray={s.from ? undefined : '5 4'} />
-                    {!s.from && <circle cx={a.x} cy={a.y} r="4" fill={C.blue} />}
-                    {!s.to && <circle cx={b.x} cy={b.y} r="4" fill="none" stroke={stroke} strokeWidth="2" />}
-                    <text x={r.lx} y={r.ly - 6} fill={on ? '#fff' : C.mut} fontSize="11" fontFamily="ui-monospace, monospace" textAnchor={r.anchor}>
-                      {(() => {
-                        const full = s.name + (res && res.flow > 0 ? ` · ${num(U.flowOut(res.flow))} ${U.flowUnit}` : '')
-                        const room = on ? 400 : r.room
-                        return full.length * 6.6 <= room ? full : fit(s.name, room)
-                      })()}
-                      <title>{s.name}</title>
-                    </text>
+                    <title>{`${i + 1}. ${full} · ${PHASES[ph].label}`}</title>
+                    <path d={lines.d[s.id]} stroke="transparent" strokeWidth="12" fill="none" />
+                    <path d={lines.d[s.id]} {...(on ? { stroke: '#fff' } : { style: { stroke: PHASES[ph].css } })} strokeWidth={on ? 2.8 : 2} fill="none" markerEnd={`url(#${on ? 'arrs' : `arr-${ph}`})`} strokeDasharray={ph === 'gas' ? '7 4' : undefined} />
+                    {!s.from && <circle cx={a.x} cy={a.y} r="4" style={{ fill: PHASES[ph].css }} />}
+                    {!s.to && <circle cx={b.x} cy={b.y} r="4" fill="none" style={{ stroke: PHASES[ph].css }} strokeWidth="2" />}
+                    {spot.room >= 24 && <>
+                      <rect x={spot.x + 17 - r} y={spot.y - 8} width={2 * r} height="16" rx="8" fill={C.bg} {...(on ? { stroke: '#fff' } : { style: { stroke: PHASES[ph].css } })} strokeWidth="1.5" />
+                      <text x={spot.x + 17} y={spot.y + 3.5} textAnchor="middle" fill="#fff" fontSize="10" fontWeight="700">{i + 1}</text>
+                    </>}
+                    {room >= 40 && <text x={spot.x + 20 + r} y={spot.y - 6} fill={on ? '#fff' : C.mut} fontSize="11" fontFamily="ui-monospace, monospace">{full.length * 6.6 <= room ? full : fit(s.name, room)}</text>}
                   </g>
                 )
               })}
@@ -295,7 +320,9 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               {fs.units.map((u) => {
                 const spec = UNIT_TYPES[u.type]
                 const on = sel?.kind === 'unit' && sel.id === u.id
-                const icon = pictures ? unitIcon(u.type, u.equip) : undefined
+                const tag = isTag(u), icon = pictures && !tag ? unitIcon(u.type, u.equip) : undefined
+                const small = pictures && tag ? unitIcon(u.type, productEquip(fs, u)) : undefined
+                const shape = `M${u.x + 7} ${u.y + 7}H${u.x + TW - 18}L${u.x + TW} ${u.y + UH / 2}L${u.x + TW - 18} ${u.y + UH - 7}H${u.x + 7}Q${u.x} ${u.y + UH - 7} ${u.x} ${u.y + UH - 14}V${u.y + 14}Q${u.x} ${u.y + 7} ${u.x + 7} ${u.y + 7}Z`
                 return (
                   <g key={u.id}>
                     <g
@@ -311,10 +338,21 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                         ;(e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture(e.pointerId)
                       }}
                     >
-                      {u.type === 'feed' || u.type === 'product' ? (
+                      {tag ? (
                         <>
-                          <rect x={u.x} y={u.y + 8} width={UW} height={UH - 16} rx={(UH - 16) / 2} fill={u.type === 'feed' ? '#0c2236' : '#15260e'} stroke={on ? '#fff' : spec.color} strokeWidth={on ? 2.5 : 1.5} />
-                          <path d={u.type === 'feed' ? `M${u.x + 14} ${u.y + UH / 2 - 6}l8 6-8 6` : `M${u.x + UW - 22} ${u.y + UH / 2 - 6}l8 6-8 6`} stroke={spec.color} strokeWidth="2" fill="none" />
+                          <path d={shape} fill={C.panel} />
+                          {small && <path d={`M${u.x + 7} ${u.y + 7}H${u.x + 60}V${u.y + UH - 7}H${u.x + 7}Q${u.x} ${u.y + UH - 7} ${u.x} ${u.y + UH - 14}V${u.y + 14}Q${u.x} ${u.y + 7} ${u.x + 7} ${u.y + 7}Z`} style={{ fill: `var(--io-${u.type}-tint)` }} />}
+                          <path d={shape} fill="none" {...(on ? { stroke: '#fff' } : { style: { stroke: `var(--io-${u.type})` } })} strokeWidth={on ? 2.5 : 1.5} strokeLinejoin="round" />
+                          {small && <g transform={`translate(${u.x + 3} ${u.y + UH / 2 - 22}) scale(0.34)`} dangerouslySetInnerHTML={{ __html: small }} />}
+                          {(() => {
+                            const x = u.x + (small ? 65 : 14), names = twoLines(u.name, small ? 16 : 23), top = u.y + UH / 2 - (names.length > 1 ? 10 : 3)
+                            const flow = u.type === 'feed' ? u.feed?.flow ?? 0 : fs.streams.filter((q) => q.to === u.id).reduce((t, q) => t + (result.streams[q.id]?.flow ?? 0), 0)
+                            return <>
+                              {names.map((n, k) => <text key={k} x={x} y={top + k * 13} fill="#fff" fontSize="12" fontWeight="600">{n}</text>)}
+                              <text x={x} y={top + names.length * 13 + 2} style={{ fill: `var(--io-${u.type})` }} fontWeight="600" fontSize="10.5" fontFamily="ui-monospace, monospace">{num(U.flowOut(flow))} {U.flowUnit} {u.type === 'feed' ? 'in' : 'out'}</text>
+                              <title>{u.name}</title>
+                            </>
+                          })()}
                         </>
                       ) : icon ? (
                         <>
@@ -328,12 +366,14 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                           <rect x={u.x} y={u.y} width="5" height={UH} rx="2" fill={spec.color} />
                         </>
                       )}
+                      {!tag && <>
                       <text x={u.x + UW / 2} y={u.y + (icon ? UH + 31 : UH / 2 - 4)} textAnchor="middle" fill="#fff" fontSize="13" fontWeight="600">{u.name.length > 18 ? u.name.slice(0, 17) + '…' : u.name}</text>
-                      <text x={u.x + UW / 2} y={u.y + (icon ? UH + 46 : UH / 2 + 13)} textAnchor="middle" fill={C.mut} fontSize="10.5" fontFamily="ui-monospace, monospace">{fit(u.type === 'feed' ? `${num(U.flowOut(u.feed?.flow ?? 0))} ${U.flowUnit} in` : u.type === 'product' ? `${num(U.flowOut(fs.streams.filter((x) => x.to === u.id).reduce((t, x) => t + (result.streams[x.id]?.flow ?? 0), 0)))} ${U.flowUnit} out` : equipmentLabel(u), UW - 16)}</text>
+                      <text x={u.x + UW / 2} y={u.y + (icon ? UH + 46 : UH / 2 + 13)} textAnchor="middle" fill={C.mut} fontSize="10.5" fontFamily="ui-monospace, monospace">{fit(equipmentLabel(u), UW - 16)}</text>
+                      </>}
                     </g>
                     {spec.outlets.map((label, i) => {
                       const p = outAt(u, i)
-                      const used = fs.streams.some((s) => s.from?.unit === u.id && s.from.port === i)
+                      const used = fs.streams.find((s) => s.from?.unit === u.id && s.from.port === i)
                       return (
                         <g
                           key={i}
@@ -347,7 +387,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                           }}
                         >
                           <circle cx={p.x} cy={p.y} r="10" fill="transparent" />
-                          <circle cx={p.x} cy={p.y} r="5" fill={used ? C.lime : C.bg} stroke={C.lime} strokeWidth="2" />
+                          <circle cx={p.x} cy={p.y} r="5" {...(used ? { style: { fill: PHASES[phases[used.id]].css, stroke: PHASES[phases[used.id]].css } } : { fill: C.bg, stroke: C.lime })} strokeWidth="2" />
                           <title>{`${label}: drag to a unit`}</title>
                         </g>
                       )
@@ -376,6 +416,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               <table className="w-full border-collapse font-mono text-xs">
                 <thead>
                   <tr className="text-left text-slate-500">
+                    <th className="w-8 px-2 py-1.5 font-semibold">#</th>
                     <th className="px-2 py-1.5 font-semibold">Stream</th>
                     <th className="px-2 py-1.5 font-semibold">From → To</th>
                     <th className="px-2 py-1.5 text-right font-semibold">Flow {U.flowUnit}</th>
@@ -385,12 +426,13 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                   </tr>
                 </thead>
                 <tbody>
-                  {fs.streams.map((s) => {
+                  {fs.streams.map((s, i) => {
                     const r = result.streams[s.id]
                     const on = sel?.kind === 'stream' && sel.id === s.id
                     return (
                       <tr key={s.id} onClick={() => setSel({ kind: 'stream', id: s.id })} onContextMenu={(e) => { e.preventDefault(); setSel({ kind: 'stream', id: s.id }); openPanel(e) }} onDoubleClick={(e) => { setSel({ kind: 'stream', id: s.id }); openPanel(e) }} className={`cursor-pointer border-t border-[#1f2b45] ${on ? 'bg-white/5' : 'hover:bg-white/[.03]'}`}>
-                        <td className="px-2 py-1.5 text-white">{s.name}</td>
+                        <td className="px-2 py-1.5 text-slate-400">{i + 1}</td>
+                        <td className="px-2 py-1.5 text-white"><span title={PHASES[phases[s.id]].label} className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-[-1px]" style={{ background: PHASES[phases[s.id]].css }} />{s.name}</td>
                         <td className="px-2 py-1.5 text-slate-400">{s.from ? unitById[s.from.unit]?.name : 'Feed'} → {s.to ? unitById[s.to]?.name : 'Product'}</td>
                         <td className="px-2 py-1.5 text-right">{num(U.flowOut(r?.flow ?? 0))}</td>
                         {fs.components.map((c) => (
@@ -401,7 +443,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                   })}
                   {fs.streams.length > 0 && (
                     <tr className="border-t-2 border-[#1f2b45] text-slate-300">
-                      <td className="px-2 py-1.5 font-semibold" colSpan={2}>Feeds in / products out</td>
+                      <td className="px-2 py-1.5 font-semibold" colSpan={3}>Feeds in / products out</td>
                       <td className="px-2 py-1.5 text-right">{num(U.flowOut(result.totals.inFlow))} / {num(U.flowOut(result.totals.outFlow))}</td>
                       {closure.map((x) => (
                         <td key={x.c} className="px-2 py-1.5 text-right">{num(U.massOut(x.inn))} / {num(U.massOut(x.out))} {U.massUnit}</td>
@@ -456,6 +498,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           ) : selStream ? (
             <StreamPanel
               stream={selStream}
+              auto={phases[selStream.id]}
               components={fs.components}
               units={unitById}
               result={result.streams[selStream.id]}
@@ -628,8 +671,8 @@ function UnitPanel({ unit, components, onChange, onAddFeed, onDelete }: {
   )
 }
 
-function StreamPanel({ stream, components, units, result, onChange, onDelete }: {
-  stream: Stream; components: string[]; units: Record<string, Unit>
+function StreamPanel({ stream, auto, components, units, result, onChange, onDelete }: {
+  stream: Stream; auto: Phase; components: string[]; units: Record<string, Unit>
   result?: { flow: number; mass: Record<string, number> }; onChange: (s: Stream) => void; onDelete: () => void
 }) {
   const f = stream.feed
@@ -642,6 +685,12 @@ function StreamPanel({ stream, components, units, result, onChange, onDelete }: 
       <p className="text-xs text-slate-500">
         {stream.from ? `${units[stream.from.unit]?.name} · ${UNIT_TYPES[units[stream.from.unit]?.type]?.outlets[stream.from.port]}` : 'Outside the flowsheet'} → {stream.to ? units[stream.to]?.name : 'leaves the flowsheet'}
       </p>
+      <label className="flex flex-col gap-1.5 text-xs text-slate-400">Phase (line colour)
+        <select value={stream.phase ?? ''} onChange={(e) => { const { phase: _, ...rest } = stream; onChange(e.target.value ? { ...rest, phase: e.target.value as Phase } : rest) }} className={field}>
+          <option value="">Automatic{stream.phase ? '' : `: ${PHASES[auto].label}`}</option>
+          {(Object.keys(PHASES) as Phase[]).map((p) => <option key={p} value={p}>{PHASES[p].label}</option>)}
+        </select>
+      </label>
       {f && <FeedFields feed={f} components={components} onChange={(feed) => onChange({ ...stream, feed })} />}
       {result && (
         <div className="rounded-lg bg-[#111c33] p-3 font-mono text-xs">
@@ -692,6 +741,11 @@ function TerminalPanel({ unit, components, streams, result, onChange, onDelete }
       </div>
       <label className="flex flex-col gap-1.5 text-xs text-slate-400">Name
         <input value={unit.name} onChange={(e) => onChange({ ...unit, name: e.target.value.slice(0, 60) })} className={field} />
+      </label>
+      <label className="flex flex-col gap-1.5 text-xs text-slate-400">{isFeed ? 'Kind of feed' : 'Kind of product'}
+        <select value={unit.equip ?? unit.type} onChange={(e) => onChange({ ...unit, equip: e.target.value })} className={field}>
+          {EQUIPMENT.filter((e) => e.type === unit.type).map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
+        </select>
       </label>
       {isFeed ? (
         <>

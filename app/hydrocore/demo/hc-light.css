@@ -70,6 +70,10 @@
 .hc-light svg [stroke="#fff"], .hc-light svg [stroke="#ffffff"] { stroke: #334155; }
 .hc-light svg [stroke="#e2e8f0"], .hc-light svg [stroke="#cbd5e1"] { stroke: #64748b; }
 .hc-light svg [stroke="#94a3b8"] { stroke: #64748b; }
+/* Stream colours by phase, and the two-colour tags of feeds and products */
+:root { --io-feed: #38bdf8; --io-feed-tint: #17405f; --io-product: #93D419; --io-product-tint: #2c4a1a; }
+.hc-light { --io-feed: #0284c7; --io-feed-tint: #d3ecfa; --io-product: #5a8f0c; --io-product-tint: #e3f2c4; }
+.hc-light { --ph-aqueous: #0284c7; --ph-organic: #d9630b; --ph-solid: #8a5627; --ph-gas: #64748b; }
 /* Icons drawn on the lime logo tile keep their dark stroke */
 .hc-light .bg-\[\#93D419\] svg [stroke="#0b1220"] { stroke: #0b1220; }
 .hc-light ::-webkit-scrollbar-thumb { background: #cbd5e1; }

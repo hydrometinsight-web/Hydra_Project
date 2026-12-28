@@ -75,6 +75,10 @@ export const EQUIPMENT: Equipment[] = [
   ]),
   ...E('Inputs & outputs', 'product', [
     ['product', 'Product (output)', 'A saleable product or a stream sent to the next plant.'],
+    ['product_cathode', 'Metal / cathode', 'Cathode sheets, ingots or other metal in one piece.'],
+    ['product_crystal', 'Crystals / salt', 'Battery-grade sulfate, carbonate or another crystalline salt.'],
+    ['product_powder', 'Powder / oxide', 'Metal powder, or an oxide such as a rare earth oxide.'],
+    ['product_cake', 'Precipitate / cake', 'MHP, MSP, cement or another wet intermediate.'],
     ['residue', 'Residue / tailings', 'Solids sent to the tailings storage facility.'],
     ['bleed_out', 'Bleed / effluent', 'Solution bled to control impurities, or treated effluent.'],
     ['offgas_out', 'Off-gas / vapour', 'Cleaned gas to the stack, or vapour lost to air.'],
@@ -265,12 +269,17 @@ export type Unit = { id: string; type: UnitType; equip?: string; name: string; x
 /** External feed: volume flow with concentrations, plus mass added without volume (e.g. metal leached from ore). */
 export type Feed = { flow: number; conc: Record<string, number>; addMass?: Record<string, number> } // m³/h, g/L, kg/h
 
+/** What a stream mainly is; decides the colour of its line. */
+export type Phase = 'aqueous' | 'organic' | 'solid' | 'gas'
+const PHASE_IDS: Phase[] = ['aqueous', 'organic', 'solid', 'gas']
+
 export type Stream = {
   id: string
   name: string
   from: { unit: string; port: number } | null // null: external feed
   to: string | null // unit id, null: leaves the flowsheet as a product
   feed?: Feed
+  phase?: Phase // set by the user; left out, it is worked out from the unit the stream leaves
 }
 
 export type Flowsheet = { v: 1; components: string[]; units: Unit[]; streams: Stream[]; info?: ProjectInfo }
@@ -359,6 +368,7 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
     return [{
       id: str(s.id, 40) || newId('s'), name: str(s.name, 60, 'Stream'), from, to,
       ...(from ? {} : { feed: cleanFeed(s.feed, components) }),
+      ...(PHASE_IDS.includes(s.phase as Phase) ? { phase: s.phase as Phase } : {}),
     }]
   })
   const info = sanitizeInfo(r.info)
