@@ -5,6 +5,9 @@ import { prisma } from '@/lib/prisma'
 import { getFacilities, CATEGORIES, facilityHref } from '@/lib/atlas'
 import { FACILITY_PAGES_INDEXED, NON_EDITORIAL_CATEGORY_SLUGS, isThinCategory, isThinEvent } from '@/lib/thinContent'
 
+// Without this the sitemap is made once per release and new articles wait for the next one
+export const revalidate = 900
+
 /** Last edit of the fixed pages. Change it when their text changes. */
 const PAGES = '2026-12-30'
 
