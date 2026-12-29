@@ -4,7 +4,7 @@
 // Assumptions, also written in the guide: ideal mixing; volumes do not change when something dissolves;
 // one density for each phase; conversions are given, there is no chemical equilibrium and no heat of reaction.
 import { UNIT_TYPES, type Feed, type Flowsheet, type Stream, type Unit } from './flowsheet'
-import { acidOf, acidPerKg, assumedOf, eqPerKg, isAcid, isAnion, isMetal, isReagent, eqPerKgAcid, saltOf, parsOf, parValue } from './unitPars'
+import { acidOf, acidPerKg, assumedOf, eqPerKg, isAcid, isAnion, isMetal, isReagent, eqPerKgAcid, BASES, saltOf, parsOf, parValue } from './unitPars'
 import { streamPhases } from './flowLines'
 
 /** aq, org: m³/h. sol, gas (dry), vap (water vapour): kg/h. T: °C. Components in kg/h, by phase. */
@@ -13,6 +13,7 @@ export type UnitInfo = {
   duty?: number // kW of heat to add; below zero, to take away
   power?: number // kW of electricity
   used: Record<string, number> // kg/h consumed; below zero, formed
+  sx?: { n: number; oa: number; aqIn: number[]; aqOut: number[]; orgIn: number[]; orgOut: number[] } // g/L by component
   h2?: number // kg/h of hydrogen formed by metal and acid; not part of the streams
   makeup?: { aq: number; org: number; m: Record<string, number> } // added by a tank that holds its flow; below zero, bled
   held?: { sol: number; m: Record<string, number> } // kg/h that stays, such as leached ore in a heap
@@ -99,7 +100,7 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, wh
     if (ai < 0 || !kg) return
     const x = Math.min(kg, s.m.aq[ai])
     s.m.aq[ai] -= x; use(ai, x); bind(s, x)
-    if (kg - x > 1e-6 * kg + 1e-9) warn.push(`needs ${Math.round((kg - x) * 10) / 10} kg/h more ${acid} than it receives, so the figures for ${acid} are too optimistic.`)
+    if (kg - x > 1e-6 * kg + 1e-9) warn.push(`needs ${Math.round((kg - x) * 10) / 10} kg/h more ${acid} than it receives, so its results are too good. Add ${acid} to what enters it, or lower the %.`)
   }
   // The acid that reacts leaves its anion with the metals; acid that forms takes it back
   const salt = saltOf(components, acid)
@@ -112,10 +113,22 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, wh
   const formAcid = (s: Phases, kg: number) => { if (ai >= 0 && kg) { s.m.aq[ai] += kg; use(ai, -kg); bind(s, -kg) } }
   /** Hydrogen from eq of metal that acid dissolves. */
   const hydrogen = (eq: number) => { if (eq > 0) info.h2 = (info.h2 ?? 0) + (eq * 1.008) / 1000 }
+  /** Alkali and acid in the same liquor neutralise each other; the metal of the alkali stays in it when it is followed. */
+  const neutral = (s: Phases) => {
+    if (ai < 0) return
+    components.forEach((c, i) => {
+      const b = BASES[c.trim()], x = b && s.m.aq[ai] > 0 ? Math.min(s.m.aq[ai] * acidEq, (s.m.aq[i] * 1000 * b.z) / b.M) : 0 // eq
+      if (!(x > 0)) return
+      const kg = (x * b.M) / b.z / 1000, a = x / acidEq, k = components.findIndex((q) => q.trim().replace(/\+$/, '') === b.ion)
+      s.m.aq[i] = Math.max(0, s.m.aq[i] - kg); use(i, kg); s.m.aq[ai] = Math.max(0, s.m.aq[ai] - a); use(ai, a); bind(s, a)
+      if (k >= 0) { const y = (kg * b.m) / b.M; s.m.aq[k] += y; use(k, -y) }
+    })
+  }
   const charge = (i: number) => acidPerKg(components[i], acid) * f('hx')
   /** Aqueous volume that goes with the solids of `to` for a given % solids. */
   const wet = (s: Phases, to: Phases, pct: number) => { const need = pct > 0 ? (to.sol * (100 - pct)) / pct / (d.aq * 1000) : 0; take(s, 'aq', s.aq > 0 ? need / s.aq : 0, to); if (to.sol > 0 && need > s.aq + to.aq + 1e-9) warn.push('has too little liquor for the % solids that is set.') }
   const r = all
+  neutral(r)
 
   switch (u.type) {
     case 'splitter': { const g = f('sh'); for (const k of PH) take(r, k, g, out[0]); out[0].vap = r.vap * g; r.vap *= 1 - g; out[1] = r; break }
@@ -234,13 +247,29 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, wh
       const load = u.type === 'sx_extract', from: K = load ? 'aq' : 'org', to: K = load ? 'org' : 'aq'
       if (!r.org) warn.push('receives no organic. Set the liquid of its organic feed to Organic, or put a tank with a held flow in a closed organic loop.')
       if (!r.aq) warn.push('receives no aqueous stream. In a closed loop, such as an electrolyte circuit, put a tank with a held flow.')
+      const N = Math.max(1, Math.round(v('n') ?? 1)), aqIn = [...r.m.aq], orgIn = [...r.m.org], aq0 = r.aq, org0 = r.org
       if (r.org && r.aq) {
         let h = 0
-        for (let i = 0; i < n; i++) { const x = move(r, i, from, to, f('tr', i)); if (!isAcid(components[i])) h += x * charge(i) }
+        // Counter-current stages that each move the same share: what is left falls by that share N times
+        for (let i = 0; i < n; i++) { const x = move(r, i, from, to, 1 - (1 - f('tr', i)) ** N); if (!isAcid(components[i])) h += x * charge(i) }
         // Loading gives acid to the aqueous phase, stripping takes it back
         if (load) formAcid(r, h); else needAcid(r, h)
+        neutral(r)
+        const gl = (m: number[], q: number) => m.map((x) => x / q), metals = (m: number[]) => components.reduce((a, c, i) => a + (isMetal(c) ? m[i] : 0), 0)
+        info.sx = { n: N, oa: org0 / aq0, aqIn: gl(aqIn, aq0), aqOut: gl(r.m.aq, aq0), orgIn: gl(orgIn, org0), orgOut: gl(r.m.org, org0) }
+        const full = metals(r.m.org) / org0, lim = v('lim')!, sour = ai >= 0 ? r.m.aq[ai] / aq0 : 0, round = (x: number) => Number(x.toPrecision(3))
+        if (load && full > lim * (1 + 1e-9)) warn.push(`loads the organic to ${round(full)} g/L of metal, more than the ${round(lim)} g/L it is set to hold. Raise the organic flow or lower the extraction.`)
+        if (load && h > 0 && sour * acidEq > 600) warn.push(`leaves ${round(sour)} g/L ${acid} in the aqueous. Acidic extractants give little extraction there. Add an alkali such as NaOH, or lower the extraction.`)
+        components.forEach((c, i) => { if (BASES[c.trim()] && r.m.aq[i] / aq0 > 0.05) warn.push(`has ${round(r.m.aq[i] / aq0)} g/L ${c} left over. In an alkaline liquor metals precipitate; feed less ${c}.`) })
       }
       take(r, 'org', 1, out[0]); out[1] = r
+      // Entrainment: a little of each phase leaves with the other
+      if (out[0].org > 0 && out[1].aq > 0) {
+        const lost = Math.min(1, (v('eo')! * out[1].aq) / 1e6 / out[0].org), wetOrg = Math.min(1, (v('ea')! * out[0].org) / 1e6 / out[1].aq)
+        const a = out[0], b = out[1]
+        if (lost) take(a, 'org', lost, b)
+        if (wetOrg) take(b, 'aq', wetOrg, a)
+      }
       break
     }
     case 'ix': { const e = out[0], ve = f('ve'); e.aq = r.aq * ve; r.aq -= e.aq; for (let i = 0; i < n; i++) { const x = r.m.aq[i] * f('tr', i); e.m.aq[i] = x; r.m.aq[i] -= x } out[1] = r; break }
@@ -425,7 +454,9 @@ export function recyclesOf(fs: Flowsheet): Stream[] {
   return fs.streams.filter((s) => s.from && s.to && at.has(s.from.unit) && at.has(s.to) && at.get(s.to)! <= at.get(s.from.unit)!)
 }
 
-export type PhaseBalance = { it: number; ok: boolean; ph: Record<string, Phases>; units: Record<string, UnitInfo>; warnings: string[]; assumed: string[]; totals: PhaseTotals & { inMass: Record<string, number>; outMass: Record<string, number>; inFlow: number; outFlow: number } }
+/** One thing to do or to look at: unit is where it is; open means it has an outlet that goes nowhere. */
+export type Check = { unit?: string; kind: 'todo' | 'check'; text: string; open?: boolean }
+export type PhaseBalance = { it: number; ok: boolean; ph: Record<string, Phases>; units: Record<string, UnitInfo>; warnings: string[]; checks: Check[]; assumed: string[]; totals: PhaseTotals & { inMass: Record<string, number>; outMass: Record<string, number>; inFlow: number; outFlow: number } }
 
 export function solvePhases(fs: Flowsheet): PhaseBalance {
   const { components, units, streams } = fs, n = components.length, d = { ...DENS, ...(fs.dens ?? {}) }
@@ -499,30 +530,35 @@ export function solvePhases(fs: Flowsheet): PhaseBalance {
   }
   const e = ends(), warnings: string[] = []
 
-  for (const u of units) {
-    const outs = UNIT_TYPES[u.type].outlets
+  const checks: Check[] = [], say = (unit: string, text: string) => { warnings.push(text); checks.push({ unit, kind: 'check', text }) }
+  for (const u of list.length === units.length ? list : units) {
+    const outs = UNIT_TYPES[u.type].outlets, open: string[] = [], todo: string[] = []
     outs.forEach((label, p) => {
       const k = from[u.id]?.[p]?.length ?? 0
-      if (k === 0 && !(p === 0 && asSlurry(u))) warnings.push(`${u.name}: outlet "${label}" is not connected. What leaves there is counted as leaving the plant.`)
-      if (k > 1) warnings.push(`${u.name}: outlet "${label}" has ${k} streams, which share it equally. Use a splitter to set the shares.`)
+      if (k === 0 && !(p === 0 && asSlurry(u))) { warnings.push(`${u.name}: outlet "${label}" is not connected. What leaves there is counted as leaving the plant.`); open.push(label) }
+      if (k > 1) say(u.id, `${u.name}: outlet "${label}" has ${k} streams, which share it equally. Use a splitter to set the shares.`)
     })
-    if (u.type !== 'feed' && !into[u.id]) warnings.push(`${u.name} has no inlet stream.`)
-    if (u.type === 'feed' && u.feed && !(u.feed.flow + (u.feed.solids ?? 0) + (u.feed.gas ?? 0) + (u.feed.steam ?? 0) + Object.values(u.feed.addMass ?? {}).reduce((a, b) => a + b, 0) > 0)) warnings.push(`${u.name}: flow and composition are not set yet.`)
-    if (u.type === 'feed' && u.feed && Object.values(u.feed.grade ?? {}).reduce((a, b) => a + b, 0) > 100) warnings.push(`${u.name}: the grades add up to more than 100%.`)
+    const fd = u.type === 'feed' ? u.feed : undefined
+    if (u.type !== 'feed' && !into[u.id]) { warnings.push(`${u.name} has no inlet stream.`); todo.push('connect what enters it') }
+    if (fd && !(fd.flow + (fd.solids ?? 0) + (fd.gas ?? 0) + (fd.steam ?? 0) + Object.values(fd.addMass ?? {}).reduce((x, y) => x + y, 0) > 0)) { warnings.push(`${u.name}: flow and composition are not set yet.`); todo.push('enter its flow and composition') }
+    if (open.length) todo.push(u.type === 'feed' ? 'connect it to a unit' : `connect ${open.join(' and ')}`)
+    if (todo.length) checks.push({ unit: u.id, kind: 'todo', text: `${u.name}: ${todo.join('; ')}.`, ...(open.length && u.type !== 'feed' && into[u.id] ? { open: true } : {}) })
+    if (fd && Object.values(fd.grade ?? {}).reduce((x, y) => x + y, 0) > 100) say(u.id, `${u.name}: the grades add up to more than 100%.`)
   }
-  if (!units.some((u) => u.type === 'feed') && !streams.some((s) => !s.from)) warnings.push('There is no feed yet. Add a Feed block from Inputs & outputs.')
+  if (!units.some((u) => u.type === 'feed') && !streams.some((x) => !x.from)) { const text = 'There is no feed yet. Add a Feed block from Inputs & outputs.'; warnings.push(text); checks.unshift({ kind: 'todo', text }) }
   const active = list.filter((u) => into[u.id]), assumed = active.filter((u) => assumedOf(u, components).length).map((u) => u.id)
-  for (const u of active) for (const w of Array.from(new Set(last[u.id].warn))) warnings.push(`${u.name} ${w}`)
+  for (const u of active) for (const w of Array.from(new Set(last[u.id].warn))) say(u.id, `${u.name} ${w}`)
   if (!res.ok) {
     warnings.unshift(...(trapped.length ? trapped.map((t) => `${t.what} build${/ and /.test(t.what) || t.what === 'Solids' ? '' : 's'} up without end in the loop ${t.units.slice(0, 6).join(', ')}${t.units.length > 6 ? ' and more' : ''}, because there is no way out. No figures are shown. Add a bleed${/^(Aqueous|Organic)/.test(t.what) ? ', or a tank with a held flow' : ''}: see Recycles.`)
       : ['The recycle loops do not settle, so no figures are shown. Check the largest recycle, or lower its return a little: see Recycles.']))
   }
 
+  if (!res.ok) { const at = checks.findIndex((c) => c.kind === 'check'), extra = warnings.slice(0, Math.max(1, trapped.length)).map((text): Check => ({ kind: 'check', text })); checks.splice(at < 0 ? checks.length : at, 0, ...extra) }
   const info = Object.fromEntries(list.map((u) => [u.id, last[u.id].info])), rec = (a: number[]) => Object.fromEntries(components.map((c, i) => [c, a[i]]))
   const held = list.reduce((a, u) => a + (last[u.id].info.held?.sol ?? 0), 0)
   const change = list.reduce((a, u) => { const x = (into[u.id] ?? []).reduce((q, j) => q + cur[j].sol, 0), y = last[u.id].out.reduce((q, s) => q + s.sol, 0) + (last[u.id].info.held?.sol ?? 0); return y > x ? { ...a, formed: a.formed + y - x } : { ...a, dissolved: a.dissolved + x - y } }, { formed: 0, dissolved: 0 })
   return {
-    it: res.it, ok: res.ok, ph: Object.fromEntries(streams.map((s, j) => [s.id, cur[j]])), units: info, warnings, assumed,
+    it: res.it, ok: res.ok, ph: Object.fromEntries(streams.map((s, j) => [s.id, cur[j]])), units: info, warnings, checks, assumed,
     totals: {
       inMass: rec(e.inn.m.aq), outMass: rec(e.o.m.aq), inFlow: e.flowIn, outFlow: e.flowOut, water: { in: e.flowIn, out: e.flowOut },
       solids: { in: e.inn.sol, out: e.o.sol, held, ...change },

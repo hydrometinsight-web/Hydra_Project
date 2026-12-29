@@ -6,7 +6,7 @@ import { DENS } from '@/lib/hydrocore/balance'
 
 // Factors come from the tool itself, so the text agrees with the figures it gives.
 const f = (m: string) => acidPerKg(m, 'H2SO4').toFixed(2)
-const TOC = [['start', 'Quick start'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['ions', 'Ions: sulfate, chloride'], ['loops', 'Recycles and closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
+const TOC = [['start', 'Quick start'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['sx', 'Solvent extraction circuits'], ['ions', 'Ions: sulfate, chloride'], ['loops', 'Recycles and closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
 
 export default function MassBalanceGuide() {
   return (
@@ -42,7 +42,7 @@ export default function MassBalanceGuide() {
           ['CCD', 'Number of thickeners and mixing efficiency. A stream without solids is the wash, and runs against the solids.'],
           ['Filter, centrifuge', 'Moisture of the cake, and the share of mother liquor the wash displaces. A stream without solids is the wash. With two washes, the strongest liquor is used first and the cleanest last.'],
           ['Cementation', 'What is deposited, and which metal powder does the work. The powder enters as solids and dissolves by its charge; free acid can use up more of it and make hydrogen. Connect only the precipitate outlet to pass everything on as one slurry, for tanks in series.'],
-          ['Solvent extraction', 'Share of each metal that moves between the phases. The O/A ratio follows from the flows you feed.'],
+          ['Solvent extraction', 'Stages in the block, and the share of each metal that moves in one stage. The top of the panel shows O/A, the metal on the organic, the acid left, and the overall share.'],
           ['Precipitation', 'Share of each metal precipitated, and kg of dry solids formed per kg of metal, for example 1.58 for Ni(OH)2.'],
           ['Crystalliser', 'Share crystallised, and kg of crystals per kg of metal: NiSO4·6H2O 4.48, CuSO4·5H2O 3.93, Li2CO3 5.32.'],
           ['Electrowinning', 'Share of each metal plated in one pass, and the power in kWh per tonne.'],
@@ -64,6 +64,17 @@ export default function MassBalanceGuide() {
           <>For another valence write it in the name of the component, such as Fe2+. A component that is not an element, such as an oxide, uses no acid.</>,
           <>For a sulfide, or a leach with an oxidant, change <B>Acid exchange</B> to match your chemistry.</>,
         ]} />
+      </Sec>
+
+      <Sec id="sx" title="Solvent extraction circuits">
+        <Ul items={[
+          <><B>Add a whole SX circuit</B>, under Solvent extraction in the equipment list, places extraction, scrub, strip and the organic tank already connected. It can start from a new feed or from a stream you have.</>,
+          'One block can hold several counter-current stages. 3 stages that each take 60% take 1 − 0.4³ = 93.6% together. Use separate blocks when a stream enters between stages.',
+          'An acidic extractant gives off acid for every metal it loads. When the raffinate gets too acid the tool says so: feed an alkali into the extraction, as saponification does.',
+          'Organic holds at most: the loading above which you get a warning. Take it from the extractant supplier or an isotherm; the SX staging tool works with isotherms.',
+          'Entrainment is off until you enter it. Organic that leaves with the raffinate is replaced by the organic tank, and a coalescer brings part of it back.',
+        ]} />
+        <p>The % of each stage is what you enter; it does not follow pH or loading by itself.</p>
       </Sec>
 
       <Sec id="ions" title="Ions: sulfate, chloride">
@@ -136,7 +147,7 @@ export default function MassBalanceGuide() {
           'Conversions are your input. The tool does not calculate equilibrium, kinetics, pH or solubility.',
           `One density for each phase: ${DENS.aq} aqueous, ${DENS.org} organic and ${DENS.sol} solids in t/m³, which you can change in Project settings. Volumes do not change when something dissolves.`,
           'No entrainment between organic and aqueous, no particle sizes, no heat of reaction, no heat losses.',
-          'Only acids react by themselves. NaOH, H2O2 and other reagents are followed as an amount; what they do is part of the settings of each unit, and their solids are part of “Solids formed”.',
+          'Acid and alkali, such as NaOH, lime or MgO, neutralise each other wherever they meet in a liquor. Add Na, Ca or Mg as a component to follow the metal the alkali leaves behind. H2O2 and other reagents are followed as an amount; what they do is part of the settings of each unit, and their solids are part of “Solids formed”.',
           'The ready flowsheets hold round example figures, not plant data. Use your own tests before you size equipment.',
         ]} />
         <H>Checked against</H>

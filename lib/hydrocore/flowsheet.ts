@@ -1,5 +1,5 @@
 import { sanitizeInfo, type ProjectInfo } from './projectInfo'
-import { settle, solvePhases, type Phases, type PhaseTotals, type UnitInfo } from './balance'
+import { settle, solvePhases, type Phases, type PhaseTotals, type UnitInfo, type Check } from './balance'
 // HydroCore flowsheet model and steady-state mass balance.
 //
 // Projects are solved with the phase balance in balance.ts (calc 2). Flowsheets made before it (no calc) keep
@@ -257,6 +257,23 @@ export const EQUIPMENT: Equipment[] = [
   ]),
 ]
 
+/** Name a new unit starts with, where the label of the equipment would not tell it apart. */
+const FIRST_NAME: Record<string, string> = { ms_extract: 'Extraction', column_extract: 'Extraction', centrifugal_contactor: 'Extraction', ms_scrub: 'Scrub', ms_strip: 'Strip' }
+export function newUnitName(eq: Equipment, units: { name: string }[]): string {
+  const base = FIRST_NAME[eq.id] ?? eq.label.split(/[,(/]/)[0].trim(), used = new Set(units.map((u) => u.name))
+  let n = 1
+  while (used.has(`${base} ${n}`)) n++
+  return `${base} ${n}`
+}
+/** Other words people search for. */
+const ALSO: Partial<Record<UnitType, string>> = {
+  sx_extract: 'sx loading organic extractant o/a stages', sx_scrub: 'sx washing wash organic', sx_strip: 'sx back extraction organic re-extraction', orgsep: 'organic entrainment recovery', storage: 'tank buffer organic inventory loop', splitter: 'split bleed divide',
+  ew: 'ew cathode electrolysis', precip: 'precipitation hydroxide neutralization ph', leach: 'leaching reactor cstr', thickener: 'settler clarifier ccd', filter: 'press dewatering cake', evap: 'evaporation concentrate', crystal: 'crystallizer crystallization', mixer: 'mix tank pump box',
+}
+/** Search words of an equipment; hyphens and case do not matter. */
+export const plainText = (t: string) => t.toLowerCase().replace(/[-–/,()]+/g, ' ').replace(/\s+/g, ' ').trim()
+export const findsEquipment = (e: Equipment, term: string) => { const hay = plainText(`${e.label} ${e.category} ${ALSO[e.type] ?? ''}`); const words = plainText(term).split(' '); return words.every((w) => (w.length < 2 && words.length > 1 ? ` ${hay} `.includes(` ${w} `) : hay.includes(w))) }
+
 export const equipmentLabel = (u: { type: UnitType; equip?: string }) =>
   EQUIPMENT.find((e) => e.id === u.equip)?.label ?? UNIT_TYPES[u.type].label
 
@@ -303,6 +320,7 @@ export type BalanceResult = {
   converged: boolean
   streams: Record<string, StreamResult>
   warnings: string[]
+  checks?: Check[] // the same, sorted into what is still to do and what to look at
   totals: { inFlow: number; outFlow: number; inMass: Record<string, number>; outMass: Record<string, number> }
   units?: Record<string, UnitInfo> // with calc 2
   assumed?: string[] // units with a setting nobody has given yet
@@ -424,7 +442,7 @@ export function solveBalance(fs: Flowsheet): BalanceResult {
   if (fs.calc !== 2) return solveSplits(fs)
   const r = solvePhases(fs), sum = (p: Phases, i: number) => p.m.aq[i] + p.m.org[i] + p.m.sol[i] + p.m.gas[i]
   return {
-    ok: r.ok, iterations: r.it, converged: r.ok, warnings: r.warnings, units: r.units, assumed: r.assumed, phases: r.totals,
+    ok: r.ok, iterations: r.it, converged: r.ok, warnings: r.warnings, checks: r.checks, units: r.units, assumed: r.assumed, phases: r.totals,
     streams: Object.fromEntries(Object.entries(r.ph).map(([id, p]) => [id, { flow: p.aq + p.org, mass: Object.fromEntries(fs.components.map((c, i) => [c, sum(p, i)])), ph: p }])),
     totals: { inFlow: r.totals.inFlow, outFlow: r.totals.outFlow, inMass: r.totals.inMass, outMass: r.totals.outMass },
   }

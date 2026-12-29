@@ -8,14 +8,17 @@ import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydroco
 import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  MAX_UNITS, MAX_COMPONENTS, MAX_EXTRA_INLETS, EXTRA_INLET, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, upgradeFlowsheet, concOf,
+  MAX_UNITS, MAX_COMPONENTS, MAX_EXTRA_INLETS, EXTRA_INLET, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, newUnitName, findsEquipment, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, upgradeFlowsheet, concOf,
   type Equipment, type Feed, type Flowsheet, type InletSpot, type Phase, type Stream, type StreamResult, type Unit,
 } from '@/lib/hydrocore/flowsheet'
 import { PHASES, drawStreams, labelSpot, productEquip, routeStreams, streamPhases, type Box, type Pt, type Wire } from '@/lib/hydrocore/flowLines'
 import { DENS, recyclesOf } from '@/lib/hydrocore/balance'
 import { toolVersion } from '@/lib/hydrocore/tools'
 import HowTo from '../../help/HowTo'
-import { Compare, FeedPhases, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
+import SxCircuitDialog from './SxCircuitDialog'
+import { sxCircuit, type SxPlan } from '@/lib/hydrocore/sxCircuit'
+import { isMetal } from '@/lib/hydrocore/unitPars'
+import { Checks, Compare, FeedPhases, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
 import { printReport, workbook } from './report'
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges, unitPorts } from '@/lib/hydrocore/unitIcons'
 
@@ -336,12 +339,54 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     if (full) return
     const type = eq.type
     const u: Unit = {
-      id: newId('u'), type, equip: eq.id, name: `${eq.label.split(/[,(/]/)[0].trim()} ${fs.units.filter((x) => x.equip === eq.id).length + 1}`,
+      id: newId('u'), type, equip: eq.id, name: newUnitName(eq, fs.units),
       ...freeSpot(fs.units), splits: defaultSplits(type, fs.components),
       ...(type === 'feed' ? { feed: feedOf(eq.id, fs.components) } : {}),
     }
     update((f) => ({ ...f, units: [...f.units, u] }))
     setSel({ kind: 'unit', id: u.id })
+  }
+
+  const [circuit, setCircuit] = useState(false), [fitNext, setFitNext] = useState(false)
+  useEffect(() => { if (fitNext) { setFitNext(false); fitView() } }, [fitNext, fitView])
+  /** Selects a unit, brings it into view and opens its panel beside it. */
+  function showUnit(uid: string) {
+    const u = unitById[uid], box = boxRef.current
+    if (!u) return
+    setSel({ kind: 'unit', id: uid }); setGroup([])
+    if (box) box.scrollTo({ left: Math.max(0, (u.x + UW / 2) * zoom - box.clientWidth / 3), top: Math.max(0, (u.y + UH / 2) * zoom - box.clientHeight / 2) })
+    setPanel({ kind: 'item', x: window.innerWidth - 400, y: 90 })
+  }
+  /** Gives every outlet of a unit that goes nowhere a product to go to. */
+  function addOutputs(uid: string) {
+    update((f) => {
+      const u = f.units.find((x) => x.id === uid)
+      if (!u) return f
+      const outs = UNIT_TYPES[u.type].outlets, units = [...f.units], streams = [...f.streams], used = new Set(units.map((x) => x.name))
+      outs.forEach((label, port) => {
+        if (units.length >= MAX_UNITS || f.streams.some((s) => s.from?.unit === uid && s.from.port === port)) return
+        // A tank that passes everything on as slurry needs no second outlet
+        if (u.type === 'precip' && port === 0 && f.streams.some((s) => s.from?.unit === uid && s.from.port === 1)) return
+        let name = label, n = 2
+        while (used.has(name)) name = `${label} ${n++}`
+        used.add(name)
+        const x = Math.min(MAX_W - TW, u.x + 240), free = (y: number) => y >= 0 && y <= MAX_H - UH - 60 && !units.some((q) => x < q.x + widthOf(q) + 20 && x + TW + 20 > q.x && y < q.y + UH + (isTag(q) ? 8 : 60) && y + UH + 8 > q.y - (isTag(q) ? 0 : 30))
+        const y = Array.from({ length: 60 }, (_, k) => u.y + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 40).find(free) ?? u.y + 110
+        const b: Unit = { id: newId('u'), type: 'product', equip: 'product', name, x, y, splits: defaultSplits('product', f.components) }
+        units.push(b); streams.push({ id: newId('s'), name: label, from: { unit: uid, port }, to: b.id })
+      })
+      return { ...f, units, streams }
+    })
+  }
+  /** Adds a connected SX circuit below what is there. */
+  function addCircuit(plan: SxPlan) {
+    const low = fs.units.length ? Math.max(...fs.units.map((u) => u.y)) + UH + 110 : 60
+    const q = sxCircuit(fs, plan, { x: 60, y: Math.min(low, MAX_H - 640) })
+    if ('error' in q) return q.error
+    if (q.fs.units.length > MAX_UNITS) return `A flowsheet holds at most ${MAX_UNITS} units.`
+    update(() => q.fs); setGroup(q.units); setSel({ kind: 'unit', id: q.units[0] }); setPanel(null); setCircuit(false)
+    setFitNext(true)
+    return null
   }
 
   /** Adds an input to a unit: a new block (`new:<equipment>`) or a free outlet (`out:<unit>:<port>`). A point that is already in use gets a neighbour. */
@@ -352,8 +397,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
       const units = [...f.units]
       let s: Stream
       if (how === 'new') {
-        const eq = EQUIPMENT.find((e) => e.id === key)!, base = eq.id === 'feed' ? 'Feed' : eq.label.split(/[,(/]/)[0].trim()
-        const name = `${base} ${f.units.filter((x) => x.equip === eq.id).length + 1}`
+        const eq = EQUIPMENT.find((e) => e.id === key)!, name = newUnitName(eq, f.units)
         // Left of the unit, at the nearest height with room for the tag
         const x = Math.max(0, t.x - 230), free = (y: number) => y >= 0 && !f.units.some((u) => x < u.x + widthOf(u) + 20 && x + TW + 20 > u.x && y < u.y + UH + (isTag(u) ? 8 : 60) && y + UH + 8 > u.y - (isTag(u) ? 0 : 30))
         const y = Array.from({ length: 60 }, (_, k) => t.y + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 40).find(free) ?? t.y + 110
@@ -569,7 +613,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[250px_1fr]">
         {/* Palette */}
-        <EquipmentPalette onAdd={addUnit} />
+        <EquipmentPalette onAdd={addUnit} onCircuit={v2 ? () => setCircuit(true) : undefined} />
 
         {/* Canvas + table */}
         <section className="flex min-h-0 min-w-0 flex-col">
@@ -722,7 +766,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                       )}
                       {!tag && <>
                       <text x={u.x + UW / 2} y={u.y + (icon ? UH + 31 : UH / 2 - 4)} textAnchor="middle" fill="#fff" fontSize="13" fontWeight="600">{u.name.length > 18 ? u.name.slice(0, 17) + '…' : u.name}</text>
-                      <text x={u.x + UW / 2} y={u.y + (icon ? UH + 46 : UH / 2 + 13)} textAnchor="middle" fill={C.mut} fontSize="10.5" fontFamily="ui-monospace, monospace">{fit(equipmentLabel(u), UW - 16)}</text>
+                      <text x={u.x + UW / 2} y={u.y + (icon ? UH + 46 : UH / 2 + 13)} textAnchor="middle" fill={C.mut} fontSize="10.5" fontFamily="ui-monospace, monospace">{fit(v2 && /^sx_/.test(u.type) && (u.par?.n ?? 1) > 1 ? `${u.par!.n} stages` : equipmentLabel(u), UW - 16)}</text>
                       </>}
                     </g>
                     {open && <g data-open className="pointer-events-none"><title>Some settings are still starting values</title><circle cx={u.x + UW - 10} cy={u.y - 20} r="8" fill="#b45309" /><text x={u.x + UW - 10} y={u.y - 16} textAnchor="middle" fontSize="12" fontWeight="700" style={{ fill: '#fdfdfd' }}>!</text></g>}
@@ -773,7 +817,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
             <div className="mb-2 flex gap-5 text-[13px]">
               {(v2 ? (['table', 'loops', 'warn'] as const) : (['table', 'warn'] as const)).map((t) => (
                 <button key={t} type="button" onClick={() => setTab(t)} className={`pb-1.5 ${tab === t ? 'border-b-2 border-[#93D419] font-semibold text-white' : 'text-slate-400'}`}>
-                  {t === 'table' ? 'Stream table' : t === 'loops' ? `Recycles (${recycles.length})` : `Warnings (${result.warnings.length})`}
+                  {t === 'table' ? 'Stream table' : t === 'loops' ? `Recycles (${recycles.length})` : result.checks ? `Checks (${result.checks.length})` : `Warnings (${result.warnings.length})`}
                 </button>
               ))}
             </div>
@@ -820,6 +864,8 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                   )}
                 </tbody>
               </table>
+            ) : result.checks ? (
+              <Checks list={result.checks} full={full} onOpen={showUnit} onOutputs={addOutputs} />
             ) : result.warnings.length === 0 ? (
               <p className="text-sm text-slate-400">No warnings. Every outlet is connected and the loops converge.</p>
             ) : (
@@ -829,6 +875,13 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         </section>
 
       </div>
+      {circuit && <SxCircuitDialog
+        metals={fs.components.filter(isMetal)}
+        sources={[
+          ...fs.streams.filter((s) => s.from && phases[s.id] === 'aqueous' && (!s.to || unitById[s.to]?.type === 'product')).map((s) => ({ key: `${s.from!.unit}:${s.from!.port}`, unit: s.from!.unit, port: s.from!.port, label: `${s.name}, from ${unitById[s.from!.unit]?.name}`, flow: result.streams[s.id]?.flow, holds: fs.components.filter((c) => (result.streams[s.id]?.mass[c] ?? 0) > 0) })),
+          ...fs.units.flatMap((u) => (u.type === 'product' ? [] : UNIT_TYPES[u.type].outlets.flatMap((o, port) => (fs.streams.some((s) => s.from?.unit === u.id && s.from.port === port) || /organic|cake|vapour|gas|solids/i.test(o) ? [] : [{ key: `${u.id}:${port}`, unit: u.id, port, label: `${o}, from ${u.name}` }])))),
+        ]}
+        onAdd={addCircuit} onClose={() => setCircuit(false)} />}
       {panel && (panel.kind === 'project' || selUnit || selStream) && (
         <div
           role="dialog"
@@ -862,7 +915,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
             ) : <UnitPanel
               unit={selUnit}
               components={fs.components}
-              body={v2 ? <><UnitSettings key={selUnit.id} unit={selUnit} components={fs.components} fmt={fmt} onAdd={(c) => update((f) => withComponent(f, c))} onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))} /><UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} /></> : undefined}
+              body={v2 ? <>{selUnit.type.startsWith('sx_') && <UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} />}<UnitSettings key={selUnit.id} unit={selUnit} components={fs.components} fmt={fmt} onAdd={(c) => update((f) => withComponent(f, c))} onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))} />{!selUnit.type.startsWith('sx_') && <UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} />}</> : undefined}
               onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))}
               inputs={<UnitInputs
                 key={selUnit.id}
@@ -896,7 +949,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   )
 }
 
-function EquipmentPalette({ onAdd }: { onAdd: (e: Equipment) => void }) {
+function EquipmentPalette({ onAdd, onCircuit }: { onAdd: (e: Equipment) => void; onCircuit?: () => void }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<Record<string, boolean>>({ 'Inputs & outputs': true, Leaching: true, 'Solvent extraction': true })
   const term = q.trim().toLowerCase()
@@ -914,7 +967,7 @@ function EquipmentPalette({ onAdd }: { onAdd: (e: Equipment) => void }) {
       </div>
       <div className="flex flex-col p-2">
         {CATEGORIES.map((cat) => {
-          const items = EQUIPMENT.filter((e) => e.category === cat && (!term || e.label.toLowerCase().includes(term) || cat.toLowerCase().includes(term)))
+          const items = EQUIPMENT.filter((e) => e.category === cat && (!term || findsEquipment(e, term)))
           if (items.length === 0) return null
           const isOpen = term ? true : !!open[cat]
           const color = UNIT_TYPES[items[0].type].color
@@ -933,6 +986,7 @@ function EquipmentPalette({ onAdd }: { onAdd: (e: Equipment) => void }) {
               </button>
               {isOpen && (
                 <ul className="mb-2 flex flex-col gap-1 pl-5 pr-1">
+                  {cat === 'Solvent extraction' && onCircuit && <li><button type="button" onClick={onCircuit} className="flex h-10 w-full items-center justify-center rounded-md border border-[#93D419] text-[12.5px] font-semibold text-[#93D419] hover:bg-[#93D419]/10">Add a whole SX circuit…</button></li>}
                   {items.map((e) => (
                     <li key={e.id}>
                       <button

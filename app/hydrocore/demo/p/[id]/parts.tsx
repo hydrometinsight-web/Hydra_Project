@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react'
 import { MAX_COMPONENTS, UNIT_TYPES, type BalanceResult, type Feed, type Flowsheet, type Stream, type StreamResult, type Unit } from '@/lib/hydrocore/flowsheet'
 import { PHASES } from '@/lib/hydrocore/flowLines'
 import type { Phase } from '@/lib/hydrocore/flowsheet'
-import { anionFor, ionBalance, solidsPct, DENS } from '@/lib/hydrocore/balance'
-import { REAGENTS, acidOf, assumedOf, isAnion, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
+import { anionFor, ionBalance, solidsPct, DENS, type Check } from '@/lib/hydrocore/balance'
+import { REAGENTS, acidOf, assumedOf, isAcid, isAnion, isMetal, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
 import { fromCalc, toolsFor, type SavedCalc } from '@/lib/hydrocore/fromCalc'
 import type { units } from '@/lib/hydrocore/settings'
 
@@ -46,7 +46,13 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd }: { unit:
   const unitOf = (p: Par) => (p.unit === 'flow' ? U.flowUnit : p.unit)
   const toUi = (p: Par, v?: number) => (v === undefined ? undefined : p.unit === 'flow' ? r6(U.flowOut(v)) : r6(v)), fromUi = (p: Par, v?: number) => (v !== undefined && p.unit === 'flow' ? U.flowIn(v) : v)
   const ions = components.some(isAnion)
-  const one = pars.filter((p) => !p.per && !((p.k === 'an' || p.k === 'gs') && !ions) && !(p.k === 'hx' && !acid) && !(p.k === 'gang' && !acid) && !((p.k === 'ac' || p.k === 'hs') && !acid)), many = pars.filter((p) => p.per && !((p.k === 'rx' || p.k === 'h2') && !components.some((c) => p.only!(c))))
+  const one = pars.filter((p) => !p.per && !((p.k === 'an' || p.k === 'gs') && !ions) && !(p.k === 'hx' && !acid) && !(p.k === 'gang' && !acid) && !((p.k === 'ac' || p.k === 'hs') && !acid)), sx = unit.type.startsWith('sx_'), stages = sx ? parValue(unit, pars[0]) ?? 1 : 1, many = pars.filter((p) => p.per && !((p.k === 'rx' || p.k === 'h2') && !components.some((c) => p.only!(c))))
+  const line = (p: Par) => (
+    <label key={p.k} className="grid grid-cols-[1fr_84px] items-center gap-x-3 text-xs text-slate-300">
+      <span>{p.label}{unitOf(p) && <span className="text-slate-500">, {unitOf(p)}</span>}{p.hint && <span className="block text-[11px] leading-snug text-slate-500">{p.hint}</span>}</span>
+      <Opt label={p.label} value={toUi(p, unit.par?.[p.k])} start={toUi(p, parValue({ par: undefined }, p))} min={p.min} max={p.max} open={isOpen(p)} onChange={(v) => set(p.k, fromUi(p, v))} />
+    </label>
+  )
   if (!pars.length) return <p className="text-xs leading-relaxed text-slate-500">{UNIT_TYPES[unit.type].hint} It mixes what enters and has nothing to set.</p>
   return (
     <section aria-label="Settings" className="flex flex-col gap-3">
@@ -57,11 +63,12 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd }: { unit:
           <button type="button" onClick={() => onChange({ ...unit, par: { ...unit.par, ...Object.fromEntries(open.map(({ p, c }) => [parKey(p, c), parValue(unit, p, c, c ? components.indexOf(c) : 0)!])) } })} className="shrink-0 rounded border border-amber-300/60 px-2 py-1 font-semibold hover:bg-white/10">Accept them</button>
         </div>
       )}
+      {sx && <div className={box}>{line(pars[0])}</div>}
       {many.map((p) => {
         const list = components.filter((c) => !p.only || p.only(c))
         return (
           <fieldset key={p.k} className={box}>
-            <legend className="px-1 text-xs font-semibold text-slate-200">{p.label}, {unitOf(p)}</legend>
+            <legend className="px-1 text-xs font-semibold text-slate-200">{p.label}, {unitOf(p)}{stages > 1 ? ' in each stage' : ''}</legend>
             <div className="grid grid-cols-2 gap-x-3 gap-y-2">
               {list.map((c) => (
                 <label key={c} className="grid grid-cols-[1fr_72px] items-center gap-2 text-xs text-slate-300"><span className="truncate" title={c}>{c}</span>
@@ -77,12 +84,7 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd }: { unit:
       })}
       {one.length > 0 && (
         <div className={`${box} flex flex-col gap-2.5`}>
-          {one.map((p) => (
-            <label key={p.k} className="grid grid-cols-[1fr_84px] items-center gap-x-3 text-xs text-slate-300">
-              <span>{p.label}{unitOf(p) && <span className="text-slate-500">, {unitOf(p)}</span>}{p.hint && <span className="block text-[11px] leading-snug text-slate-500">{p.hint}</span>}</span>
-              <Opt label={p.label} value={toUi(p, unit.par?.[p.k])} start={toUi(p, parValue({ par: undefined }, p))} min={p.min} max={p.max} open={isOpen(p)} onChange={(v) => set(p.k, fromUi(p, v))} />
-            </label>
-          ))}
+          {one.filter((p) => !(sx && p.k === 'n')).map(line)}
         </div>
       )}
       <FromCalc unit={unit} components={components} onApply={(par) => onChange({ ...unit, par: { ...unit.par, ...par } })} />
@@ -117,6 +119,47 @@ function FromCalc({ unit, components, onApply }: { unit: Unit; components: strin
 
 const Row = ({ a, b }: { a: string; b: string }) => <div className="flex justify-between gap-3 py-0.5"><span className="text-slate-400">{a}</span><span className="text-right">{b}</span></div>
 
+/** What is still to do, then what to look at; each line leads to its unit. */
+export function Checks({ list, full, onOpen, onOutputs }: { list: Check[]; full: boolean; onOpen: (unit: string) => void; onOutputs: (unit: string) => void }) {
+  if (!list.length) return <p className="text-sm text-slate-400">Nothing to do. Everything is connected and the balance closes.</p>
+  return (
+    <div className="flex flex-col gap-4 text-[13px]">
+      {([['check', 'Look at these', 'text-amber-200'], ['todo', 'Still to do', 'text-slate-200']] as const).map(([kind, title, tone]) => {
+        const part = list.filter((c) => c.kind === kind)
+        return part.length > 0 && (
+          <section key={kind} aria-label={title}>
+            <h3 className="mb-1 text-xs font-bold text-slate-400">{title}</h3>
+            <ul className="flex flex-col">
+              {part.map((c, i) => (
+                <li key={i} className="flex min-h-8 items-center gap-3 rounded-md px-2 hover:bg-white/5">
+                  {c.unit ? <button type="button" onClick={() => onOpen(c.unit!)} className={`py-1.5 text-left ${tone} hover:underline`}>{c.text}</button> : <span className={`py-1.5 ${tone}`}>{c.text}</span>}
+                  {c.open && !full && <button type="button" onClick={() => onOutputs(c.unit!)} title="Adds a product to each outlet that goes nowhere" className="h-7 shrink-0 rounded border border-[#1f2b45] px-2 text-xs font-semibold text-[#38bdf8] hover:bg-white/5">Add products</button>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Solvent extraction at a glance: O/A, loading and what is left. */
+function SxSummary({ unit, sx, components, num }: { unit: Unit; sx: NonNullable<NonNullable<BalanceResult['units']>[string]['sx']>; components: string[]; num: (v: number) => string }) {
+  const load = unit.type === 'sx_extract', acid = acidOf(components), ai = acid ? components.indexOf(acid) : -1, m = components.map((c, i) => ({ c, i })).filter(({ c, i }) => isMetal(c) && !isAcid(c) && (sx.aqIn[i] > 0 || sx.orgIn[i] > 0))
+  const total = m.reduce((a, { i }) => a + sx.orgOut[i], 0), g = (v: number) => (v !== 0 && Math.abs(v) < 0.001 ? '< 0.001' : num(v))
+  const big = [['O/A', num(sx.oa)], [load ? 'Metal on organic' : 'Metal left on organic', `${g(total)} g/L`], ...(ai >= 0 ? [[`${acid} in aqueous out`, `${g(sx.aqOut[ai])} g/L`]] : [])]
+  return (
+    <section aria-label="SX results" className="rounded-lg bg-[#111c33] p-3 text-xs">
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${big.length}, 1fr)` }}>{big.map(([a, b]) => <div key={a}><div className="text-[11px] leading-tight text-slate-400">{a}</div><div className="mt-0.5 font-mono text-[15px] font-bold text-white">{b}</div></div>)}</div>
+      <table className="mt-3 w-full font-mono">
+        <thead><tr className="font-sans text-[11px] text-slate-400"><th className="pb-1 text-left font-semibold">g/L</th><th className="pb-1 text-right font-semibold">{load ? 'Aqueous in' : 'Organic in'}</th><th className="pb-1 text-right font-semibold">{load ? 'Raffinate' : 'Organic out'}</th><th className="pb-1 text-right font-semibold">{load ? 'Organic' : 'Aqueous out'}</th><th className="pb-1 text-right font-semibold">{sx.n > 1 ? `In ${sx.n} stages` : 'Moved'}</th></tr></thead>
+        <tbody>{m.map(({ c, i }) => { const a = load ? sx.aqIn[i] : sx.orgIn[i], b = load ? sx.aqOut[i] : sx.orgOut[i]; return <tr key={c} className="border-t border-[#1f2b45]"><td className="py-1 font-sans text-slate-300">{c}</td><td className="py-1 text-right text-slate-200">{g(a)}</td><td className="py-1 text-right text-slate-200">{g(b)}</td><td className="py-1 text-right text-slate-200">{g(load ? sx.orgOut[i] : sx.aqOut[i])}</td><td className="py-1 text-right font-bold text-white">{a > 0 ? `${Math.floor((1 - b / a) * 1e4) / 100}%` : '–'}</td></tr> })}</tbody>
+      </table>
+    </section>
+  )
+}
+
 /** Heat, power, acid and make-up of a unit. */
 export function UnitResults({ unit, result, components, fmt }: { unit: Unit; result: BalanceResult; components: string[]; fmt: Fmt }) {
   const i = result.units?.[unit.id], { num, U } = fmt
@@ -132,8 +175,9 @@ export function UnitResults({ unit, result, components, fmt }: { unit: Unit; res
     for (const [k, v] of [['liquor', i.makeup.aq], ['organic', i.makeup.org]] as const) if (!small(v)) rows.push([v > 0 ? `Make-up ${k}` : `Bled ${k}`, `${num(U.flowOut(Math.abs(v)))} ${U.flowUnit}`])
     components.forEach((c) => { const v = i.makeup!.m[c] ?? 0; if (!small(v)) rows.push([v > 0 ? `${c} added` : `${c} bled`, `${num(U.massOut(Math.abs(v)))} ${U.massUnit}`]) })
   }
-  if (!rows.length) return null
-  return <div aria-label="Results" className="rounded-lg bg-[#111c33] p-3 font-mono text-xs"><div className="mb-1.5 font-sans text-xs font-semibold text-slate-300">Results</div>{rows.map(([a, b]) => <Row key={a} a={a} b={b} />)}</div>
+  const table = i.sx && <SxSummary unit={unit} sx={i.sx} components={components} num={num} />
+  if (!rows.length) return table ?? null
+  return <>{table}<div aria-label="Results" className="rounded-lg bg-[#111c33] p-3 font-mono text-xs"><div className="mb-1.5 font-sans text-xs font-semibold text-slate-300">Results</div>{rows.map(([a, b]) => <Row key={a} a={a} b={b} />)}</div></>
 }
 
 /** One stream, or the sum of a few, by phase. */

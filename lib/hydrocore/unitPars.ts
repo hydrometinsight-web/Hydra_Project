@@ -40,7 +40,7 @@ export const REAGENTS: { label: string; c: string; gl: number }[] = [
   { label: 'NaOH 50%', c: 'NaOH', gl: 763 }, { label: 'H2O2 30%', c: 'H2O2', gl: 333 }, { label: 'NH3 25%', c: 'NH3', gl: 227 },
 ]
 const OTHER = ['NaOH', 'H2O2', 'NH3', 'Na2CO3', 'NaHS', 'Na2S', 'Na2S2O5', 'Ca(OH)2', 'CaO', 'CaCO3', 'MgO', 'SO2', 'O2', 'KOH', 'NaCN', 'NaClO', '(NH4)2SO4']
-/** A reagent that is not an acid: its amount is followed, but it does not react by itself. */
+/** A reagent that is not an acid. Alkali neutralises acid; the others are followed but do not react by themselves. */
 export const isReagent = (c: string) => OTHER.includes(c.trim())
 /** A metal or other target: not an acid, an anion or a reagent. */
 export const isMetal = (c: string) => !isAcid(c) && !isAnion(c) && !isReagent(c)
@@ -87,6 +87,18 @@ const HX: Par = pct('hx', 'Acid exchange', 100, { max: 300, hint: '100% is one c
 const MOIST = (d: number, label = 'Cake moisture'): Par => pct('moist', label, d, { ask: true, max: 95, hint: 'Weight of liquor in the wet cake.' })
 const CAKE_LOSS = pct('fs', 'Solids lost to the filtrate', 0)
 
+const STAGES: Par = { k: 'n', label: 'Stages in this block', unit: '', d: 1, min: 1, max: 30, hint: 'Counter-current. With more than one, the % below is for one stage, and the overall % is at the top of this panel.' }
+const SX_MORE: Par[] = [
+  { k: 'lim', label: 'Organic holds at most', unit: 'g/L', d: 30, min: 0.1, max: 200, hint: 'All metals together. Only for a warning; it depends on the extractant and its strength.' },
+  { k: 'eo', label: 'Organic lost in the aqueous', unit: 'ppm', d: 0, max: 1e5, hint: 'Entrainment, by volume. 20 to 100 is common.' },
+  { k: 'ea', label: 'Aqueous carried in the organic', unit: 'ppm', d: 0, max: 1e5, hint: 'It takes impurities such as Fe or Cl along to the next step.' },
+]
+/** Alkali that neutralises acid: charge per mol, molar mass, and the metal it leaves in the liquor. */
+export const BASES: Record<string, { z: number; M: number; ion: string; m: number }> = {
+  NaOH: { z: 1, M: 39.997, ion: 'Na', m: 22.99 }, KOH: { z: 1, M: 56.106, ion: 'K', m: 39.098 }, NH3: { z: 1, M: 17.031, ion: 'NH4', m: 18.039 }, Na2CO3: { z: 2, M: 105.99, ion: 'Na', m: 45.98 },
+  'Ca(OH)2': { z: 2, M: 74.093, ion: 'Ca', m: 40.078 }, CaO: { z: 2, M: 56.077, ion: 'Ca', m: 40.078 }, CaCO3: { z: 2, M: 100.087, ion: 'Ca', m: 40.078 }, MgO: { z: 2, M: 40.304, ion: 'Mg', m: 24.305 },
+}
+
 /** Settings of a unit, in the order they are shown. */
 export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
   const e = u.equip ?? ''
@@ -108,9 +120,9 @@ export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
     filter: [MOIST(e === 'candle_filter' || e === 'polish_filter' ? 50 : 20), pct('wash', 'Wash displacement', 80, { hint: 'Share of the mother liquor in the cake that the wash replaces. Streams without solids count as the wash; with more than one, the strongest is used first and the cleanest last.' }), CAKE_LOSS],
     cyclone: [pct('s2', 'Solids to the underflow', 70, { ask: true }), pct('s1', 'Solids in the underflow', 65, { min: 1, max: 95, hint: 'By weight.' })],
     screen: [pct('s2', 'Solids to the oversize', 30, { ask: true }), pct('s1', 'Solids in the oversize', 90, { min: 1, max: 100, hint: 'By weight.' })],
-    sx_extract: [each('tr', 'Extraction to the organic', metal(90)), HX],
-    sx_scrub: [each('tr', 'Scrubbed out of the organic', metal(10)), HX],
-    sx_strip: [each('tr', 'Stripped to the aqueous', metal(95)), HX],
+    sx_extract: [STAGES, each('tr', 'Extraction to the organic', metal(90)), HX, ...SX_MORE],
+    sx_scrub: [STAGES, each('tr', 'Scrubbed out of the organic', metal(10)), HX, ...SX_MORE],
+    sx_strip: [STAGES, each('tr', 'Stripped to the aqueous', metal(95)), HX, ...SX_MORE],
     ix: [pct('ve', 'Volume to the eluate', 10, { ask: true, hint: 'Of all liquor that enters, eluant included.' }), each('tr', 'Recovered in the eluate', metal(95))],
     adsorb: [each('tr', 'Loaded onto the carbon', metal(95)), MOIST(30, 'Moisture of the loaded carbon')],
     cil: [each('ext', 'Extraction from the solids', metal(90), { only: notAcid }), each('tr', 'Loaded onto the carbon', metal(98)), { k: 'carb', label: 'Carbon taken out', unit: 'kg/h', d: 100, ask: true, hint: 'Dry; it has to enter with a feed.' }],

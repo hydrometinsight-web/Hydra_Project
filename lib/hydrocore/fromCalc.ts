@@ -19,7 +19,7 @@ export function fromCalc(c: SavedCalc, u: Unit, components: string[]): { par?: R
     if (!(feed > raff) || !(oa > 0)) return { text: 'This calculation has no valid feed and raffinate.' }
     const loaded = barren + (feed - raff) / oa
     const v = u.type === 'sx_extract' ? ((feed - raff) / feed) * 100 : ((loaded - barren) / loaded) * 100
-    return { par: { [`tr:${metal}`]: round(v) }, text: u.type === 'sx_extract' ? `${metal} extraction ${round(v)}%, from ${feed} to ${raff} g/L. The calculation uses O/A ${oa}: set the organic flow to match.` : `${metal} stripping ${round(v)}%, from ${round(loaded)} to ${barren} g/L in the organic.` }
+    return { par: { n: 1, [`tr:${metal}`]: round(v) }, text: u.type === 'sx_extract' ? `${metal} extraction ${round(v)}%, from ${feed} to ${raff} g/L. The calculation uses O/A ${oa}: set the organic flow to match.` : `${metal} stripping ${round(v)}%, from ${round(loaded)} to ${barren} g/L in the organic.` }
   }
   if (c.tool === 'ccd') return { par: { n: Math.min(12, Math.max(1, Math.round(n(d.n, 5)))), s1: n(d.ufCw, 50), mix: n(d.mix, 95) }, text: `${n(d.n, 5)} thickeners, ${n(d.ufCw, 50)}% solids in the underflow, ${n(d.mix, 95)}% mixing. The calculation uses a wash ratio of ${n(d.wr, 2)}: set the wash feed to match.` }
   if (c.tool === 'acid') {

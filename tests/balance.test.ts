@@ -1,10 +1,11 @@
 // Hand-worked cases for the mass balance. Run: npm run test:balance
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { EQUIPMENT, UNIT_TYPES, defaultSplits, sanitizeFlowsheet, solveBalance, upgradeFlowsheet, type Feed, type Flowsheet, type Stream, type Unit } from '../lib/hydrocore/flowsheet'
+import { EQUIPMENT, UNIT_TYPES, defaultSplits, sanitizeFlowsheet, solveBalance, findsEquipment, newUnitName, upgradeFlowsheet, type Feed, type Flowsheet, type Stream, type Unit } from '../lib/hydrocore/flowsheet'
 import { streamPhases } from '../lib/hydrocore/flowLines'
 import { ccd } from '../lib/hydrocore/ccd'
 import { TEMPLATES } from '../lib/hydrocore/templates'
+import { sxCircuit, sxPlan } from '../lib/hydrocore/sxCircuit'
 import { anionFor, ionBalance, recyclesOf } from '../lib/hydrocore/balance'
 import { anionName, assumedOf, parsOf } from '../lib/hydrocore/unitPars'
 
@@ -207,6 +208,56 @@ test('two washes work one after the other, the cleanest last', () => {
 test('leach: metal that dissolves makes hydrogen, and the oxidant is used up', () => {
   const fs = plant(['Al', 'HCl', 'H2O2'], [['f', 'ore_feed', { flow: 1, solids: 0.1, grade: { Al: 2.6982 }, conc: { HCl: 20, H2O2: 5 } }], ['l', 'agitated_leach', { 'ext:Al': 100, 'h2:Al': 100, 'rx:H2O2': 60 }]], ['f>l', 'l>'])
   const r = closes(fs); near(r.units!.l.h2!, 0.3024, 1e-3); near(r.streams.l0.ph!.m.aq[2], 2)
+})
+
+test('stages in one block equal the same blocks in a row, with recycles', () => {
+  const comps = ['Cu', 'Fe', 'H2SO4'], e = { 'tr:Cu': 60, 'tr:Fe': 2 }, s = { 'tr:Cu': 50, 'tr:Fe': 50 }
+  const feeds: [string, string, Partial<Feed>][] = [['f', 'feed', { flow: 100, conc: { Cu: 5, Fe: 3, H2SO4: 2 } }], ['a', 'reagent', { flow: 25, conc: { H2SO4: 180 } }]]
+  const one = plant(comps, [...feeds, ['e', 'ms_extract', { n: 3, ...e }], ['s', 'ms_strip', { n: 2, ...s }], ['t', 'storage_tank', { circo: 100 }]], ['f>e', 't>e', 'e.0>s', 'a>s', 's.0>t', 'e.1>', 's.1>'])
+  const row = plant(comps, [...feeds, ['e1', 'ms_extract', e], ['e2', 'ms_extract', e], ['e3', 'ms_extract', e], ['s1', 'ms_strip', s], ['s2', 'ms_strip', s], ['t', 'storage_tank', { circo: 100 }]],
+    ['f>e1', 'e1.1>e2', 'e2.1>e3', 't>e3', 'e3.0>e2', 'e2.0>e1', 'e1.0>s1', 's1.0>s2', 'a>s2', 's2.1>s1', 's2.0>t', 'e3.1>', 's1.1>'])
+  const A = closes(one), B = closes(row)
+  for (const c of comps) { near(A.streams.e1.mass[c], B.streams.e31.mass[c], 1e-6, c); near(A.streams.s1.mass[c], B.streams.s11.mass[c], 1e-6, c) }
+  near(A.units!.e.sx!.oa, 1); near(A.units!.e.sx!.aqOut[0], 5 * 0.4 ** 3)
+})
+
+test('alkali neutralises acid, also the acid that extraction forms', () => {
+  const comps = ['Co', 'Na', 'NaOH', 'H2SO4', 'SO4']
+  const at = (na: number) => solveBalance(plant(comps, [['f', 'feed', { flow: 10, conc: { Co: 10, SO4: 16.3 } }], ['n', 'reagent', { flow: 1, conc: { NaOH: na } }], ['o', 'feed', { flow: 10, conc: {}, liquid: 'org' }], ['e', 'ms_extract', { 'tr:Co': 90 }]], ['f>e', 'n>e', 'o>e', 'e.0>', 'e.1>']))
+  const need = ((90 * 2) / 58.933) * 39.997, r = at(need), o = r.streams.e1.ph!
+  near(o.m.aq[3], 0); near(o.m.aq[2], 0, 1e-6); near(o.m.aq[1], (need * 22.99) / 39.997, 1e-6); near(ionBalance(o, comps)!.plus, ionBalance(o, comps)!.minus, 1e-3)
+  assert.ok(at(2 * need).warnings.some((w) => /NaOH left over/.test(w))); assert.ok(at(0).streams.e1.ph!.m.aq[3] > 100)
+})
+
+test('extraction says when the organic is overloaded or the acid too high', () => {
+  const say = (conc: number, org: number, tr: number) => solveBalance(plant(['Cu', 'H2SO4'], [['f', 'feed', { flow: 100, conc: { Cu: conc } }], ['o', 'feed', { flow: org, conc: {}, liquid: 'org' }], ['e', 'ms_extract', { 'tr:Cu': tr }]], ['f>e', 'o>e', 'e.0>', 'e.1>'])).warnings.join(' ')
+  assert.match(say(40, 10, 95), /loads the organic to 380 g\/L/); assert.match(say(40, 300, 99), /leaves 61\.1 g\/L H2SO4/); assert.doesNotMatch(say(4, 100, 90), /loads|leaves [0-9]/)
+})
+
+test('entrainment: organic goes with the raffinate and the coalescer brings it back', () => {
+  const fs = plant(['Cu', 'Fe'], [['f', 'feed', { flow: 100, conc: { Cu: 4, Fe: 5 } }], ['o', 'storage_tank', { circo: 100 }], ['a', 'reagent', { flow: 20, conc: {} }], ['e', 'ms_extract', { 'tr:Cu': 90, 'tr:Fe': 0, eo: 100, ea: 500 }], ['k', 'coalescer', { eff: 90 }], ['s', 'ms_strip', { 'tr:Cu': 90, 'tr:Fe': 0 }]], ['f>e', 'o>e', 'e.0>s', 'a>s', 's.0>o', 'e.1>k', 'k.0>', 'k.1>o', 's.1>'])
+  const r = closes(fs); near(r.streams.k0.ph!.org, 0.001, 1e-3); near(r.units!.o.makeup!.org, 0.001, 1e-3); near(r.streams.s1.ph!.m.aq[1], 0.25, 1e-2)
+})
+
+test('the SX circuit that is added closes, and follows on from a stream', () => {
+  for (const [metal, acid, sc] of [['Cu', 'H2SO4', 0], ['Co', 'H2SO4', 3], ['Nd', 'HCl', 5]] as const) {
+    const q = sxCircuit({ v: 1, calc: 2, components: [], units: [], streams: [] }, { ...sxPlan(metal), acid, scrub: sc, extraction: 4, strip: 3 }, { x: 0, y: 0 })
+    assert.ok(!('error' in q)); if ('error' in q) return
+    const r = closes(sanitizeFlowsheet(JSON.parse(JSON.stringify(q.fs)))); assert.deepEqual(r.checks, [], metal); assert.equal(new Set(q.fs.units.map((u) => u.name)).size, q.fs.units.length)
+    // A second one takes the raffinate and does away with its product
+    const w = sxCircuit(q.fs, { ...sxPlan('Ni'), from: q.fs.streams.find((s) => s.name === 'Raffinate')!.from as { unit: string; port: number } }, { x: 0, y: 700 })
+    assert.ok(!('error' in w)); if ('error' in w) return
+    const t = closes(w.fs); assert.deepEqual(t.checks!.filter((c) => c.kind === 'todo'), []); assert.equal(w.fs.units.filter((u) => u.name === 'Raffinate').length, 0)
+  }
+  assert.ok('error' in sxCircuit({ v: 1, components: [], units: [], streams: [] }, { ...sxPlan(''), metal: '' }, { x: 0, y: 0 }))
+})
+
+test('checks: one line for each unit, and equipment is found by other words', () => {
+  const r = solveBalance(plant(['Cu'], [['f', 'feed', { flow: 0 }], ['e', 'ms_extract'], ['s', 'ms_strip']], []))
+  assert.equal(r.checks!.length, 3); assert.ok(r.checks!.every((c) => c.kind === 'todo'))
+  for (const [t, id] of [['mixer settler', 'ms_strip'], ['organic', 'ms_extract'], ['O/A', 'ms_extract'], ['strip', 'ms_strip'], ['Mixer-settler, extraction', 'ms_extract']]) assert.ok(EQUIPMENT.filter((e) => findsEquipment(e, t)).some((e) => e.id === id), t)
+  assert.ok(EQUIPMENT.filter((e) => findsEquipment(e, 'O/A')).every((e) => e.type === 'sx_extract'))
+  const eq = EQUIPMENT.find((e) => e.id === 'ms_strip')!; assert.equal(newUnitName(eq, [{ name: 'Strip 1' }]), 'Strip 2')
 })
 
 test('old projects keep their method and their figures', () => {
