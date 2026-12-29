@@ -40,7 +40,8 @@ export default function MassBalanceGuide() {
           ['Leach', 'Extraction of each metal from the solids, acid used by gangue, and other solids that dissolve. In a heap or vat the leached ore stays, and is counted there.'],
           ['Thickener, clarifier', '% solids of the underflow. The rest of the liquor overflows.'],
           ['CCD', 'Number of thickeners and mixing efficiency. A stream without solids is the wash, and runs against the solids.'],
-          ['Filter, centrifuge', 'Moisture of the cake, and the share of mother liquor the wash displaces. A stream without solids is the wash.'],
+          ['Filter, centrifuge', 'Moisture of the cake, and the share of mother liquor the wash displaces. A stream without solids is the wash. With two washes, the strongest liquor is used first and the cleanest last.'],
+          ['Cementation', 'What is deposited, and which metal powder does the work. The powder enters as solids and dissolves by its charge; free acid can use up more of it and make hydrogen. Connect only the precipitate outlet to pass everything on as one slurry, for tanks in series.'],
           ['Solvent extraction', 'Share of each metal that moves between the phases. The O/A ratio follows from the flows you feed.'],
           ['Precipitation', 'Share of each metal precipitated, and kg of dry solids formed per kg of metal, for example 1.58 for Ni(OH)2.'],
           ['Crystalliser', 'Share crystallised, and kg of crystals per kg of metal: NiSO4·6H2O 4.48, CuSO4·5H2O 3.93, Li2CO3 5.32.'],
@@ -54,6 +55,7 @@ export default function MassBalanceGuide() {
 
       <Sec id="reactions" title="Reactions and acid">
         <p>When an acid is one of the components, the tool works out how much is used and formed, from the charge of each metal.</p>
+        <p>In a leach you can also give the share of a metal that <B>dissolves with hydrogen</B>, such as Al or Zn, and the share of a reagent that is <B>used up</B>, such as H2O2. The hydrogen is shown with the results of the unit, in Nm³/h. It is not one of the streams, so plan its ventilation yourself.</p>
         <Eq>Cu {f('Cu')} · Ni {f('Ni')} · Co {f('Co')} · Zn {f('Zn')} · Fe(III) {f('Fe')} · Al {f('Al')} kg H2SO4 per kg metal</Eq>
         <Ul items={[
           <><B>Leaching</B> uses it, plus what the gangue takes.</>,

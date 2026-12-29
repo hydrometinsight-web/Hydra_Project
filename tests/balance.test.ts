@@ -184,6 +184,31 @@ test('reagents and sodium are not taken for metals', () => {
   assert.deepEqual(assumedOf(fs.units[2], comps).map((q) => q.c), ['Cu'])
 })
 
+test('cementation: the powder dissolves by its charge, acid makes hydrogen, and all leaves as one slurry', () => {
+  const comps = ['Ag', 'Al', 'HCl', 'Cl']
+  const fs = plant(comps, [['f', 'feed', { flow: 1, conc: { Ag: 1.07868, HCl: 0.36461, Cl: 0.3545 } }], ['p', 'reagent', { flow: 0, solids: 0.001, grade: { Al: 100 }, conc: {} }], ['c', 'cementation', { 'pr:Ag': 100, 'pr:Al': 0, 'cm:Al': 100, hs: 50, kf: 1 }]], ['f>c', 'p>c', 'c.1>'])
+  const r = closes(fs), o = r.streams.c1.ph!
+  const al = ((0.01 + 0.005) / 3) * 26.982 // 0.01 eq of Ag and 0.005 eq of acid, in kg per m3 = kg/h
+  near(o.m.sol[0], 1.07868); near(o.m.aq[1], al, 1e-4); near(o.m.aq[2], 0.182305); near(o.aq, 1)
+  near(o.sol, 1.07868 + 1 - al, 1e-4); near(r.units!.c.h2!, 0.00504, 1e-3); near(ionBalance(o, comps)!.plus, ionBalance(o, comps)!.minus, 1e-3)
+  assert.ok(!r.warnings.some((w) => /not connected/.test(w)))
+})
+
+test('cementation says when there is too little powder', () => {
+  const fs = plant(['Cu', 'Fe'], [['f', 'feed', { flow: 10, conc: { Cu: 2 } }], ['p', 'reagent', { flow: 0, solids: 0.001, grade: { Fe: 100 }, conc: {} }], ['c', 'cementation', { 'pr:Cu': 95, 'pr:Fe': 0, 'cm:Fe': 100 }]], ['f>c', 'p>c', 'c.1>'])
+  assert.ok(solveBalance(fs).warnings.some((w) => /more Fe powder/.test(w)))
+})
+
+test('two washes work one after the other, the cleanest last', () => {
+  const fs = plant(['Cu'], [['f', 'feed', { flow: 1, solids: 1, conc: { Cu: 10 } }], ['b', 'water', { flow: 5, conc: {} }], ['a', 'water', { flow: 5, conc: { Cu: 4 } }], ['x', 'filter_press', { moist: 50, wash: 80 }]], ['f>x', 'b>x', 'a>x', 'x.0>', 'x.1>'])
+  near(closes(fs).streams.x1.ph!.m.aq[0], 0.2 * (0.2 * 10 + 0.8 * 4)) // 1 m3/h of liquor in the cake
+})
+
+test('leach: metal that dissolves makes hydrogen, and the oxidant is used up', () => {
+  const fs = plant(['Al', 'HCl', 'H2O2'], [['f', 'ore_feed', { flow: 1, solids: 0.1, grade: { Al: 2.6982 }, conc: { HCl: 20, H2O2: 5 } }], ['l', 'agitated_leach', { 'ext:Al': 100, 'h2:Al': 100, 'rx:H2O2': 60 }]], ['f>l', 'l>'])
+  const r = closes(fs); near(r.units!.l.h2!, 0.3024, 1e-3); near(r.streams.l0.ph!.m.aq[2], 2)
+})
+
 test('old projects keep their method and their figures', () => {
   const old = sanitizeFlowsheet({ ...plant(['Cu'], [['f', 'feed', { flow: 100, conc: { Cu: 1 } }], ['t', 'thickener']], ['f>t', 't.0>', 't.1>'], 1) })
   assert.equal(old.calc, undefined); near(solveBalance(old).streams.t0.flow, 50)

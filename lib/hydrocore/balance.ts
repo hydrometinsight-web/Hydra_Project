@@ -4,7 +4,7 @@
 // Assumptions, also written in the guide: ideal mixing; volumes do not change when something dissolves;
 // one density for each phase; conversions are given, there is no chemical equilibrium and no heat of reaction.
 import { UNIT_TYPES, type Feed, type Flowsheet, type Stream, type Unit } from './flowsheet'
-import { acidOf, acidPerKg, assumedOf, eqPerKg, isAcid, isAnion, isMetal, saltOf, parsOf, parValue } from './unitPars'
+import { acidOf, acidPerKg, assumedOf, eqPerKg, isAcid, isAnion, isMetal, isReagent, eqPerKgAcid, saltOf, parsOf, parValue } from './unitPars'
 import { streamPhases } from './flowLines'
 
 /** aq, org: m³/h. sol, gas (dry), vap (water vapour): kg/h. T: °C. Components in kg/h, by phase. */
@@ -13,6 +13,7 @@ export type UnitInfo = {
   duty?: number // kW of heat to add; below zero, to take away
   power?: number // kW of electricity
   used: Record<string, number> // kg/h consumed; below zero, formed
+  h2?: number // kg/h of hydrogen formed by metal and acid; not part of the streams
   makeup?: { aq: number; org: number; m: Record<string, number> } // added by a tank that holds its flow; below zero, bled
   held?: { sol: number; m: Record<string, number> } // kg/h that stays, such as leached ore in a heap
 }
@@ -84,8 +85,8 @@ export function feedPhases(f: Feed, components: string[], liquid: 'aq' | 'org'):
 
 type Out = { out: Phases[]; info: UnitInfo; warn: string[] }
 
-function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS): Out {
-  const n = components.length, pars = parsOf(u), acid = acidOf(components), ai = acid ? components.indexOf(acid) : -1
+function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, whole = false): Out {
+  const n = components.length, pars = parsOf(u), acid = acidOf(components), ai = acid ? components.indexOf(acid) : -1, acidEq = eqPerKgAcid(acid)
   const v = (k: string, i = 0) => { const p = pars.find((q) => q.k === k); return p ? parValue(u, p, components[i], i) : undefined }
   const f = (k: string, i = 0) => (v(k, i) ?? 0) / 100
   const all = mix(inlets, n, d), Hin = heat(all, d)
@@ -109,6 +110,8 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS): O
     if (x < 0 && y - x > 1e-6 * -x + 1e-9) warn.push(`forms ${acid}, but its liquor holds too little ${components[salt.i]} for that. Check the ${components[salt.i]} of the feeds.`)
   }
   const formAcid = (s: Phases, kg: number) => { if (ai >= 0 && kg) { s.m.aq[ai] += kg; use(ai, -kg); bind(s, -kg) } }
+  /** Hydrogen from eq of metal that acid dissolves. */
+  const hydrogen = (eq: number) => { if (eq > 0) info.h2 = (info.h2 ?? 0) + (eq * 1.008) / 1000 }
   const charge = (i: number) => acidPerKg(components[i], acid) * f('hx')
   /** Aqueous volume that goes with the solids of `to` for a given % solids. */
   const wet = (s: Phases, to: Phases, pct: number) => { const need = pct > 0 ? (to.sol * (100 - pct)) / pct / (d.aq * 1000) : 0; take(s, 'aq', s.aq > 0 ? need / s.aq : 0, to); if (to.sol > 0 && need > s.aq + to.aq + 1e-9) warn.push('has too little liquor for the % solids that is set.') }
@@ -162,7 +165,8 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS): O
       const all0 = r.sol
       let need = r.sol / 1000 * (v('gang') ?? 0), gone = 0
       const acidUse = u.type === 'leach'
-      for (let i = 0; i < n; i++) { if (isAcid(components[i])) continue; const x = move(r, i, 'sol', 'aq', f('ext', i)); gone += x; if (acidUse) need += x * charge(i) }
+      for (let i = 0; i < n; i++) { if (isAcid(components[i])) continue; const x = move(r, i, 'sol', 'aq', f('ext', i)); gone += x; if (acidUse) { need += x * charge(i); if (isMetal(components[i])) hydrogen(x * f('h2', i) * eqPerKg(components[i])) } }
+      if (acidUse) for (let i = 0; i < n; i++) if (isReagent(components[i])) { const x = r.m.aq[i] * f('rx', i); r.m.aq[i] -= x; use(i, x) }
       r.sol = Math.max(0, (r.sol - gone) * (1 - (acidUse ? f('loss') : 0)))
       if (acidUse) {
         const gang = need > 0 ? (all0 / 1000 * (v('gang') ?? 0)) / need : 0, before = salt ? r.m.aq[salt.i] : 0
@@ -213,10 +217,13 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS): O
       if (u.type === 'adsorb') for (let i = 0; i < n; i++) r.sol += move(r, i, 'aq', 'sol', f('tr', i))
       if (u.type === 'elute') for (let i = 0; i < n; i++) r.sol = Math.max(0, r.sol - move(r, i, 'sol', 'aq', f('tr', i)))
       take(r, 'sol', 1 - f('fs'), cake)
-      const q = u.type === 'filter' && washes.length && solids.length ? { s: mix(solids, n, d), w: mix(washes, n, d) } : null
+      const q = u.type === 'filter' && washes.length && solids.length ? { s: mix(solids, n, d) } : null
       if (q && q.s.aq > 0) {
-        const V = Math.min((cake.sol * (v('moist')! / (100 - v('moist')!))) / (d.aq * 1000), r.aq), e = f('wash') * Math.min(1, V > 0 ? q.w.aq / V : 1)
-        for (let i = 0; i < n; i++) { const x = Math.min(r.m.aq[i], V * ((1 - e) * (q.s.m.aq[i] / q.s.aq) + e * (q.w.m.aq[i] / q.w.aq))); cake.m.aq[i] = x; r.m.aq[i] -= x }
+        const V = Math.min((cake.sol * (v('moist')! / (100 - v('moist')!))) / (d.aq * 1000), r.aq), left = q.s.m.aq.map((x) => x / q.s.aq)
+        // One wash after the other, the strongest liquor first and the cleanest last
+        const load = (s: Phases) => s.m.aq.reduce((a, b) => a + b, 0) / s.aq
+        for (const w of [...washes].sort((a, b) => load(b) - load(a))) { const e = f('wash') * Math.min(1, V > 0 ? w.aq / V : 1); for (let i = 0; i < n; i++) left[i] = (1 - e) * left[i] + e * (w.m.aq[i] / w.aq) }
+        for (let i = 0; i < n; i++) { const x = Math.min(r.m.aq[i], V * left[i]); cake.m.aq[i] = x; r.m.aq[i] -= x }
         cake.aq = V; r.aq -= V
       } else wet(r, cake, 100 - v('moist')!)
       out[0] = r
@@ -238,17 +245,37 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS): O
     }
     case 'ix': { const e = out[0], ve = f('ve'); e.aq = r.aq * ve; r.aq -= e.aq; for (let i = 0; i < n; i++) { const x = r.m.aq[i] * f('tr', i); e.m.aq[i] = x; r.m.aq[i] -= x } out[1] = r; break }
     case 'precip': {
-      let formed = 0, ac = 0
+      let formed = 0, ac = 0, gone = 0
+      const dep = Array(n).fill(0) as number[]
       // The acid first, because its anion can precipitate with what was there; an anion is part of the solids formed, not extra
       components.forEach((c, i) => { if (isAcid(c)) { const x = r.m.aq[i] * f('pr', i); r.m.aq[i] -= x; use(i, x); formed += x; if (i === ai) bind(r, x) } })
       for (let i = 0; i < n; i++) {
         if (!isMetal(components[i])) continue
-        const x = move(r, i, 'aq', 'sol', f('pr', i)); formed += x; ac += x * (v('ac') ?? 0)
+        const x = move(r, i, 'aq', 'sol', f('pr', i)); formed += x; ac += x * (v('ac') ?? 0); dep[i] = x
       }
       if (ac > 0) needAcid(r, ac); else formAcid(r, -ac)
+      if (u.equip === 'cementation') {
+        // The powder gives its charge to what is deposited, and to the acid it meets
+        const work = components.map((c, i) => (isMetal(c) ? f('cm', i) : 0)), main = work.indexOf(Math.max(...work)), all0 = work.reduce((a, b) => a + b, 0)
+        if (all0 > 0) {
+          const h = ai >= 0 ? r.m.aq[ai] * f('hs') : 0, hEq = h * acidEq
+          if (h) needAcid(r, h)
+          components.forEach((c, i) => {
+            const per = eqPerKg(c)
+            if (!work[i] || !(per > 0)) return
+            const want = (work[i] * dep.reduce((a, x, j) => a + (j === i ? 0 : x * Math.max(0, eqPerKg(components[j]))), 0) + (i === main ? hEq : 0)) / per
+            // The deposit of the same metal is not powder
+            const x = Math.min(want, Math.max(0, r.m.sol[i] - dep[i]))
+            r.m.sol[i] -= x; r.m.aq[i] += x; gone += x
+            if (want - x > 1e-6 * want + 1e-9) warn.push(`needs ${Number((want - x).toPrecision(2))} kg/h more ${c} powder than it receives, so the figures for what is deposited are too optimistic.`)
+          })
+          hydrogen(hEq)
+        }
+      }
       let salts = 0
       components.forEach((c, i) => { if (isAnion(c)) salts += move(r, i, 'aq', 'sol', f('pr', i)) })
-      r.sol += Math.max(formed * (v('kf') ?? 1), salts)
+      r.sol = Math.max(0, r.sol + Math.max(formed * (v('kf') ?? 1), salts) - gone)
+      if (whole) { out[1] = r; break }
       take(r, 'sol', 1, out[1]); wet(r, out[1], v('s1')!); out[0] = r
       break
     }
@@ -411,10 +438,12 @@ export function solvePhases(fs: Flowsheet): PhaseBalance {
   }
   const start = streams.map((s) => feedOf(s) ?? empty(n))
   let last: Record<string, Out> = {}, cur = start
+  /** A precipitation tank with only its precipitate outlet connected: liquor and solids leave together. */
+  const asSlurry = (u: Unit) => u.type === 'precip' && !from[u.id]?.[0]?.length && !!from[u.id]?.[1]?.length
   const sweep = (x: number[]) => {
     cur = unpack(x, n); last = {}
     for (const u of list) {
-      const q = run(u, (into[u.id] ?? []).map((j) => copy(cur[j])), components, d)
+      const q = run(u, (into[u.id] ?? []).map((j) => copy(cur[j])), components, d, asSlurry(u))
       last[u.id] = q
       q.out.forEach((s, p) => { const js = from[u.id]?.[p] ?? []; js.forEach((j) => { const t = copy(s); if (js.length > 1) { for (const k of PH) { t[k] /= js.length; t.m[k] = t.m[k].map((v) => v / js.length) } t.vap /= js.length } cur[j] = t }) })
     }
@@ -474,7 +503,7 @@ export function solvePhases(fs: Flowsheet): PhaseBalance {
     const outs = UNIT_TYPES[u.type].outlets
     outs.forEach((label, p) => {
       const k = from[u.id]?.[p]?.length ?? 0
-      if (k === 0) warnings.push(`${u.name}: outlet "${label}" is not connected. What leaves there is counted as leaving the plant.`)
+      if (k === 0 && !(p === 0 && asSlurry(u))) warnings.push(`${u.name}: outlet "${label}" is not connected. What leaves there is counted as leaving the plant.`)
       if (k > 1) warnings.push(`${u.name}: outlet "${label}" has ${k} streams, which share it equally. Use a splitter to set the shares.`)
     })
     if (u.type !== 'feed' && !into[u.id]) warnings.push(`${u.name} has no inlet stream.`)

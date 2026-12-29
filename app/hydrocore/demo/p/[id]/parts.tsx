@@ -46,7 +46,7 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd }: { unit:
   const unitOf = (p: Par) => (p.unit === 'flow' ? U.flowUnit : p.unit)
   const toUi = (p: Par, v?: number) => (v === undefined ? undefined : p.unit === 'flow' ? r6(U.flowOut(v)) : r6(v)), fromUi = (p: Par, v?: number) => (v !== undefined && p.unit === 'flow' ? U.flowIn(v) : v)
   const ions = components.some(isAnion)
-  const one = pars.filter((p) => !p.per && !((p.k === 'an' || p.k === 'gs') && !ions) && !(p.k === 'hx' && !acid) && !(p.k === 'gang' && !acid) && !(p.k === 'ac' && !acid)), many = pars.filter((p) => p.per)
+  const one = pars.filter((p) => !p.per && !((p.k === 'an' || p.k === 'gs') && !ions) && !(p.k === 'hx' && !acid) && !(p.k === 'gang' && !acid) && !((p.k === 'ac' || p.k === 'hs') && !acid)), many = pars.filter((p) => p.per && !((p.k === 'rx' || p.k === 'h2') && !components.some((c) => p.only!(c))))
   if (!pars.length) return <p className="text-xs leading-relaxed text-slate-500">{UNIT_TYPES[unit.type].hint} It mixes what enters and has nothing to set.</p>
   return (
     <section aria-label="Settings" className="flex flex-col gap-3">
@@ -126,6 +126,7 @@ export function UnitResults({ unit, result, components, fmt }: { unit: Unit; res
   if (i.duty !== undefined) rows.push([i.duty >= 0 ? 'Heat to add' : 'Heat to remove', `${num(Math.abs(i.duty))} kW`])
   if (i.power) rows.push(['Electric power', `${num(i.power)} kW`])
   components.forEach((c) => { const u = i.used[c] ?? 0; if (!small(u)) rows.push([u > 0 ? `${c} used` : `${c} formed`, `${num(U.massOut(Math.abs(u)))} ${U.massUnit}`]) })
+  if (i.h2) rows.push(['Hydrogen formed', `${num((i.h2 / 2.016) * 22.414)} Nm³/h`])
   if (i.held?.sol) rows.push(['Solids that stay', `${num(i.held.sol / 1000)} t/h`])
   if (i.makeup) {
     for (const [k, v] of [['liquor', i.makeup.aq], ['organic', i.makeup.org]] as const) if (!small(v)) rows.push([v > 0 ? `Make-up ${k}` : `Bled ${k}`, `${num(U.flowOut(Math.abs(v)))} ${U.flowUnit}`])

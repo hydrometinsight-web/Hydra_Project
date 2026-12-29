@@ -36,6 +36,7 @@ function tables(fs: Flowsheet, r: BalanceResult): SheetData[] {
       const out: Cell[][] = [], add = (t: string, v: number, m: string) => { if (Math.abs(v) > 1e-6) out.push([u.name, t, sig(v), m]) }
       if (i.duty !== undefined) add('Heat to add (below zero: remove)', i.duty, 'kW')
       add('Electric power', i.power ?? 0, 'kW')
+      if (i.h2) add('Hydrogen formed', i.h2, 'kg/h')
       Object.entries(i.used).forEach(([c, v]) => add(`${c} used (below zero: formed)`, v, 'kg/h'))
       add('Solids that stay', (i.held?.sol ?? 0) / 1000, 't/h')
       if (i.makeup) { add('Make-up liquor (below zero: bled)', i.makeup.aq, 'm³/h'); add('Make-up organic (below zero: bled)', i.makeup.org, 'm³/h'); Object.entries(i.makeup.m).forEach(([c, v]) => add(`${c} added (below zero: bled)`, v, 'kg/h')) }

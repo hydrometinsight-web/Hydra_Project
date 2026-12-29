@@ -67,6 +67,9 @@ export function eqPerKg(c: string): number {
   return z > 0 ? (1000 * z) / e.m : 0
 }
 
+/** Charge of 1 kg of an acid in eq. */
+export const eqPerKgAcid = (acid: string | undefined) => { const a = acid ? ACIDS[acid] : undefined; return a ? (1000 * a.h) / a.M : 0 }
+
 const elementOf = (c: string) => { const m = /^([A-Z][a-z]?)(\d*\+*|\(\w+\)|[+²³]*)?$/.exec(c.trim()); return m ? ELEMENTS.find((e) => e.sym === m[1]) : undefined }
 /** kg of acid that carries the charge of 1 kg of metal, for example 1.54 kg H2SO4 per kg Cu. Zero for a component that is not a plain element. */
 export function acidPerKg(metal: string, acid: string | undefined): number {
@@ -97,9 +100,12 @@ export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
     conc: [pct('pull', 'Mass pull to concentrate', 10, { ask: true }), each('rec', 'Recovery to concentrate', metal(85), { only: isMetal }), pct('s0', 'Solids in the concentrate', 30, { min: 1, hint: 'By weight.' })],
     magsep: [pct('pull', 'Mass pull to magnetics', 20, { ask: true }), each('rec', 'Recovery to magnetics', metal(85), { only: isMetal }), pct('s0', 'Solids in the magnetics', 60, { min: 1, hint: 'By weight.' })],
     thermal: [pct('dry', 'Water removed', 100), pct('loi', 'Loss on ignition, of the solids', 0, { ask: !/dryer/.test(e) }), each('gas', 'Lost to the off-gas', () => 0, { ask: false }), TOUT(/dryer/.test(e) ? 110 : e === 'acid_bake' ? 250 : e === 'h2_furnace' ? 800 : 700)],
-    leach: [each('ext', 'Extraction from the solids', metal(90), { only: notAcid }), HX, { k: 'gang', label: 'Acid used by gangue', unit: 'kg/t', d: 0, max: 2000, hint: 'Per tonne of dry solids.' }, pct('gs', 'Of the gangue acid, anion left in the solids', 0, { hint: 'For example as gypsum or jarosite. The rest dissolves with gangue metals.' }), pct('loss', 'Other solids dissolved', 0, { hint: 'Gangue that dissolves with the metals, as a share of the solids.' }), TOUT()],
+    leach: [each('ext', 'Extraction from the solids', metal(90), { only: notAcid }), HX,
+      each('h2', 'Dissolves with hydrogen', () => 0, { ask: false, only: isMetal, hint: 'Of what dissolves, the share that is metal and makes H2 with the acid, such as Al, Zn or Fe. Used to work out the hydrogen; the acid is counted anyway.' }),
+      each('rx', 'Reagent used up', () => 0, { ask: false, only: isReagent, hint: 'For example H2O2 that oxidises or breaks down here. The rest goes on with the liquor.' }),
+      { k: 'gang', label: 'Acid used by gangue', unit: 'kg/t', d: 0, max: 2000, hint: 'Per tonne of dry solids.' }, pct('gs', 'Of the gangue acid, anion left in the solids', 0, { hint: 'For example as gypsum or jarosite. The rest dissolves with gangue metals.' }), pct('loss', 'Other solids dissolved', 0, { hint: 'Gangue that dissolves with the metals, as a share of the solids.' }), TOUT()],
     thickener: [pct('s1', 'Solids in the underflow', e === 'clarifier' ? 25 : 50, { ask: true, min: 1, max: 85, hint: 'By weight.' }), pct('fs', 'Solids lost to the overflow', 0), { k: 'n', label: 'Thickeners in series', unit: '', d: e === 'ccd' ? 4 : 1, min: 1, max: 12, ask: e === 'ccd', hint: 'With more than one, streams without solids are the wash and enter at the last one.' }, pct('mix', 'Mixing efficiency', 100, { min: 1, hint: 'Share of the underflow liquor that mixes with the wash in each thickener.' })],
-    filter: [MOIST(e === 'candle_filter' || e === 'polish_filter' ? 50 : 20), pct('wash', 'Wash displacement', 80, { hint: 'Share of the mother liquor in the cake that the wash replaces. Streams without solids count as the wash.' }), CAKE_LOSS],
+    filter: [MOIST(e === 'candle_filter' || e === 'polish_filter' ? 50 : 20), pct('wash', 'Wash displacement', 80, { hint: 'Share of the mother liquor in the cake that the wash replaces. Streams without solids count as the wash; with more than one, the strongest is used first and the cleanest last.' }), CAKE_LOSS],
     cyclone: [pct('s2', 'Solids to the underflow', 70, { ask: true }), pct('s1', 'Solids in the underflow', 65, { min: 1, max: 95, hint: 'By weight.' })],
     screen: [pct('s2', 'Solids to the oversize', 30, { ask: true }), pct('s1', 'Solids in the oversize', 90, { min: 1, max: 100, hint: 'By weight.' })],
     sx_extract: [each('tr', 'Extraction to the organic', metal(90)), HX],
@@ -110,10 +116,14 @@ export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
     cil: [each('ext', 'Extraction from the solids', metal(90), { only: notAcid }), each('tr', 'Loaded onto the carbon', metal(98)), { k: 'carb', label: 'Carbon taken out', unit: 'kg/h', d: 100, ask: true, hint: 'Dry; it has to enter with a feed.' }],
     elute: [each('tr', 'Eluted', metal(95)), MOIST(30, 'Moisture of the stripped solids')],
     precip: [
+      ...(e === 'cementation' ? [
+        each('cm', 'Work done by the powder', () => 0, { ask: false, only: isMetal, hint: 'Share of the deposition that each metal powder does, for example Al 100. The powder enters as solids and dissolves by its charge. Leave at 0 to leave the powder out.' }),
+        pct('hs', 'Free acid used up by the powder', 0, { hint: 'It dissolves more powder and makes hydrogen.' }),
+      ] : []),
       each('pr', e === 'neutralisation' ? 'Neutralised or precipitated' : 'Precipitated', e === 'neutralisation' ? (c) => (isAcid(c) || anionName(c) === 'SO4' ? 95 : 0) : metal(95)),
       { k: 'kf', label: 'Solids formed', unit: 'kg/kg', d: e === 'neutralisation' ? 1.76 : e === 'cementation' ? 1 : 1.6, max: 50, ask: true, hint: e === 'neutralisation' ? 'Per kg of what reacts; gypsum from H2SO4 gives 1.76.' : 'Dry precipitate per kg of metal, for example 1.58 for Ni(OH)2.' },
       { k: 'ac', label: 'Acid used, or formed when negative', unit: 'kg/kg', d: 0, min: -50, max: 50, hint: 'Per kg of metal precipitated.' },
-      pct('s1', 'Solids in the precipitate stream', 30, { min: 1, max: 95, hint: 'By weight.' }),
+      pct('s1', 'Solids in the precipitate stream', 30, { min: 1, max: 95, hint: 'By weight. Not used when only the precipitate outlet is connected: then all leaves as one slurry, as from a tank.' }),
       TOUT(),
     ],
     crystal: [each('pr', 'Crystallised', metal(60)), { k: 'kf', label: 'Crystals formed', unit: 'kg/kg', d: 4.5, max: 50, ask: true, hint: 'Per kg of metal: NiSO4·6H2O gives 4.48, CuSO4·5H2O 3.93, Li2CO3 5.32.' }, pct('an', 'Anions that crystallise with the metals', 100, { hint: 'Of the charge of the metals. Set 0 for a carbonate made with soda ash.' }), MOIST(5, 'Moisture of the crystals'), TOUT(e === 'cooling_crystalliser' ? 20 : 60)],
