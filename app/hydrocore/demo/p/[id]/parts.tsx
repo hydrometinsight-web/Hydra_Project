@@ -8,6 +8,7 @@ import type { Phase } from '@/lib/hydrocore/flowsheet'
 import { anionFor, ionBalance, solidsPct, DENS, type Check } from '@/lib/hydrocore/balance'
 import { REAGENTS, acidOf, assumedOf, isAcid, isAnion, isMetal, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
 import { freeAcid, goalStreams, strengthOf, type Adjusted } from '@/lib/hydrocore/goals'
+import { acidAt, pHOf } from '@/lib/hydrocore/blockPh'
 import { fromCalc, toolsFor, type SavedCalc } from '@/lib/hydrocore/fromCalc'
 import type { units } from '@/lib/hydrocore/settings'
 
@@ -107,7 +108,7 @@ function FromCalc({ unit, components, onApply }: { unit: Unit; components: strin
   return (
     <div className={`${box} flex flex-col gap-2 text-xs`}>
       {!list ? <button type="button" onClick={() => { void load() }} className="h-8 rounded-md border border-[#1f2b45] font-semibold text-[#38bdf8] hover:bg-white/5">Take over a saved calculation…</button>
-        : list.length === 0 ? <p className="text-slate-400">No saved calculation fits this unit yet. Save one in the {tools === 'ccd' ? 'CCD washing' : tools === 'acid' ? 'Acid consumption' : tools === 'electrowinning' ? 'Electrowinning' : 'SX staging'} tool first.</p>
+        : list.length === 0 ? <p className="text-slate-400">No saved calculation fits this unit yet. Save one in the {tools === 'ccd' ? 'CCD washing' : tools === 'acid' ? 'Acid consumption' : tools === 'electrowinning' ? 'Electrowinning' : tools === 'precipitation' ? 'Precipitation' : 'SX staging'} tool first.</p>
           : <>
             <select aria-label="Saved calculation" value={pick} onChange={(e) => { setPick(e.target.value); setDone('') }} className="h-8 rounded-md border border-[#1f2b45] bg-[#0b1220] px-2 text-white">{list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
             <p className="leading-relaxed text-slate-400">{res?.text}</p>
@@ -120,20 +121,33 @@ function FromCalc({ unit, components, onApply }: { unit: Unit; components: strin
 
 const Row = ({ a, b }: { a: string; b: string }) => <div className="flex justify-between gap-3 py-0.5"><span className="text-slate-400">{a}</span><span className="text-right">{b}</span></div>
 
+/** A pH turned into the free acid of this liquor. */
+function PhGoal({ acidFor, onSet }: { acidFor: (pH: number) => number | undefined; onSet: (gl: number) => void }) {
+  const [pH, setPH] = useState<number | undefined>(), a = pH === undefined ? undefined : acidFor(pH)
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="grid grid-cols-[1fr_84px] items-center gap-3"><span>or the pH to reach</span><Opt label="pH to reach" value={pH} max={7} onChange={(v) => { setPH(v); const g = v === undefined ? undefined : acidFor(v); if (g) onSet(Number(g.toPrecision(3))) }} /></label>
+      {a !== undefined && <p className="leading-relaxed text-slate-400">{a > 0 ? `pH ${pH} is about ${Number(a.toPrecision(3))} g/L of free acid in this liquor.` : 'There is no free acid left at this pH: metals take up the alkali. Use Work out from pH in the precipitation tank.'}</p>}
+    </div>
+  )
+}
+
 /** Target for an acid or alkali feed: the free acid of a liquor, from which the flow follows. */
 export function FlowGoal({ unit, fs, result, fmt, onGoal, onAdjust }: { unit: Unit; fs: Flowsheet; result: BalanceResult; fmt: Fmt; onGoal: (g: Feed['goal']) => void; onAdjust: (g: NonNullable<Feed['goal']>) => Adjusted }) {
   const [told, setTold] = useState<Adjusted | null>(null), { num, U } = fmt, k = strengthOf(unit.feed, fs.components), list = goalStreams(fs, unit.id, result), acid = acidOf(fs.components)
   const g = unit.feed?.goal, s = list.find((q) => q.id === g?.s) ?? list[0]
   if (!k || !acid || !s) return null
   const gl = g?.gl ?? (k < 0 ? 0.05 : 10), now = result.converged ? freeAcid(result.streams[s.id]?.ph, fs.components) : undefined, set = (v: Partial<NonNullable<Feed['goal']>>) => { setTold(null); onGoal({ s: s.id, gl, ...v }) }
+  const ph = result.converged ? result.streams[s.id]?.ph : undefined, nowPH = pHOf(ph, fs.components)
   const mine = told?.changed.find((c) => c.id === unit.id), rest = told?.changed.filter((c) => c.id !== unit.id) ?? [], miss = told?.missed.find((c) => c.id === unit.id), fl = (v: number) => num(U.flowOut(v))
   return (
     <section aria-label="Flow from a target" className={`${box} flex flex-col gap-2.5 text-xs text-slate-300`}>
       <h3 className="font-semibold text-slate-200">Find the flow for me</h3>
       <label className="grid grid-cols-[1fr_84px] items-center gap-3"><span>Free {acid} to reach<span className="text-slate-500">, g/L</span></span><Opt label="Free acid to reach" value={g?.gl} start={gl} max={2000} onChange={(v) => set({ gl: v ?? (k < 0 ? 0.05 : 10) })} /></label>
+      {nowPH !== undefined && <PhGoal key={s.id} acidFor={(v) => acidAt(ph, fs.components, v)} onSet={(v) => set({ gl: v })} />}
       <label className="grid grid-cols-[1fr_170px] items-center gap-3"><span>In this stream</span><select aria-label="In this stream" value={s.id} onChange={(e) => set({ s: e.target.value })} className="h-8 min-w-0 rounded-md border border-[#1f2b45] bg-[#0b1220] px-1.5 text-xs text-white">{list.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>
       <div className="flex items-center gap-3">
-        <span className="flex-1 text-slate-400">{now === undefined ? '' : now < -1e-6 ? 'Now: alkali left over' : `Now: ${now < 0.001 ? '0' : num(now)} g/L`}</span>
+        <span className="flex-1 text-slate-400">{now === undefined ? '' : now < -1e-6 ? 'Now: alkali left over' : `Now: ${now < 0.001 ? '0' : num(now)} g/L`}{now !== undefined && nowPH !== undefined ? `, about pH ${nowPH.toFixed(1)}` : ''}</span>
         <button type="button" disabled={!result.converged} onClick={() => setTold(onAdjust({ s: s.id, gl }))} className="h-8 rounded-md bg-[#93D419] px-3 font-bold text-[#0b1220] hover:brightness-110 disabled:opacity-40">Set the flow</button>
       </div>
       {told && <p role="status" className={`leading-relaxed ${miss ? 'text-amber-200' : 'text-slate-300'}`}>{miss ? miss.text : mine ? `Changed from ${fl(mine.from)} to ${fl(mine.to)} ${U.flowUnit}.` : 'The flow is right as it is.'}{rest.length > 0 && ` To keep their own targets, these changed too: ${rest.map((c) => c.name).join(', ')}.`}</p>}

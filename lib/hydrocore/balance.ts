@@ -30,7 +30,7 @@ const copy = (s: Phases): Phases => ({ ...s, m: { aq: [...s.m.aq], org: [...s.m.
 const heatCap = (s: Phases, d = DENS) => s.aq * d.aq * 1000 * CP.aq + s.org * d.org * 1000 * CP.org + s.sol * CP.sol + s.gas * CP.gas + s.vap * CP.vap
 const heat = (s: Phases, d = DENS) => heatCap(s, d) * (s.T - T0) + s.vap * LATENT // kJ/h
 
-function mix(list: Phases[], n: number, d = DENS): Phases {
+export function mix(list: Phases[], n: number, d = DENS): Phases {
   const o = empty(n)
   let H = 0
   for (const s of list) {

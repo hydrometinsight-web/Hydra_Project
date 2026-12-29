@@ -2,10 +2,12 @@
 import { electrowinning, METALS } from './calcs'
 import { acidDemand, ACID_MINERALS, type AcidRow } from './acid'
 import type { Unit } from './flowsheet'
+import { metalOf, type PhInput } from './aqueous'
+import { sulfurFor, toBlock, treat, type Goal } from './precip'
 
 export type SavedCalc = { id: string; tool: string; name: string; data: Record<string, unknown> }
 /** Tools whose results fit a unit. */
-export const toolsFor = (u: Unit): string[] => (u.type === 'sx_extract' || u.type === 'sx_strip' ? ['sx-staging'] : u.type === 'thickener' ? ['ccd'] : u.type === 'leach' ? ['acid'] : u.type === 'ew' ? ['electrowinning'] : [])
+export const toolsFor = (u: Unit): string[] => (u.type === 'sx_extract' || u.type === 'sx_strip' ? ['sx-staging'] : u.type === 'thickener' ? ['ccd'] : u.type === 'leach' ? ['acid'] : u.type === 'ew' ? ['electrowinning'] : u.type === 'precip' && u.equip !== 'cementation' ? ['precipitation'] : [])
 
 const n = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d)
 const round = (v: number) => Math.round(v * 1e4) / 1e4
@@ -27,6 +29,14 @@ export function fromCalc(c: SavedCalc, u: Unit, components: string[]): { par?: R
     if (!rows.length) return { text: 'This calculation holds no minerals. Open it and enter the mineralogy first.' }
     const g = acidDemand({ rows, liquorPerT: 0, freeAcid: 0, credit: 0, strength: 100, oreTh: 0, availability: 0, price: 0 }).gangue
     return { par: { gang: round(g) }, text: `Acid used by gangue ${round(g)} kg/t. The acid for the metals follows from their extraction.` }
+  }
+  if (c.tool === 'precipitation') {
+    const metals = (Array.isArray(d.metals) ? d.metals : []).filter((m): m is { id: string; gl: number } => !!m && !!metalOf((m as { id: string }).id) && n((m as { gl: number }).gl, 0) > 0)
+    if (!metals.length) return { text: 'This calculation holds no metals.' }
+    if (d.by === 'ph') return { text: 'This calculation starts from a measured pH. Use Work out from pH above, with the liquor of this flowsheet.' }
+    const S = d.how === 'sulfide', p: PhInput = { medium: d.medium === 'chloride' ? 'chloride' : 'sulfate', metals, acidGL: n(d.acid, 10), naGL: n(d.na, 0), tempC: n(d.tempC, 25), aged: d.aged === true, alkali: String(d.reagent ?? 'NaOH'), sulfide: String(d.sulfide ?? 'NaHS'), sGL: 0 }
+    const pH = S ? n(d.pHs, 1.5) : n(d.pH, 5.9), t = treat({ ...p, sGL: S ? sulfurFor(p, (d.goals ?? {}) as Record<string, Goal>) * n(d.dose, 1.1) : 0 }, { flow: n(d.flow, 10), pH, purity: 100, util: 100 }), b = toBlock(t, components)
+    return b.used.length ? { par: b.par, text: `At pH ${pH.toFixed(1)}: ${b.used.map((x) => `${x} ${round(b.par[`pr:${x}`]).toFixed(1)}%`).join(', ')}, with the solids and acid that go with it.${b.missing.length ? ` Not in this flowsheet: ${b.missing.join(', ')}.` : ''}` } : { text: `None of its metals (${b.missing.join(', ')}) is a component of this flowsheet.` }
   }
   if (c.tool === 'electrowinning') {
     const metal = String(d.metal ?? 'Cu')

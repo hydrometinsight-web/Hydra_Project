@@ -8,6 +8,9 @@ export const GUIDES: Record<string, { title: string; Body: React.ComponentType }
   'pfd-pid': { title: 'How to use PFD & P&ID', Body: dynamic(() => import('./DrawingGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
   ccd: { title: 'How to use CCD washing', Body: dynamic(() => import('./CcdGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
   cementation: { title: 'How to use Cementation', Body: dynamic(() => import('./CementationGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
+  ph: { title: 'How to use pH & speciation', Body: dynamic(() => import('./AqueousGuides').then((m) => m.PhGuide), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
+  neutralisation: { title: 'How to use Neutralisation', Body: dynamic(() => import('./AqueousGuides').then((m) => m.NeutGuide), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
+  precipitation: { title: 'How to use Precipitation', Body: dynamic(() => import('./AqueousGuides').then((m) => m.PrecipGuide), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
   'ree-separation': { title: 'How to use REE separation', Body: dynamic(() => import('./ReeGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
 }
 

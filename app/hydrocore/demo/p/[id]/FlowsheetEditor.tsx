@@ -22,6 +22,7 @@ import Overview from './Overview'
 import { OVERVIEW, WHOLE, addSheet, backFrom, moveToSheet, removeSheet, sheetView, viewOf } from '@/lib/hydrocore/sheets'
 import { adjustFlows, offGoal } from '@/lib/hydrocore/goals'
 import SxCircuitDialog from './SxCircuitDialog'
+import FromPh from './FromPh'
 import { sxCircuit, type SxPlan } from '@/lib/hydrocore/sxCircuit'
 import { isMetal } from '@/lib/hydrocore/unitPars'
 import { Checks, Compare, FlowGoal, FeedPhases, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
@@ -1038,7 +1039,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
             ) : <UnitPanel
               unit={selUnit}
               components={fs.components}
-              body={v2 ? <>{selUnit.type.startsWith('sx_') && <UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} />}<UnitSettings key={selUnit.id} unit={selUnit} components={fs.components} fmt={fmt} onAdd={(c) => update((f) => withComponent(f, c))} onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))} />{!selUnit.type.startsWith('sx_') && <UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} />}</> : undefined}
+              body={v2 ? <>{selUnit.type.startsWith('sx_') && <UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} />}{selUnit.type === 'precip' && selUnit.equip !== 'cementation' && <div className="mb-3 flex flex-col"><FromPh key={`${selUnit.id}ph`} unit={selUnit} fs={doc} result={result} fmt={fmt} onApply={(par) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === selUnit.id ? { ...x, par: { ...x.par, ...par } } : x)) }))} /></div>}<UnitSettings key={selUnit.id} unit={selUnit} components={fs.components} fmt={fmt} onAdd={(c) => update((f) => withComponent(f, c))} onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))} />{!selUnit.type.startsWith('sx_') && <UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} />}</> : undefined}
               onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))}
               inputs={<UnitInputs
                 key={selUnit.id}

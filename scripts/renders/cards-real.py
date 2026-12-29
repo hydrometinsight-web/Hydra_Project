@@ -106,6 +106,47 @@ def cementation():
     # feed and barren solution
     line([(-4.75,-.15,.05),(-4.75,-.15,Z[0]+H+.6),(TX[0]-.55,-.15,Z[0]+H+.6),(TX[0]-.55,-.15,Z[0]+H-.2)],.075,BP,a=False,b=False); sleeve(-4.75,-.15); valve(-4.75,-.15,1.1,.075)
     line([(TX[2]+R-.02,Y,Z[2]+H-.5),(5.0,Y,Z[2]+H-.5),(5.0,Y,.05)],.08,steel(),b=False); sleeve(5.0,Y); man(-1.2,-1.95,0,.7,'#e06a12'); man(TX[1]+.8,Y,Z[1]+H+.14,.2,'#c9d11a'); lrail((-4.95,-2.35),(5.15,-2.35),0,13,.42)
+def precipitation():
+    # three tanks at rising pH: iron, then aluminium, then nickel hydroxide
+    pad(10.4,5.0,.1); R=1.32; H=1.75; TX=(-3.0,.1,3.2); Z=(.9,.6,.3); Y=.55; liq=(('#8a3f16','#b06a3a'),('#b9c3bd','#d8ddd6'),('#2f8f5b','#5fb98a'))
+    for n,x in enumerate(TX):
+        box(x,Y,0,2.9,2.9,Z[n],conc(),.02); tank(x,Y,R,H,mat('pr%d'%n,liq[n][0],0,.12,.14,5,.4,.1,dirt=0),z=Z[n],lev=.3,man=False,s=.95)
+        if n<2: box((x+TX[n+1])/2,Y-.62,Z[n]+H-.42,TX[n+1]-x-1.95,.36,.3,paint(),.01); box((x+TX[n+1])/2,Y-.62,Z[n]+H-.36,TX[n+1]-x-2.0,.28,.2,mat('pr%d'%n,liq[n][0]),0)
+        # solids out at the foot, into a skip of their own colour
+        F=Y-R-.42; line([(x+.3,Y-R*.96,Z[n]+.25),(x+.3,F,Z[n]+.25),(x+.3,F,.72)],.06,SP,b=False)
+        bx,by=x+.3,-1.62; sk=yellow()
+        box(bx,by,.05,1.5,.86,.06,dark(),.01)
+        for (qx,qy,w,d) in ((bx,by-.43,1.5,.05),(bx,by+.43,1.5,.05),(bx-.75,by,.05,.91),(bx+.75,by,.05,.91)): box(qx,qy,.05,w,d,.46,sk,.008)
+        cm=mat('ck%d'%n,liq[n][1],0,.8,.9,12,0,.3); q=54; vs=[(bx-.71+1.42*i/(q-1),by-.4+.8*j/(q-1),.3+.36*(max(0,1-(2*i/(q-1)-1)**2)*max(0,1-(2*j/(q-1)-1)**2))**.6+.05*ns.fractal((i*.12+n*9,j*.09,1),1,2,4)) for j in range(q) for i in range(q)]
+        me=bpy.data.meshes.new('ck'); me.from_pydata(vs,[],[(j*q+i,j*q+i+1,(j+1)*q+i+1,(j+1)*q+i) for j in range(q-1) for i in range(q-1)]); o=bpy.data.objects.new('ck',me); bpy.context.collection.objects.link(o); add(o,cm)
+        # pH probe and its panel on each tank
+        px=x-R-.12; box(px,Y-R+.28,Z[n]+.75,.12,.34,.44,mat('skid','#a3aaa8',.2,.45,0,1,0,.1),.02); box(px-.07,Y-R+.28,Z[n]+.92,.02,.24,.16,mat('scr2','#8ff0c0',0,.2,emit=.6,dirt=0),.004)
+    # alkali header over the tanks with a drop and a valve for each
+    hy,hz=Y+.95,Z[0]+H+1.15; line([(-4.85,hy,.05),(-4.85,hy,hz),(TX[2]+.55,hy,hz)],.07,LM,a=False,b=False); sleeve(-4.85,hy)
+    for n,x in enumerate(TX): line([(x+.55,hy,hz),(x+.55,hy,Z[n]+H-.12)],.05,LM,a=False,b=False); valve(x+.55,hy,Z[n]+H+.62,.05)
+    line([(-4.75,-.1,.05),(-4.75,-.1,Z[0]+H+.55),(TX[0]-.6,-.1,Z[0]+H+.55),(TX[0]-.6,-.1,Z[0]+H-.2)],.075,BP,a=False,b=False); sleeve(-4.75,-.1); valve(-4.75,-.1,1.1,.075)
+    line([(TX[2]+R-.02,Y,Z[2]+H-.5),(4.98,Y,Z[2]+H-.5),(4.98,Y,.05)],.08,steel(),b=False); sleeve(4.98,Y); man(-1.45,-1.85,0,.7,'#e06a12'); man(TX[1]+.8,Y,Z[1]+H+.14,.2,'#c9d11a'); lrail((-4.95,-2.35),(5.15,-2.35),0,13,.42)
+def text(s,x,y,z,size,m,rot=(pi/2,0,0)):
+    fc=bpy.data.curves.new('f','FONT'); fc.body=s; fc.size=size; fc.extrude=.003; fc.align_x='CENTER'; fc.align_y='CENTER'; fc.materials.append(m); t=bpy.data.objects.new('f',fc); t.location=(x,y,z); t.rotation_euler=rot; bpy.context.collection.objects.link(t)
+def ph():
+    # sampling station: a leach tank, its analyser and a row of samples in the colours of an indicator
+    pad(9.4,4.8); X,Y,R,H=-2.35,.4,1.55,2.05; tank(X,Y,R,H,mat('am','#b5651d',0,.05,.12,4,.6,.1,dirt=0),s=1.05)
+    line([(-4.45,.5,.05),(-4.45,.5,H+.75),(X-.8,.5,H+.75),(X-.8,.5,H-.15)],.075,BP,a=False,b=False); sleeve(-4.45,.5); valve(-4.45,.5,1.2,.075)
+    cx,cy=1.35,.95; cab=mat('cab','#d7dbd8',.1,.35,.02,3,.2,.05); box(cx,cy,0,.2,.2,1.1,dark(),.01); box(cx,cy,0,1.0,.7,.06,dark(),.01); box(cx,cy,1.0,2.3,.42,1.55,cab,.05); box(cx-.1,cy-.215,1.45,1.75,.02,.85,mat('scr0','#07131a',0,.1,dirt=0),.01)
+    text('pH 1.18',cx-.1,cy-.232,1.95,.4,mat('dig','#93f0a0',0,.2,emit=2.2,dirt=0)); text('25 \u00b0C   10 g/L',cx-.1,cy-.232,1.6,.15,mat('dig2','#7cc8f5',0,.2,emit=1.6,dirt=0))
+    for k,c in enumerate(('#93D419','#d39a12','#c23a2a')): cyl(cx+.95,cy-.22,1.6+k*.27,.05,.04,mat('b%d'%k,c,0,.3,emit=.3,dirt=0),.005,24,rot=(pi/2,0,0))
+    # two electrodes hang in the tank, cables run to the cabinet
+    for q in (-.16,.16):
+        ex,ey=X+.95,Y-.55+q; cyl(ex,ey,H-.75,.045,1.15,mat('el','#22292e',0,.3),.01,32); cyl(ex,ey,H+.4,.06,.18,lime(),.01,32); pipe([(ex,ey,H+.58),(ex,ey,H+.95),(cx-.6+q,ey,H+.95),(cx-.6+q,cy,H+.95),(cx-.6+q,cy,2.5)],.018,dark())
+    box(X+.95,Y-.55,H+.26,.2,.66,.05,steel(),.005)
+    # bench with samples
+    bx,by=1.55,-1.1; top=steel(); box(bx,by,.86,4.7,.95,.07,top,.01); 
+    for sx in (-1,1):
+        for sy in (-1,1): box(bx+sx*2.2,by+sy*.38,0,.08,.08,.86,dark(),.005)
+    box(bx,by,.3,4.4,.8,.04,top,.005)
+    for k,c in enumerate(('#b3201c','#d9541a','#e6a417','#8db021','#2f8f4a','#1f7f96','#2b4fa0','#6a3a95')):
+        x=bx-2.0+k*.57; g=mat('gl','#e6f2f4',0,.03,alpha=1,trans=1,dirt=0); cyl(x,by,.94,.19,.5,mat('s%d'%k,c,0,.08,.02,3,.7,.05,dirt=0),.02,48); cyl(x,by,1.44,.19,.12,mat('s%d'%k,c),.02,48,.09); cyl(x,by,1.56,.085,.1,steel(),.01,32); cyl(x,by,1.62,.11,.09,dark(),.01,32); box(x,by-.186,1.08,.2,.02,.17,mat('lab','#f1f2ee',0,.6,dirt=0),.002); text(str(k+1),x,by-.2,1.165,.13,mat('blk','#15191f',0,.4))
+    man(3.95,.7,0,2.6,'#e06a12'); lrail((-4.5,-2.2),(4.5,-2.2),0,12,.42)
 def settler(x0,y,L,W,H,cover,oc,wall):
     for (bx,by,w,d) in ((x0+L/2,y+W/2,L,.07),(x0+L/2,y-W/2,L,.07),(x0,y,.07,W),(x0+L,y,.07,W)): box(bx,by,.1,w,d,H,wall,.01)
     box(x0+L/2,y,0,L+.12,W+.16,.11,conc(),.02); n=int(L/.42)
@@ -180,6 +221,6 @@ def ew():
         px=-2.9+k*1.15; box(px,-2.45,0,.95,.85,.1,mat('wood','#7d6040',0,.8,.3,8,0,.2),.008)
         for q in range(9): box(px,-2.45,.1+q*.05,.9,.8,.042,cu,.004,random.uniform(-.02,.02))
     man(.1,-2.45,0,2.0,'#e06a12'); man(4.0,-2.55,0,1.4,'#c9d11a')
-F={'slurry':(slurry,8.8,1.35),'acid':(acid,10.4,.9),'neutralisation':(neutralisation,9.6,1.75),'cementation':(cementation,10.4,1.3),'sx-staging':(sxs,10.6,.6),'ree-separation':(reetrain,12.2,.3),'electrowinning':(ew,10.2,1.5)}[NAME]
-reset(); SP=mat('spipe','#7c6248',0,.45); BP=mat('bpipe','#2a648a',0,.35); F[0]()
+F={'slurry':(slurry,8.8,1.35),'acid':(acid,10.4,.9),'neutralisation':(neutralisation,9.6,1.75),'cementation':(cementation,10.4,1.3),'precipitation':(precipitation,10.4,1.35),'ph':(ph,9.6,1.3),'sx-staging':(sxs,10.6,.6),'ree-separation':(reetrain,12.2,.3),'electrowinning':(ew,10.2,1.5)}[NAME]
+reset(); SP=mat('spipe','#7c6248',0,.45); BP=mat('bpipe','#2a648a',0,.35); LM=mat('lpipe','#d9dcd6',0,.4); F[0]()
 exec(_setup.replace("Vector((0,-.2,1.0))","Vector((0,0,%f))"%F[2]).replace("cam.lens=104","cam.lens=%f"%(1290/F[1])).replace("int(900*S)","int(1250*S)"))

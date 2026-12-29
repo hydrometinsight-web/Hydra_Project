@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useSaved } from '../../calc/store'
-import { METALS, REAGENTS, electrowinning, currentFor, neutralisation, slurry, type IsoPoint } from '@/lib/hydrocore/calcs'
+import { METALS, electrowinning, currentFor, slurry, type IsoPoint } from '@/lib/hydrocore/calcs'
 
 export const card = 'rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5'
 export const fmt = (v: number, d = 2) =>
@@ -100,43 +100,6 @@ export function EwTool() {
           </div>
         </section>
         <Note>m = I·t·M·CE / (n·F), F = 96,485 C/mol. Energy per tonne = V·n·F / (M·CE). Parasitic reactions, short circuits and stripping losses are all inside the current efficiency.</Note>
-      </div>
-    </div>
-  )
-}
-
-/* ---------- Neutralisation ---------- */
-export function NeutTool() {
-  const [flow, setFlow] = useSaved('flow', 100)
-  const [acid, setAcid] = useSaved('acid', 10)
-  const [reagent, setReagent] = useSaved('reagent', 'CaCO3')
-  const [purity, setPurity] = useSaved('purity', 95)
-  const [util, setUtil] = useSaved('util', 90)
-  const r = neutralisation({ flowM3h: flow, acidGL: acid, reagent, purity, utilisation: util })
-  return (
-    <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
-      <section className={`${card} flex flex-col gap-4`}>
-        <h2 className="text-sm font-bold">Inputs</h2>
-        <Num label="Solution flow" unit="m³/h" value={flow} onChange={setFlow} />
-        <Num label="Free acid, H2SO4" unit="g/L" value={acid} onChange={setAcid} />
-        <Pick label="Reagent" value={reagent} onChange={setReagent} options={Object.entries(REAGENTS).map(([k, x]) => [k, x.name])} />
-        <Num label="Reagent purity" unit="%" value={purity} onChange={setPurity} max={100} />
-        <Num label="Utilisation" unit="%" value={util} onChange={setUtil} max={100} />
-        <Note>Example values; replace them with your own.</Note>
-      </section>
-      <div className="flex flex-col gap-5">
-        <section className={card}>
-          <h2 className="mb-3 text-sm font-bold">Result</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Big label="Acid to neutralise" value={fmt(r.acidKgH, 0)} unit="kg/h" />
-            <Big label="Reagent as delivered" value={fmt(r.reagentKgH, 0)} unit="kg/h" accent />
-            <Big label="Per day" value={fmt(r.reagentTPerDay, 1)} unit="t/d" />
-            <Big label="Reagent per acid" value={fmt(r.ratio, 2)} unit="kg/kg" />
-            <Big label="Gypsum formed" value={r.gypsumKgH ? fmt(r.gypsumKgH, 0) : '—'} unit={r.gypsumKgH ? 'kg/h' : ''} />
-            <Big label="CO2 released" value={r.co2KgH ? fmt(r.co2KgH, 0) : '—'} unit={r.co2KgH ? 'kg/h' : ''} />
-          </div>
-        </section>
-        <Note>Stoichiometry: H2SO4 + CaCO3 → CaSO4·2H2O + CO2; 1 mol of Ca or Mg base, or 2 mol NaOH, per mol of acid. Metals that precipitate as hydroxides (Fe, Al, Cu) consume extra base and are not included yet.</Note>
       </div>
     </div>
   )
