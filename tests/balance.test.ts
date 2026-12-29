@@ -229,6 +229,12 @@ test('alkali neutralises acid, also the acid that extraction forms', () => {
   assert.ok(at(2 * need).warnings.some((w) => /NaOH left over/.test(w))); assert.ok(at(0).streams.e1.ph!.m.aq[3] > 100)
 })
 
+test('alkali takes up the acid that hydroxides form in the same tank', () => {
+  // 10 kg/h Al gives 10 × 3 / 26.982 = 1.1118 keq, so 44.47 kg/h NaOH
+  const r = solveBalance(plant(['Al', 'Na', 'NaOH', 'H2SO4', 'SO4'], [['f', 'feed', { flow: 10, conc: { Al: 1, SO4: 5.34 } }], ['n', 'reagent', { flow: 1, conc: { NaOH: 44.47 } }], ['p', 'iron_removal', { 'pr:Al': 100, 'pr:Na': 0, kf: 2.89, ac: -5.4525 }]], ['f>p', 'n>p', 'p.0>', 'p.1>'])), o = r.streams.p0.ph!
+  near(o.m.aq[2], 0, 1e-2); near(o.m.aq[3], 0, 1e-2); assert.ok(o.m.aq[1] > 20)
+})
+
 test('extraction says when the organic is overloaded or the acid too high', () => {
   const say = (conc: number, org: number, tr: number) => solveBalance(plant(['Cu', 'H2SO4'], [['f', 'feed', { flow: 100, conc: { Cu: conc } }], ['o', 'feed', { flow: org, conc: {}, liquid: 'org' }], ['e', 'ms_extract', { 'tr:Cu': tr }]], ['f>e', 'o>e', 'e.0>', 'e.1>'])).warnings.join(' ')
   assert.match(say(40, 10, 95), /loads the organic to 380 g\/L/); assert.match(say(40, 300, 99), /leaves 61\.1 g\/L H2SO4/); assert.doesNotMatch(say(4, 100, 90), /loads|leaves [0-9]/)

@@ -283,6 +283,7 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, wh
         const x = move(r, i, 'aq', 'sol', f('pr', i)); formed += x; ac += x * (v('ac') ?? 0); dep[i] = x
       }
       if (ac > 0) needAcid(r, ac); else formAcid(r, -ac)
+      neutral(r) // the alkali that is dosed takes up the acid that the hydroxides form
       if (u.equip === 'cementation') {
         // The powder gives its charge to what is deposited, and to the acid it meets
         const work = components.map((c, i) => (isMetal(c) ? f('cm', i) : 0)), main = work.indexOf(Math.max(...work)), all0 = work.reduce((a, b) => a + b, 0)
