@@ -147,6 +147,30 @@ def ph():
     for k,c in enumerate(('#b3201c','#d9541a','#e6a417','#8db021','#2f8f4a','#1f7f96','#2b4fa0','#6a3a95')):
         x=bx-2.0+k*.57; g=mat('gl','#e6f2f4',0,.03,alpha=1,trans=1,dirt=0); cyl(x,by,.94,.19,.5,mat('s%d'%k,c,0,.08,.02,3,.7,.05,dirt=0),.02,48); cyl(x,by,1.44,.19,.12,mat('s%d'%k,c),.02,48,.09); cyl(x,by,1.56,.085,.1,steel(),.01,32); cyl(x,by,1.62,.11,.09,dark(),.01,32); box(x,by-.186,1.08,.2,.02,.17,mat('lab','#f1f2ee',0,.6,dirt=0),.002); text(str(k+1),x,by-.2,1.165,.13,mat('blk','#15191f',0,.4))
     man(3.95,.7,0,2.6,'#e06a12'); lrail((-4.5,-2.2),(4.5,-2.2),0,12,.42)
+def economics():
+    # one plant at four levels of definition: staked ground, foundations, steel and vessels, running plant
+    X=(-4.05,-1.35,1.35,4.05); G=(.1,.35,.6,.85)
+    for n,x in enumerate(X): box(x,0,-.18,2.55,3.6,.18+G[n],conc() if n else mat('soil','#7a6248',0,.9,.5,7,0,.3),.03)
+    x,g=X[0],G[0]; rope=mat('rope','#e8e4da',0,.6); st=[(-.85,-1.2),(.85,-1.2),(.85,1.2),(-.85,1.2)]
+    for a,b in st: box(x+a,b,g,.06,.06,.5,mat('wood','#a37f4f',0,.8),.004); box(x+a,b,g+.42,.065,.065,.1,mat('rtip','#d9541a',0,.5),.003)
+    for k in range(4): a,b=st[k],st[(k+1)%4]; pipe([(x+a[0],a[1],g+.36),(x+b[0],b[1],g+.36)],.01,rope)
+    man(x+.1,-.2,g,.5,'#e06a12')
+    x,g=X[1],G[1]
+    for a,b,r in ((-.45,.55,.62),(.55,-.55,.5)): cyl(x+a,b,g,r,.16,conc(),.01,64); ring(x+a,b,g+.16,r-.12,.02,dark())
+    for a in (-.95,.95):
+        for b in (-1.4,0,1.4): box(x+a,b,g,.28,.28,.22,conc(),.01); [box(x+a+q,b+w,g+.22,.03,.03,.16,dark(),0) for q in (-.07,.07) for w in (-.07,.07)]
+    def frame(x,g,h,m):
+        for a in (-1,1):
+            for b in (-1.4,0,1.4): box(x+a,b,g,.11,.11,h,m,.004)
+            box(x+a,0,g+h-.1,.1,2.9,.12,m,.004); box(x+a,0,g+h*.5,.08,2.9,.09,m,.004)
+        for b in (-1.4,0,1.4): box(x,b,g+h-.1,2.1,.1,.12,m,.004)
+    x,g=X[2],G[2]; red=mat('primer','#8d3b26',0,.55,.05,8,0,.15); frame(x,g,2.3,red); cyl(x-.35,.6,g,.55,1.25,steel(),.02,96); cyl(x+.35,-.6,g,.42,.95,steel(),.02,96); man(x+.6,-1.62,g,.3,'#c9d11a')
+    x,g=X[3],G[3]; frame(x,g,3.0,yellow()); tank(x-.05,.45,.78,1.45,mat('el2','#2f8f5b',0,.06,.12,5,.6,.1,dirt=0),z=g,man=False,s=.6); cyl(x+.45,-.85,g,.42,1.7,paint(),.02,96); cyl(x+.45,-.85,g+1.7,.42,.2,paint(),.02,96,.12); cyl(x-.5,-.95,g,.3,2.2,lime(),.02,64)
+    line([(x-.5,-.95,g+2.2),(x-.5,-.95,g+2.55),(x+.45,-.95,g+2.55),(x+.45,-.85,g+1.9)],.05,steel(),a=False,b=False); lrail((x-1.2,-1.72),(x+1.2,-1.72),g,3,.36); man(x-.95,-1.45,g,.4,'#e06a12')
+    gold=mat('gold','#d8a531',1,.24,.04,8,.2,.06,dirt=0)
+    for n,q in enumerate((2,5,9,14)):
+        for k in range(q): cyl(X[n]+.75,-2.35,.0+k*.075,.34,.066,gold,.012,64)
+        box(X[n]+.75,-2.35,-.18,.95,.95,.18,conc(),.02)
 def settler(x0,y,L,W,H,cover,oc,wall):
     for (bx,by,w,d) in ((x0+L/2,y+W/2,L,.07),(x0+L/2,y-W/2,L,.07),(x0,y,.07,W),(x0+L,y,.07,W)): box(bx,by,.1,w,d,H,wall,.01)
     box(x0+L/2,y,0,L+.12,W+.16,.11,conc(),.02); n=int(L/.42)
@@ -221,6 +245,6 @@ def ew():
         px=-2.9+k*1.15; box(px,-2.45,0,.95,.85,.1,mat('wood','#7d6040',0,.8,.3,8,0,.2),.008)
         for q in range(9): box(px,-2.45,.1+q*.05,.9,.8,.042,cu,.004,random.uniform(-.02,.02))
     man(.1,-2.45,0,2.0,'#e06a12'); man(4.0,-2.55,0,1.4,'#c9d11a')
-F={'slurry':(slurry,8.8,1.35),'acid':(acid,10.4,.9),'neutralisation':(neutralisation,9.6,1.75),'cementation':(cementation,10.4,1.3),'precipitation':(precipitation,10.4,1.35),'ph':(ph,9.6,1.3),'sx-staging':(sxs,10.6,.6),'ree-separation':(reetrain,12.2,.3),'electrowinning':(ew,10.2,1.5)}[NAME]
+F={'slurry':(slurry,8.8,1.35),'acid':(acid,10.4,.9),'neutralisation':(neutralisation,9.6,1.75),'cementation':(cementation,10.4,1.3),'precipitation':(precipitation,10.4,1.35),'ph':(ph,9.6,1.3),'project-economics':(economics,11.6,1.25),'sx-staging':(sxs,10.6,.6),'ree-separation':(reetrain,12.2,.3),'electrowinning':(ew,10.2,1.5)}[NAME]
 reset(); SP=mat('spipe','#7c6248',0,.45); BP=mat('bpipe','#2a648a',0,.35); LM=mat('lpipe','#d9dcd6',0,.4); F[0]()
 exec(_setup.replace("Vector((0,-.2,1.0))","Vector((0,0,%f))"%F[2]).replace("cam.lens=104","cam.lens=%f"%(1290/F[1])).replace("int(900*S)","int(1250*S)"))

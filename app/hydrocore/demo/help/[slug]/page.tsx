@@ -7,7 +7,7 @@ import GuideWindow from '../GuideWindow'
 import '../../hc-light.css'
 
 export const dynamic = 'force-dynamic'
-const WITH_GUIDE = ['mass-balance', 'ree-separation', 'cementation', 'ccd', 'ph', 'neutralisation', 'precipitation', 'pfd-pid']
+const WITH_GUIDE = ['mass-balance', 'ree-separation', 'cementation', 'ccd', 'ph', 'neutralisation', 'precipitation', 'project-economics', 'pfd-pid']
 
 export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
   const t = TOOLS.find((x) => x.slug === params.slug)

@@ -11,6 +11,7 @@ export const GUIDES: Record<string, { title: string; Body: React.ComponentType }
   ph: { title: 'How to use pH & speciation', Body: dynamic(() => import('./AqueousGuides').then((m) => m.PhGuide), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
   neutralisation: { title: 'How to use Neutralisation', Body: dynamic(() => import('./AqueousGuides').then((m) => m.NeutGuide), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
   precipitation: { title: 'How to use Precipitation', Body: dynamic(() => import('./AqueousGuides').then((m) => m.PrecipGuide), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
+  'project-economics': { title: 'How to use Project economics', Body: dynamic(() => import('./EconomicsGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
   'ree-separation': { title: 'How to use REE separation', Body: dynamic(() => import('./ReeGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
 }
 

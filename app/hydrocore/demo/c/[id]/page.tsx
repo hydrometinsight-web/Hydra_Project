@@ -8,6 +8,7 @@ import { sanitizeSettings } from '@/lib/hydrocore/settings'
 import { CalcStore } from '../../calc/store'
 import CalcHeader, { CalcLine } from './CalcHeader'
 import NeutTool from '../../tools/[slug]/NeutTool'
+import EconTool from '../../tools/[slug]/EconTool'
 import PhTool from '../../tools/[slug]/PhTool'
 import PrecipTool from '../../tools/[slug]/PrecipTool'
 import { EwTool, SlurryTool } from '../../tools/[slug]/Tools'
@@ -21,7 +22,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Calculation · HydroCore', robots: { index: false, follow: false } }
 
 const VIEWS: Record<string, () => JSX.Element> = {
-  slurry: SlurryTool, acid: AcidTool, ccd: CcdTool, ph: PhTool, neutralisation: NeutTool, precipitation: PrecipTool, cementation: CementationTool, 'sx-staging': SxTool, 'ree-separation': ReeTool, electrowinning: EwTool,
+  slurry: SlurryTool, acid: AcidTool, ccd: CcdTool, ph: PhTool, neutralisation: NeutTool, precipitation: PrecipTool, cementation: CementationTool, 'sx-staging': SxTool, 'ree-separation': ReeTool, electrowinning: EwTool, 'project-economics': EconTool,
 }
 
 export default async function CalcPage({ params }: { params: { id: string } }) {

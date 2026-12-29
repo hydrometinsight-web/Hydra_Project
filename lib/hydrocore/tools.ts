@@ -17,9 +17,9 @@ export const TOOLS: Tool[] = [
   { slug: 'acid', title: 'Acid consumption', short: 'Mineralogy', text: 'Acid per tonne of ore from its mineralogy, split by mineral, with yearly tonnage and cost.', status: 'available', href: '/hydrocore/demo/tools/acid', color: '#fbbf24', version: '0.3', updated: '2026-12-27' },
   { slug: 'ccd', title: 'CCD washing', short: 'Counter-current', text: 'See the thickener circuit, reach a wash recovery, and find how many thickeners pay for themselves.', status: 'available', href: '/hydrocore/demo/tools/ccd', color: '#2dd4bf', version: '0.4', updated: '2026-12-29' },
   { slug: 'pfd-pid', title: 'PFD & P&ID', short: 'Drawings', text: 'Draw PFDs and P&IDs with ready or your own symbols, generate them from a flowsheet, and export lists, PDF and DXF.', status: 'available', href: '/hydrocore/demo/tools/pfd-pid', color: '#e2e8f0', version: '1.0', updated: '2026-12-27' },
+  { slug: 'project-economics', title: 'Project economics', short: 'Class 5 to 1', text: 'Capital, operating cost, NPV and IRR for each study level, from a Class 5 scoping study to a bankable feasibility study, with what is still missing for the next one.', status: 'available', href: '/hydrocore/demo/tools/project-economics', color: '#93D419', version: '0.1', updated: '2026-12-29' },
   { slug: 'leach-kinetics', title: 'Leach kinetics', short: 'Model fit', text: 'Fit shrinking-core or empirical models to lab leach data and compare them.', status: 'planned', href: '', color: '#f59e0b' },
   { slug: 'ix-breakthrough', title: 'IX breakthrough', short: 'Column', text: 'Estimate breakthrough and resin capacity from column test data.', status: 'planned', href: '', color: '#a78bfa' },
-  { slug: 'project-economics', title: 'Project economics', short: 'NPV and IRR', text: 'NPV, IRR and payback from capital, operating cost and metal price.', status: 'planned', href: '', color: '#93D419' },
 ]
 
 export const toolVersion = (slug: string) => TOOLS.find((t) => t.slug === slug)?.version ?? ''
