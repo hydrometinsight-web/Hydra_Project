@@ -1,6 +1,6 @@
 'use client'
 
-import Image from 'next/image'
+import Mark from '../Mark'
 import '../hc-light.css'
 import FileMenu, { type Extra } from './FileMenu'
 import type { Doc } from './useDocument'
@@ -14,7 +14,7 @@ export default function AppBar({ doc, tool, name, onName, extra, children }: { d
       <header className="flex h-11 shrink-0 items-center gap-1.5 border-b border-[#1f2b45] bg-[#0b1220] px-2">
         <a href={doc.list} title={`All ${noun}s`} aria-label={`All ${noun}s`} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); void doc.leave(() => { doc.drop(); window.location.assign(doc.list) }) }}
           className="mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-md hover:bg-white/10">
-          <Image src="/logo1.png" alt="" width={28} height={28} priority className="h-7 w-7 object-contain" />
+          <Mark size={28} />
         </a>
         <FileMenu doc={doc} name={name} tool={tool} extra={extra} />
         <input

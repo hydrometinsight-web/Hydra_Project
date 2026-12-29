@@ -96,7 +96,7 @@
 .hc-light .hc-tab[data-on]::before { border-color: #7ab512; background: linear-gradient(#93D419, #a6e02f); }
 
 /* The logo is navy on a light page. */
-.hc-light img[src*="logo1"] { content: url('/logo-navy.png'); }
+.hc-light img[data-hc-mark] { content: url('/hydrocore/app/light/icon-192.png'); }
 /* The drawing tool has a near-white colour of its own, which would vanish here. */
 .hc-light [style*="color:#e2e8f0"], .hc-light [style*="color: rgb(226, 232, 240)"] { color: #475569 !important; }
 .hc-light .disabled\:text-slate-400:disabled { color: #475569; }

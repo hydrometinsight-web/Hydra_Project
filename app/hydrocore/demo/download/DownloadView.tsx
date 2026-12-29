@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
+import Mark from '../Mark'
 import { platform, useInstall, type Platform } from '../install'
 
 const NAMES: Record<Platform, string> = { windows: 'Windows', mac: 'Mac', linux: 'Linux', other: 'this device' }
@@ -30,7 +31,7 @@ export default function DownloadView() {
     <div className="min-h-screen bg-[#0b1220] text-white">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5">
         <Link href="/hydrocore/demo" className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
-          <Image src="/logo1.png" alt="" width={32} height={32} className="h-8 w-8 object-contain" />HydroCore
+          <Mark size={32} />HydroCore
         </Link>
         <Link href="/hydrocore/demo" className="py-2 text-sm font-semibold text-slate-300 hover:text-white">Open in browser</Link>
       </header>

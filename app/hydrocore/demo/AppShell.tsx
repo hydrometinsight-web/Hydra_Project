@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers'
 import Link from 'next/link'
-import Image from 'next/image'
+import Mark from './Mark'
 import { Logo, Badge } from './ui'
 import DemoSignOut from './DemoSignOut'
 import SidebarFrame from './SidebarFrame'
@@ -65,7 +65,7 @@ export default async function AppShell({ label, projects, active, compact = fals
         initialOpen={sidebarOpen}
         narrow={<>
           <Link href="/hydrocore/demo" title="HydroCore home" className="mb-3 rounded-lg p-1 hover:bg-white/5">
-            <Image src="/logo1.png" alt="HydroCore home" width={32} height={32} className="h-8 w-8 object-contain" />
+            <Mark size={32} alt="HydroCore home" />
           </Link>
           <nav aria-label="HydroCore" className="flex flex-col gap-2">
             {nav.map((n) => (

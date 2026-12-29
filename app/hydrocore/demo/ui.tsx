@@ -1,11 +1,11 @@
 import Link from 'next/link'
-import Image from 'next/image'
+import Mark from './Mark'
 import { TOOLS } from '@/lib/hydrocore/tools'
 
 export function Logo({ href = '/hydrocore/demo' }: { href?: string }) {
   return (
     <Link href={href} className="flex items-center gap-2.5">
-      <Image src="/logo1.png" alt="" width={36} height={36} priority className="h-9 w-9 shrink-0 object-contain" />
+      <Mark size={36} />
       <span>
         <span className="block text-lg font-extrabold leading-tight tracking-tight text-white">HydroCore</span>
         <span className="block font-mono text-[11px] text-slate-400">by HydroMetInsight</span>
