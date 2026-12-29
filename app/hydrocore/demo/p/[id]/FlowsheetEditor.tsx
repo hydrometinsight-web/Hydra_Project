@@ -15,6 +15,8 @@ import { PHASES, drawStreams, labelSpot, productEquip, routeStreams, streamPhase
 import { DENS, recyclesOf } from '@/lib/hydrocore/balance'
 import { toolVersion } from '@/lib/hydrocore/tools'
 import HowTo from '../../help/HowTo'
+import EquipmentGuide, { openEquipment } from '../../help/EquipmentGuide'
+import { addExample, exampleOf, fitsIn, searchGuide } from '@/lib/hydrocore/equipGuide'
 import SheetBar from './SheetBar'
 import Overview from './Overview'
 import { OVERVIEW, WHOLE, addSheet, backFrom, moveToSheet, removeSheet, sheetView, viewOf } from '@/lib/hydrocore/sheets'
@@ -396,6 +398,20 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     setDoc(q.fs)
     return q
   }
+  // Guide of one piece of equipment, with its example
+  const [guide, setGuide] = useState<string | null>(null)
+  useEffect(() => { const on = (e: Event) => setGuide((e as CustomEvent<string>).detail || ''); window.addEventListener('hc-equip', on); return () => window.removeEventListener('hc-equip', on) }, [])
+  useEffect(() => {
+    if (guide === null) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setGuide(null) } }
+    window.addEventListener('keydown', k, true)
+    return () => window.removeEventListener('keydown', k, true)
+  }, [guide])
+  function useExample(id: string) {
+    const q = addExample(fs, id, newId)
+    if (sheet === OVERVIEW) setSheet(WHOLE)
+    update(() => q.fs); setGroup(q.units); setSel({ kind: 'unit', id: q.units[0] }); setPanel(null); setGuide(null); setFitNext(true)
+  }
   function newSheet() {
     const q = addSheet(doc)
     if (!q) return
@@ -510,7 +526,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (e.defaultPrevented || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) return
+      if (guide !== null || e.defaultPrevented || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))) return
       const ctrl = e.ctrlKey || e.metaKey, key = e.key.toLowerCase(), u = sel?.kind === 'unit' ? unitById[sel.id] : undefined
       if (ctrl && !e.altKey) {
         if (key === 'z') { e.preventDefault(); step(e.shiftKey ? 'future' : 'past') }
@@ -971,6 +987,14 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         </section>
 
       </div>
+      {guide !== null && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setGuide(null) }}>
+          <div role="dialog" aria-modal="true" aria-label="Equipment guide" onKeyDown={(e) => e.stopPropagation()} className="flex h-[min(860px,92vh)] w-[1040px] max-w-full flex-col overflow-hidden rounded-xl border border-[#2a3a5c] bg-[#0f1a2e] shadow-2xl shadow-black/50">
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1f2b45] pl-4 pr-2"><h2 className="text-base font-bold text-white">Equipment guide</h2><button type="button" aria-label="Close" onClick={() => setGuide(null)} className="flex h-8 w-8 items-center justify-center rounded-md text-lg text-slate-400 hover:bg-white/10 hover:text-white">×</button></div>
+            <EquipmentGuide key={guide} start={guide} onAdd={v2 ? useExample : undefined} whyNot={(id) => (fs.units.length + 12 > MAX_UNITS ? 'This flowsheet is full.' : fitsIn(fs, id) ? '' : `The example follows ${exampleOf(id).c.filter((c) => !fs.components.includes(c)).join(', ')}, which this flowsheet does not, so it opens on its own.`)} />
+          </div>
+        </div>
+      )}
       {circuit && <SxCircuitDialog
         metals={fs.components.filter(isMetal)}
         sources={[
@@ -1065,10 +1089,13 @@ function SendTo({ sheets, at, onSend, small }: { sheets: PlantSheet[]; at: strin
   )
 }
 
+/** Way to the guide of this kind of equipment. */
+const HowToUse = ({ unit }: { unit: Unit }) => (unit.equip && EQUIPMENT.some((e) => e.id === unit.equip) ? <button type="button" onClick={() => openEquipment(unit.equip)} className="-mt-2 self-start text-xs font-semibold text-[#38bdf8] hover:underline">How to use it, with an example</button> : null)
+
 function EquipmentPalette({ onAdd, onCircuit }: { onAdd: (e: Equipment) => void; onCircuit?: () => void }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<Record<string, boolean>>({ 'Inputs & outputs': true, Leaching: true, 'Solvent extraction': true })
-  const term = q.trim().toLowerCase()
+  const term = q.trim().toLowerCase(), found = useMemo(() => new Set(searchGuide(term).map((e) => e.id)), [term])
   return (
     <aside className="hidden flex-col overflow-y-auto border-r border-[#1f2b45] lg:flex">
       <div className="sticky top-0 z-10 border-b border-[#1f2b45] bg-[#0b1220] p-3">
@@ -1080,10 +1107,12 @@ function EquipmentPalette({ onAdd, onCircuit }: { onAdd: (e: Equipment) => void;
           aria-label="Search equipment"
           className="h-9 w-full rounded-md border border-[#1f2b45] bg-[#111c33] px-2.5 text-[13px] text-white placeholder:text-slate-500 focus:border-[#93D419] focus:outline-none"
         />
+        <button type="button" onClick={() => openEquipment()} className="mt-2 text-xs font-semibold text-[#38bdf8] hover:underline">How to use each one, with examples</button>
+        {term && !found.size && <p className="mt-2 text-xs text-slate-400">Nothing found. Try the metal, the product or what the unit does.</p>}
       </div>
       <div className="flex flex-col p-2">
         {CATEGORIES.map((cat) => {
-          const items = EQUIPMENT.filter((e) => e.category === cat && (!term || findsEquipment(e, term)))
+          const items = EQUIPMENT.filter((e) => e.category === cat && found.has(e.id))
           if (items.length === 0) return null
           const isOpen = term ? true : !!open[cat]
           const color = UNIT_TYPES[items[0].type].color
@@ -1104,7 +1133,7 @@ function EquipmentPalette({ onAdd, onCircuit }: { onAdd: (e: Equipment) => void;
                 <ul className="mb-2 flex flex-col gap-1 pl-5 pr-1">
                   {cat === 'Solvent extraction' && onCircuit && <li><button type="button" onClick={onCircuit} className="flex h-10 w-full items-center justify-center rounded-md border border-[#93D419] text-[12.5px] font-semibold text-[#93D419] hover:bg-[#93D419]/10">Add a whole SX circuit…</button></li>}
                   {items.map((e) => (
-                    <li key={e.id}>
+                    <li key={e.id} className="group/eq relative">
                       <button
                         type="button"
                         onClick={() => onAdd(e)}
@@ -1115,8 +1144,9 @@ function EquipmentPalette({ onAdd, onCircuit }: { onAdd: (e: Equipment) => void;
                           ? <svg aria-hidden="true" viewBox="0 0 160 126" className="h-8 w-10 shrink-0" dangerouslySetInnerHTML={{ __html: unitIcon(e.type, e.id)! }} />
                           : <span className="mx-3 h-3.5 w-4 shrink-0 rounded-[3px] border-[1.5px]" style={{ borderColor: UNIT_TYPES[e.type].color }} />}
                         <span className="min-w-0 flex-1 truncate">{e.label}</span>
-                        <span aria-hidden="true" className="text-slate-500">+</span>
+                        <span aria-hidden="true" className="text-slate-500 transition-opacity group-focus-within/eq:opacity-0 group-hover/eq:opacity-0">+</span>
                       </button>
+                      <button type="button" aria-label={`How to use: ${e.label}`} title="How to use it, with an example" onClick={() => openEquipment(e.id)} className="absolute right-1.5 top-2 flex h-7 w-7 items-center justify-center rounded-full border border-[#1f2b45] bg-[#0b1220] text-xs font-bold text-[#38bdf8] opacity-0 hover:border-[#38bdf8] focus:opacity-100 group-hover/eq:opacity-100">?</button>
                     </li>
                   ))}
                 </ul>
@@ -1193,6 +1223,7 @@ function UnitPanel({ unit, components, body, onChange, inputs, onDelete }: {
         <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">{equipmentLabel(unit)}</span>
       </div>
       {unit.equip && <span className="-mt-3 text-[11px] text-slate-500">{EQUIPMENT.find((e) => e.id === unit.equip)?.category} · balanced as {spec.label}</span>}
+      <HowToUse unit={unit} />
       <label className="flex flex-col gap-1.5 text-xs text-slate-400">Name
         <input value={unit.name} onChange={(e) => onChange({ ...unit, name: e.target.value.slice(0, 60) })} className={field} />
       </label>
@@ -1409,6 +1440,7 @@ function TerminalPanel({ goal, v2, dens, unit, components, streams, result, onFe
         <span className="h-3 w-3 rounded-full" style={{ background: UNIT_TYPES[unit.type].color }} />
         <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">{equipmentLabel(unit)}</span>
       </div>
+      <HowToUse unit={unit} />
       <label className="flex flex-col gap-1.5 text-xs text-slate-400">Name
         <input value={unit.name} onChange={(e) => onChange({ ...unit, name: e.target.value.slice(0, 60) })} className={field} />
       </label>

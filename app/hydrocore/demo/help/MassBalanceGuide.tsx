@@ -1,12 +1,13 @@
 'use client'
 
 import { B, Dl, Eq, Guide, H, Ol, Sec, Ul } from './GuideParts'
+import EquipmentGuide from './EquipmentGuide'
 import { acidPerKg } from '@/lib/hydrocore/unitPars'
 import { DENS } from '@/lib/hydrocore/balance'
 
 // Factors come from the tool itself, so the text agrees with the figures it gives.
 const f = (m: string) => acidPerKg(m, 'H2SO4').toFixed(2)
-const TOC = [['start', 'Quick start'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['sx', 'Solvent extraction circuits'], ['dosing', 'Acid and alkali dosing'], ['sheets', 'Sheets for a large plant'], ['ions', 'Ions: sulfate, chloride'], ['loops', 'Recycles and closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
+const TOC = [['start', 'Quick start'], ['equipment', 'Equipment and examples'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['sx', 'Solvent extraction circuits'], ['dosing', 'Acid and alkali dosing'], ['sheets', 'Sheets for a large plant'], ['ions', 'Ions: sulfate, chloride'], ['loops', 'Recycles and closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
 
 export default function MassBalanceGuide() {
   return (
@@ -20,6 +21,11 @@ export default function MassBalanceGuide() {
           <>Right-click each <B>unit</B> and enter what you know: extraction, % solids, cake moisture. Orange values are starting values that nobody has confirmed yet.</>,
           <>Read the stream table at the bottom. The top bar says whether the balance closes.</>,
         ]} />
+      </Sec>
+
+      <Sec id="equipment" title="Equipment and examples">
+        <p>Search any piece of equipment to see what it does, how to connect it, and a small flowsheet that is ready to run. In the flowsheet, the <B>?</B> beside each item in the list opens the same page.</p>
+        <EquipmentGuide compact />
       </Sec>
 
       <Sec id="feeds" title="Feeds">
