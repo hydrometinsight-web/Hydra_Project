@@ -456,7 +456,7 @@ export function recyclesOf(fs: Flowsheet): Stream[] {
 }
 
 /** One thing to do or to look at: unit is where it is; open means it has an outlet that goes nowhere. */
-export type Check = { unit?: string; kind: 'todo' | 'check'; text: string; open?: boolean }
+export type Check = { unit?: string; kind: 'todo' | 'check'; text: string; open?: boolean; adjust?: boolean }
 export type PhaseBalance = { it: number; ok: boolean; ph: Record<string, Phases>; units: Record<string, UnitInfo>; warnings: string[]; checks: Check[]; assumed: string[]; totals: PhaseTotals & { inMass: Record<string, number>; outMass: Record<string, number>; inFlow: number; outFlow: number } }
 
 export function solvePhases(fs: Flowsheet): PhaseBalance {

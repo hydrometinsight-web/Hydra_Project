@@ -18,10 +18,11 @@ import HowTo from '../../help/HowTo'
 import SheetBar from './SheetBar'
 import Overview from './Overview'
 import { OVERVIEW, WHOLE, addSheet, backFrom, moveToSheet, removeSheet, sheetView, viewOf } from '@/lib/hydrocore/sheets'
+import { adjustFlows, offGoal } from '@/lib/hydrocore/goals'
 import SxCircuitDialog from './SxCircuitDialog'
 import { sxCircuit, type SxPlan } from '@/lib/hydrocore/sxCircuit'
 import { isMetal } from '@/lib/hydrocore/unitPars'
-import { Checks, Compare, FeedPhases, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
+import { Checks, Compare, FlowGoal, FeedPhases, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
 import { picture, printReport, workbook } from './report'
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges, unitPorts } from '@/lib/hydrocore/unitIcons'
 
@@ -386,6 +387,15 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     if ((onSheet && !vs.streams.some((q) => q.id === id) || sheet === OVERVIEW) && at?.sheet) setSheet(at.sheet)
     selStreamId(id)
   }
+  /** Target of an acid or alkali feed. */
+  const withGoal = (f: Flowsheet, id: string, g: Feed['goal']): Flowsheet => ({ ...f, units: f.units.map((u) => { if (u.id !== id || !u.feed) return u; const { goal: _, ...feed } = u.feed; return { ...u, feed: g ? { ...feed, goal: g } : feed } }) })
+  const setGoal = (id: string, g: Feed['goal']) => update((f) => withGoal(f, id, g))
+  /** Works out the flows of all feeds with a target; the one that is asked for gets its target first. */
+  function adjust(id?: string, g?: Feed['goal']) {
+    const q = adjustFlows(id ? withGoal(doc, id, g) : doc)
+    setDoc(q.fs)
+    return q
+  }
   function newSheet() {
     const q = addSheet(doc)
     if (!q) return
@@ -653,7 +663,8 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     h: Math.round(Math.max(CANVAS_H, ...vs.units.map((u) => u.y + UH + 400), (view?.clientHeight ?? 0) / zoom + (vs.units.length ? Math.min(...vs.units.map((u) => u.y)) : 0))),
   }
   const counts = useMemo(() => { const c: Record<string, number> = {}; for (const u of doc.units) if (u.sheet) c[u.sheet] = (c[u.sheet] ?? 0) + 1; return c }, [doc.units])
-  const here = onSheet && only, checks = here ? result.checks?.filter((c) => !c.unit || doc.units.find((u) => u.id === c.unit)?.sheet === sheet) : result.checks
+  const allChecks = useMemo((): typeof result.checks => (result.checks && [...offGoal(doc, result).map(({ u, s, gl, now }) => ({ unit: u.id, kind: 'check' as const, adjust: true, text: `${u.name}: ${s.name} ${now < -1e-6 ? 'has alkali left over' : `is at ${num(now)} g/L free acid`}, the target is ${num(gl)} g/L.` })), ...result.checks]), [doc, result])
+  const here = onSheet && only, checks = here ? allChecks?.filter((c) => !c.unit || doc.units.find((u) => u.id === c.unit)?.sheet === sheet) : allChecks
   const canUndo = hist.current.past.length > 0, canRedo = hist.current.future.length > 0
   const tool = 'h-7 rounded-md px-1.5 hover:bg-white/10 disabled:opacity-35 disabled:hover:bg-transparent'
 
@@ -950,7 +961,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                 </tbody>
               </table>
             ) : checks ? (
-              <Checks list={checks} full={full} onOpen={showUnit} onOutputs={addOutputs} />
+              <Checks list={checks} full={full} onOpen={showUnit} onOutputs={addOutputs} onAdjust={() => { const q = adjust(); if (q.missed.length) file.setNotice(q.missed[0].text) }} />
             ) : result.warnings.length === 0 ? (
               <p className="text-sm text-slate-400">No warnings. Every outlet is connected and the loops converge.</p>
             ) : (
@@ -989,6 +1000,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           ) : selUnit ? <><div className="mb-3 pr-8"><SendTo small sheets={sheets} at={selUnit.sheet ?? ''} onSend={(to) => sendTo([selUnit.id], to)} /></div>{(
             selUnit.type === 'feed' || selUnit.type === 'product' ? (
               <TerminalPanel
+                goal={v2 && selUnit.type === 'feed' ? <FlowGoal key={`${selUnit.id}g`} unit={selUnit} fs={doc} result={result} fmt={fmt} onGoal={(g) => setGoal(selUnit.id, g)} onAdjust={(g) => adjust(selUnit.id, g)} /> : undefined}
                 v2={v2} dens={dens}
                 unit={selUnit}
                 components={fs.components}
@@ -1381,8 +1393,8 @@ function FeedFields({ feed: f, components, onChange }: { feed: Feed; components:
   )
 }
 
-function TerminalPanel({ v2, dens, unit, components, streams, result, onFeed, onDrop, onChange, onDelete }: {
-  v2: boolean; dens: typeof DENS
+function TerminalPanel({ goal, v2, dens, unit, components, streams, result, onFeed, onDrop, onChange, onDelete }: {
+  goal?: React.ReactNode; v2: boolean; dens: typeof DENS
   unit: Unit; components: string[]; streams: Stream[]; result: Record<string, StreamResult>
   onFeed: (f: Feed, add?: string) => void; onDrop: (c: string) => void
   onChange: (u: Unit) => void; onDelete: () => void
@@ -1414,6 +1426,7 @@ function TerminalPanel({ v2, dens, unit, components, streams, result, onFeed, on
         <>
           <p className="text-xs leading-relaxed text-slate-500">A stream entering the plant. Drag from its outlet dot to the unit it feeds.</p>
           {v2 ? <FeedPhases key={unit.id} feed={unit.feed ?? { flow: 0, conc: {} }} equip={unit.equip} components={components} fmt={{ num, U }} onChange={onFeed} onDrop={onDrop} /> : <FeedFields feed={unit.feed ?? { flow: 0, conc: {}, addMass: {} }} components={components} onChange={(feed) => onChange({ ...unit, feed })} />}
+          {goal}
         </>
       ) : (
         <>

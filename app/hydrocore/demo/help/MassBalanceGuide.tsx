@@ -6,7 +6,7 @@ import { DENS } from '@/lib/hydrocore/balance'
 
 // Factors come from the tool itself, so the text agrees with the figures it gives.
 const f = (m: string) => acidPerKg(m, 'H2SO4').toFixed(2)
-const TOC = [['start', 'Quick start'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['sx', 'Solvent extraction circuits'], ['sheets', 'Sheets for a large plant'], ['ions', 'Ions: sulfate, chloride'], ['loops', 'Recycles and closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
+const TOC = [['start', 'Quick start'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['sx', 'Solvent extraction circuits'], ['dosing', 'Acid and alkali dosing'], ['sheets', 'Sheets for a large plant'], ['ions', 'Ions: sulfate, chloride'], ['loops', 'Recycles and closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
 
 export default function MassBalanceGuide() {
   return (
@@ -75,6 +75,15 @@ export default function MassBalanceGuide() {
           'Entrainment is off until you enter it. Organic that leaves with the raffinate is replaced by the organic tank, and a coalescer brings part of it back.',
         ]} />
         <p>The % of each stage is what you enter; it does not follow pH or loading by itself.</p>
+      </Sec>
+
+      <Sec id="dosing" title="Acid and alkali dosing">
+        <Ul items={[
+          <>Right-click an acid or alkali feed and go to <B>Find the flow for me</B>. Enter the free acid you want and the stream to look at, then <B>Set the flow</B>.</>,
+          'The target stays with the feed. When you change an extraction or a flow later, Checks tells you that it is off.',
+          <><B>Adjust all</B>, in Checks, sets all feeds with a target together, because one often changes the liquor of the next.</>,
+          'The target is free acid in g/L, not pH. In sulfuric acid 0.05 g/L is roughly pH 3.',
+        ]} />
       </Sec>
 
       <Sec id="sheets" title="Sheets for a large plant">

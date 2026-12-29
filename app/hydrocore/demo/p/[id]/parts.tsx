@@ -7,6 +7,7 @@ import { PHASES } from '@/lib/hydrocore/flowLines'
 import type { Phase } from '@/lib/hydrocore/flowsheet'
 import { anionFor, ionBalance, solidsPct, DENS, type Check } from '@/lib/hydrocore/balance'
 import { REAGENTS, acidOf, assumedOf, isAcid, isAnion, isMetal, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
+import { freeAcid, goalStreams, strengthOf, type Adjusted } from '@/lib/hydrocore/goals'
 import { fromCalc, toolsFor, type SavedCalc } from '@/lib/hydrocore/fromCalc'
 import type { units } from '@/lib/hydrocore/settings'
 
@@ -119,8 +120,31 @@ function FromCalc({ unit, components, onApply }: { unit: Unit; components: strin
 
 const Row = ({ a, b }: { a: string; b: string }) => <div className="flex justify-between gap-3 py-0.5"><span className="text-slate-400">{a}</span><span className="text-right">{b}</span></div>
 
+/** Target for an acid or alkali feed: the free acid of a liquor, from which the flow follows. */
+export function FlowGoal({ unit, fs, result, fmt, onGoal, onAdjust }: { unit: Unit; fs: Flowsheet; result: BalanceResult; fmt: Fmt; onGoal: (g: Feed['goal']) => void; onAdjust: (g: NonNullable<Feed['goal']>) => Adjusted }) {
+  const [told, setTold] = useState<Adjusted | null>(null), { num, U } = fmt, k = strengthOf(unit.feed, fs.components), list = goalStreams(fs, unit.id, result), acid = acidOf(fs.components)
+  const g = unit.feed?.goal, s = list.find((q) => q.id === g?.s) ?? list[0]
+  if (!k || !acid || !s) return null
+  const gl = g?.gl ?? (k < 0 ? 0.05 : 10), now = result.converged ? freeAcid(result.streams[s.id]?.ph, fs.components) : undefined, set = (v: Partial<NonNullable<Feed['goal']>>) => { setTold(null); onGoal({ s: s.id, gl, ...v }) }
+  const mine = told?.changed.find((c) => c.id === unit.id), rest = told?.changed.filter((c) => c.id !== unit.id) ?? [], miss = told?.missed.find((c) => c.id === unit.id), fl = (v: number) => num(U.flowOut(v))
+  return (
+    <section aria-label="Flow from a target" className={`${box} flex flex-col gap-2.5 text-xs text-slate-300`}>
+      <h3 className="font-semibold text-slate-200">Find the flow for me</h3>
+      <label className="grid grid-cols-[1fr_84px] items-center gap-3"><span>Free {acid} to reach<span className="text-slate-500">, g/L</span></span><Opt label="Free acid to reach" value={g?.gl} start={gl} max={2000} onChange={(v) => set({ gl: v ?? (k < 0 ? 0.05 : 10) })} /></label>
+      <label className="grid grid-cols-[1fr_170px] items-center gap-3"><span>In this stream</span><select aria-label="In this stream" value={s.id} onChange={(e) => set({ s: e.target.value })} className="h-8 min-w-0 rounded-md border border-[#1f2b45] bg-[#0b1220] px-1.5 text-xs text-white">{list.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>
+      <div className="flex items-center gap-3">
+        <span className="flex-1 text-slate-400">{now === undefined ? '' : now < -1e-6 ? 'Now: alkali left over' : `Now: ${now < 0.001 ? '0' : num(now)} g/L`}</span>
+        <button type="button" disabled={!result.converged} onClick={() => setTold(onAdjust({ s: s.id, gl }))} className="h-8 rounded-md bg-[#93D419] px-3 font-bold text-[#0b1220] hover:brightness-110 disabled:opacity-40">Set the flow</button>
+      </div>
+      {told && <p role="status" className={`leading-relaxed ${miss ? 'text-amber-200' : 'text-slate-300'}`}>{miss ? miss.text : mine ? `Changed from ${fl(mine.from)} to ${fl(mine.to)} ${U.flowUnit}.` : 'The flow is right as it is.'}{rest.length > 0 && ` To keep their own targets, these changed too: ${rest.map((c) => c.name).join(', ')}.`}</p>}
+      {g && <button type="button" onClick={() => { setTold(null); onGoal(undefined) }} className="self-start text-slate-400 underline hover:text-white">Forget the target</button>}
+    </section>
+  )
+}
+
 /** What is still to do, then what to look at; each line leads to its unit. */
-export function Checks({ list, full, onOpen, onOutputs }: { list: Check[]; full: boolean; onOpen: (unit: string) => void; onOutputs: (unit: string) => void }) {
+export function Checks({ list, full, onOpen, onOutputs, onAdjust }: { list: Check[]; full: boolean; onOpen: (unit: string) => void; onOutputs: (unit: string) => void; onAdjust: () => void }) {
+  const off = list.filter((c) => c.adjust).length
   if (!list.length) return <p className="text-sm text-slate-400">Nothing to do. Everything is connected and the balance closes.</p>
   return (
     <div className="flex flex-col gap-4 text-[13px]">
@@ -128,7 +152,7 @@ export function Checks({ list, full, onOpen, onOutputs }: { list: Check[]; full:
         const part = list.filter((c) => c.kind === kind)
         return part.length > 0 && (
           <section key={kind} aria-label={title}>
-            <h3 className="mb-1 text-xs font-bold text-slate-400">{title}</h3>
+            <div className="mb-1 flex items-center gap-3"><h3 className="text-xs font-bold text-slate-400">{title}</h3>{kind === 'check' && off > 0 && <button type="button" onClick={onAdjust} title="Finds the flows that meet the targets of the acid and alkali feeds" className="h-7 rounded bg-[#93D419] px-2.5 text-xs font-bold text-[#0b1220] hover:brightness-110">{off === 1 ? 'Adjust the flow' : 'Adjust all'}</button>}</div>
             <ul className="flex flex-col">
               {part.map((c, i) => (
                 <li key={i} className="flex min-h-8 items-center gap-3 rounded-md px-2 hover:bg-white/5">

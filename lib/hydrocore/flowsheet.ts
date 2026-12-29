@@ -292,6 +292,7 @@ export const EXTRA_INLET = 10
 /** External feed: volume flow with concentrations, plus mass added without volume (e.g. metal leached from ore). */
 export type Feed = { flow: number; conc: Record<string, number>; addMass?: Record<string, number> // m³/h, g/L, kg/h
   liquid?: 'aq' | 'org'; solids?: number; grade?: Record<string, number>; T?: number // t/h dry, % of the solids, °C
+  goal?: { s: string; gl: number } // the flow is set so that stream s has gl g/L of free acid
   gas?: number; steam?: number // kg/h; with gas set the feed is a gas and addMass is what it carries
 }
 
@@ -367,6 +368,7 @@ function cleanFeed(raw: unknown, components: string[]): Feed {
     ...(nonNeg(fd.solids) ? { solids: nonNeg(fd.solids) } : {}),
     ...(fd.grade && typeof fd.grade === 'object' ? { grade: Object.fromEntries(components.map((c) => [c, Math.min(100, nonNeg((fd.grade as Record<string, unknown>)[c]))])) } : {}),
     ...(num(fd.T) ? { T: Math.min(2000, Math.max(-20, fd.T as number)) } : {}),
+    ...(fd.goal && typeof (fd.goal as { s?: unknown }).s === 'string' ? { goal: { s: str((fd.goal as { s: string }).s, 40), gl: Math.min(2000, nonNeg((fd.goal as { gl?: unknown }).gl)) } } : {}),
     ...(num(fd.gas) ? { gas: nonNeg(fd.gas), steam: nonNeg(fd.steam) } : {}),
   }
 }
