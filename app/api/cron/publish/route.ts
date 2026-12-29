@@ -1,6 +1,7 @@
 import { refreshHome } from '@/lib/refreshHome'
 import { NextRequest, NextResponse } from 'next/server'
 import { promoteDueNews } from '@/lib/scheduling'
+import { submitRecent } from '@/lib/indexnow'
 import { sendDueCampaigns } from '@/lib/newsletterSend'
 
 export const dynamic = 'force-dynamic'
@@ -17,5 +18,6 @@ export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET
   const isCron = !!secret && request.headers.get('authorization') === `Bearer ${secret}`
   const newsletters = isCron ? await sendDueCampaigns() : 0
-  return NextResponse.json({ ok: true, promoted, newsletters })
+  const indexed = isCron && promoted ? await submitRecent(1) : 0
+  return NextResponse.json({ ok: true, promoted, newsletters, indexed })
 }

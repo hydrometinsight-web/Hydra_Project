@@ -166,3 +166,8 @@ body {
   }
 }
 
+
+/* Glossary links inside articles: quiet, so they do not compete with the author's own links */
+.prose a.glossary-link { color: inherit; font-weight: inherit; text-decoration: underline dotted #65a30d; text-underline-offset: 3px; }
+.prose a.glossary-link:hover { color: #4d7c0f; }
+.prose h2, .prose h3 { scroll-margin-top: 6rem; }

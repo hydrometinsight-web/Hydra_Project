@@ -129,7 +129,8 @@ export default async function Home() {
       <StructuredData data={websiteStructuredData} />
       <SeasonGreeting />
       <Suspense fallback={<div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12 py-6 max-w-7xl mx-auto"><div className="text-center py-12">Loading...</div></div>}>
-        <HomePageClient
+        <h1 className="sr-only">Hydrometallurgy, critical minerals and battery recycling: news and technical insight</h1>
+      <HomePageClient
           latestNews={latestNews}
           allNews={allNews}
           techInsights={techInsights}

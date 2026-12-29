@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { runBackup } from '@/lib/backup'
+import { submitRecent } from '@/lib/indexnow'
 import { promoteDueNews } from '@/lib/scheduling'
 
 export const dynamic = 'force-dynamic'
@@ -25,5 +26,6 @@ export async function GET(request: NextRequest) {
   out.lockoutsCleared = (
     await prisma.loginAttempt.deleteMany({ where: { firstAt: { lt: new Date(Date.now() - 24 * 3600_000) } } })
   ).count
+  out.indexed = await submitRecent(26)
   return NextResponse.json(out)
 }

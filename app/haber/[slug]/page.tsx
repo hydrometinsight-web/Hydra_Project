@@ -18,6 +18,7 @@ import PDFExportButton from '@/components/PDFExportButton'
 import NewsletterPopup from '@/components/NewsletterPopup'
 import NewsletterSignup from '@/components/NewsletterSignup'
 import { promoteDueNews } from '@/lib/scheduling'
+import { articleHtml, metaDescription, metaTitle } from '@/lib/seo'
 import { NOINDEX, isNonEditorialCategory } from '@/lib/thinContent'
 
 async function getNews(slug: string) {
@@ -68,9 +69,9 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 
   return {
     ...(isNonEditorialCategory(news.category?.slug) ? { robots: NOINDEX } : {}),
-    title: news.title,
-    description: news.excerpt || 'Read the latest news in hydrometallurgy and critical metals.',
-    keywords: news.category ? [news.category.name, 'hydrometallurgy', 'critical metals', 'mining'] : ['hydrometallurgy', 'critical metals', 'mining'],
+    title: metaTitle(news.title),
+    description: metaDescription(news.excerpt || news.content, 'News on hydrometallurgy and critical metals.'),
+    keywords: [...(news.category ? [news.category.name] : []), ...news.tags.map((t) => t.tag.name), 'hydrometallurgy', 'critical metals'],
     authors: [{ name: EDITORIAL_AUTHOR.name, url: `${SITE_URL}${EDITORIAL_AUTHOR.path}` }],
     openGraph: {
       type: 'article',
@@ -147,15 +148,26 @@ export default async function NewsDetailPage({ params }: { params: { slug: strin
           '@id': url,
         },
         articleSection: news.category?.name,
-        keywords: news.category ? news.category.name : 'hydrometallurgy',
+        keywords: [...(news.category ? [news.category.name] : []), ...news.tags.map((t) => t.tag.name)].join(', ') || 'hydrometallurgy',
         inLanguage: 'en',
         isAccessibleForFree: true,
         url,
       }
 
+      const breadcrumb = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: baseUrl },
+          news.category ? { '@type': 'ListItem', position: 2, name: news.category.name, item: `${baseUrl}/category/${news.category.slug}` } : { '@type': 'ListItem', position: 2, name: 'News', item: `${baseUrl}/news` },
+          { '@type': 'ListItem', position: 3, name: news.title, item: url },
+        ],
+      }
+
   return (
     <>
       <StructuredData data={articleStructuredData} />
+      <StructuredData data={breadcrumb} />
       <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12 py-8 max-w-7xl mx-auto">
         <Link href="/news" className="text-gray-600 hover:text-lime-700 mb-4 inline-block text-sm transition-colors">
           ← Back to News
@@ -227,7 +239,7 @@ export default async function NewsDetailPage({ params }: { params: { slug: strin
 
           <div id="news-content" className="print-content">
             <div className="prose prose-lg max-w-none mb-8" itemProp="articleBody" style={{ textAlign: 'inherit' }}>
-              <div dangerouslySetInnerHTML={{ __html: news.content }} />
+              <div dangerouslySetInnerHTML={{ __html: articleHtml(news.content).html }} />
             </div>
           </div>
 

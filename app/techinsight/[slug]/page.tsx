@@ -6,6 +6,7 @@ import { enUS } from 'date-fns/locale'
 import Image from 'next/image'
 import Link from 'next/link'
 import type { Metadata } from 'next'
+import { articleHtml, faqLd, faqOf, metaDescription, metaTitle } from '@/lib/seo'
 import StructuredData from '@/components/StructuredData'
 import AdSense from '@/components/AdSense'
 import ImagePlaceholder from '@/components/ImagePlaceholder'
@@ -41,9 +42,9 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const imageUrl = insight.imageUrl || `${baseUrl}/og-image.png`
 
   return {
-    title: insight.title,
-    description: insight.excerpt || 'Read technical insights and analysis in hydrometallurgy and critical metals.',
-    keywords: ['hydrometallurgy', 'technical insights', 'critical metals', 'mining technology', 'metal extraction'],
+    title: metaTitle(insight.title),
+    description: metaDescription(insight.excerpt || insight.content, 'Technical insight on hydrometallurgy and critical metals.'),
+    keywords: [...insight.tags.map((t) => t.tag.name), 'hydrometallurgy', 'critical metals'],
     openGraph: {
       type: 'article',
       url,
@@ -82,6 +83,8 @@ export default async function TechInsightDetailPage({ params }: { params: { slug
   const baseUrl = SITE_URL
   const url = `${baseUrl}/techinsight/${insight.slug}`
 
+  const body = articleHtml(insight.content, 8), faq = faqOf(insight.content)
+
   const structuredData = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -108,6 +111,7 @@ export default async function TechInsightDetailPage({ params }: { params: { slug
           { '@type': 'ListItem', position: 3, name: insight.title, item: url },
         ],
       },
+      ...(faq.length ? [faqLd(faq)] : []),
     ],
   }
 
@@ -179,9 +183,16 @@ export default async function TechInsightDetailPage({ params }: { params: { slug
             />
           </div>
 
+          {body.toc.length > 3 && (
+            <nav aria-label="In this article" className="mb-8 rounded-lg border border-gray-200 bg-gray-50 p-5 print:hidden">
+              <h2 className="text-sm font-semibold text-gray-900">In this article</h2>
+              <ol className="mt-2 grid gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2">{body.toc.map((t) => <li key={t.id}><a href={`#${t.id}`} className="text-lime-700 hover:underline">{t.text}</a></li>)}</ol>
+            </nav>
+          )}
+
           <div id="techinsight-content" className="print-content">
             <div className="prose prose-lg max-w-none mb-8" style={{ textAlign: 'inherit' }}>
-              <div dangerouslySetInnerHTML={{ __html: insight.content }} />
+              <div dangerouslySetInnerHTML={{ __html: body.html }} />
             </div>
           </div>
         </div>

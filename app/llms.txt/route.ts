@@ -1,6 +1,8 @@
 import { prisma } from '@/lib/prisma'
 import { SITE_URL, SITE_NAME, SITE_DESCRIPTION } from '@/lib/site'
 import { upcomingEventsWhere } from '@/lib/events'
+import { TERMS } from '@/lib/glossary'
+import { TOPICS } from '@/lib/topics'
 
 // /llms.txt – a plain-text guide to the site for AI assistants and answer engines
 // (format proposed at https://llmstxt.org). Regenerated on each request.
@@ -35,7 +37,14 @@ export async function GET() {
   lines.push(`- [TechInsight](${SITE_URL}/techinsight): in-depth technical articles and analysis`)
   lines.push(`- [Events](${SITE_URL}/events): upcoming conferences and trade shows`)
   lines.push(`- [Calculators](${SITE_URL}/calculations): chemical equation balancer, molecular weight, unit conversion and battery recycling acid calculators`)
+  lines.push(`- [Hydrometallurgy glossary](${SITE_URL}/glossary): ${TERMS.length} terms defined in two to four sentences each`)
+  lines.push(`- [Atlas](${SITE_URL}/atlas): map and data sheets of battery recycling, rare earth and HPAL plants, with sources`)
+  lines.push(`- [HydroCore](${SITE_URL}/hydrocore): process design software for hydrometallurgy, in private preview`)
   lines.push(`- [About](${SITE_URL}/about)`, '')
+
+  lines.push('## Guides', '')
+  for (const t of TOPICS) lines.push(`- [${t.name}](${SITE_URL}/${t.kind === 'hub' ? 'topics' : 'category'}/${t.slug}): ${clean(t.intro[0], 300)}`)
+  lines.push('')
 
   if (categories.length) {
     lines.push('## News categories', '')
@@ -67,6 +76,10 @@ export async function GET() {
     }
     lines.push('')
   }
+
+  lines.push('## Hydrometallurgy definitions', '')
+  for (const t of TERMS) lines.push(`- [${t.term}](${SITE_URL}/glossary#${t.id}): ${t.text}`)
+  lines.push('')
 
   lines.push('## Optional', '')
   lines.push(`- [Sitemap](${SITE_URL}/sitemap.xml)`)

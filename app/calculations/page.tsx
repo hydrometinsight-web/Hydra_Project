@@ -2,17 +2,17 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Engineering Calculators',
+  title: 'Hydrometallurgy Calculators, Free to Use',
   alternates: { canonical: '/calculations' },
   description:
-    'Free calculation tools for hydrometallurgy, battery recycling and chemical engineering.',
+    'Free hydrometallurgy calculators: balance leaching reactions, find molecular weights, convert units and work out the acid demand of black mass. No sign-up.',
 }
 
 export default function CalculationsPage() {
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12 py-12 max-w-7xl mx-auto">
       <div className="mb-12">
-        <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-3 tracking-tight">Engineering Calculators</h1>
+        <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-3 tracking-tight">Hydrometallurgy calculators</h1>
         <p className="text-lg text-gray-600 max-w-3xl">
           Professional calculation tools for hydrometallurgy, battery recycling, and chemical engineering applications.
         </p>

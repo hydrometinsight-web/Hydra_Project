@@ -28,10 +28,10 @@ export const TOPICS: TopicGuide[] = [
     slug: 'hydrometallurgy',
     kind: 'category',
     name: 'Hydrometallurgy',
-    h1: 'Hydrometallurgy News, Processes & Projects',
-    metaTitle: 'Hydrometallurgy News, Processes & Projects',
+    h1: 'Hydrometallurgy: Processes, Plants and News',
+    metaTitle: 'What Is Hydrometallurgy? Processes, Plants & News',
     metaDescription:
-      'Hydrometallurgy news and project updates: leaching, solvent extraction, ion exchange, precipitation and electrowinning plants for copper, nickel, lithium, rare earths and battery metals.',
+      'Hydrometallurgy recovers metals with aqueous solutions: leaching, solvent extraction, precipitation and electrowinning. Process steps, plants and latest news.',
     keywords: ['hydrometallurgy', 'hydrometallurgy projects', 'hydrometallurgical process', 'leaching', 'solvent extraction', 'electrowinning'],
     intro: [
       'Hydrometallurgy is the recovery of metals from ores, concentrates and recycled materials using aqueous solutions. Instead of melting the feed as in pyrometallurgy, the metal is dissolved in a leach solution, the solution is purified and concentrated, and the metal or a metal compound is recovered at the end.',
@@ -53,6 +53,14 @@ export const TOPICS: TopicGuide[] = [
     ],
     faq: [
       {
+        q: 'What is hydrometallurgy?',
+        a: 'Hydrometallurgy is the recovery of metals from ores, concentrates and recycled materials with aqueous solutions. The metal is dissolved by leaching, the solution is purified by precipitation, solvent extraction or ion exchange, and the metal is recovered by electrowinning, crystallisation or precipitation.',
+      },
+      {
+        q: 'What are the main steps of a hydrometallurgical process?',
+        a: 'Four steps: leaching to dissolve the metal, solid-liquid separation to remove the residue, purification of the solution, and recovery of the metal or its salt. Residue treatment, water and reagent recycling run alongside.',
+      },
+      {
         q: 'What is the difference between hydrometallurgy and pyrometallurgy?',
         a: 'Pyrometallurgy uses high temperatures to smelt or roast the feed, separating metal from slag. Hydrometallurgy dissolves the metal in aqueous solutions at low to moderate temperatures and recovers it by solvent extraction, ion exchange, precipitation or electrowinning. Many plants combine both, for example roasting before leaching.',
       },
@@ -70,6 +78,7 @@ export const TOPICS: TopicGuide[] = [
       },
     ],
     related: [
+      { label: 'Hydrometallurgy glossary', href: '/glossary' },
       { label: 'Solvent extraction', href: '/category/solvent-extraction' },
       { label: 'Black mass', href: '/topics/black-mass' },
       { label: 'Rare earth processing', href: '/category/rare-earths' },
@@ -85,9 +94,9 @@ export const TOPICS: TopicGuide[] = [
     kind: 'category',
     name: 'Solvent extraction',
     h1: 'Solvent Extraction (SX) News & Technology',
-    metaTitle: 'Solvent Extraction (SX) News & Technology',
+    metaTitle: 'Solvent Extraction (SX) in Hydrometallurgy',
     metaDescription:
-      'Solvent extraction news: SX plants, extractants and circuit design for copper, nickel, cobalt, lithium, rare earths and uranium, from pilot work to industrial scale.',
+      'How solvent extraction works in hydrometallurgy: extraction, scrubbing, stripping, extractants and stages, with news on copper, nickel, cobalt and rare earth SX.',
     keywords: ['solvent extraction', 'SX', 'liquid-liquid extraction', 'extractant', 'mixer-settler', 'SX-EW'],
     intro: [
       'Solvent extraction (SX), also called liquid–liquid extraction, separates and concentrates metals by transferring them between an aqueous solution and an immiscible organic phase. The organic phase contains an extractant dissolved in a diluent such as kerosene.',
@@ -128,6 +137,8 @@ export const TOPICS: TopicGuide[] = [
     related: [
       { label: 'Hydrometallurgy', href: '/category/hydrometallurgy' },
       { label: 'Rare earth processing', href: '/category/rare-earths' },
+      { label: 'Solvent extraction 101: a guide', href: '/techinsight/solvent-extraction-101-guide-process-engineers' },
+      { label: 'Hydrometallurgy glossary', href: '/glossary' },
       { label: 'SX and electrowinning calculators', href: '/calculations' },
       { label: 'Mining & mineral processing', href: '/topics/mining' },
     ],
