@@ -15,37 +15,37 @@
   ],
   "icons": [
     {
-      "src": "/hydrocore/app/icon.svg",
+      "src": "/hydrocore/app/dark/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     },
     {
-      "src": "/hydrocore/app/icon-48.png",
+      "src": "/hydrocore/app/dark/icon-48.png",
       "sizes": "48x48",
       "type": "image/png"
     },
     {
-      "src": "/hydrocore/app/icon-96.png",
+      "src": "/hydrocore/app/dark/icon-96.png",
       "sizes": "96x96",
       "type": "image/png"
     },
     {
-      "src": "/hydrocore/app/icon-192.png",
+      "src": "/hydrocore/app/dark/icon-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/hydrocore/app/icon-256.png",
+      "src": "/hydrocore/app/dark/icon-256.png",
       "sizes": "256x256",
       "type": "image/png"
     },
     {
-      "src": "/hydrocore/app/icon-512.png",
+      "src": "/hydrocore/app/dark/icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "/hydrocore/app/maskable-512.png",
+      "src": "/hydrocore/app/dark/maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -57,7 +57,7 @@
       "url": "/hydrocore/demo/work",
       "icons": [
         {
-          "src": "/hydrocore/app/icon-192.png",
+          "src": "/hydrocore/app/dark/icon-192.png",
           "sizes": "192x192"
         }
       ]
@@ -67,7 +67,7 @@
       "url": "/hydrocore/demo/tools/mass-balance",
       "icons": [
         {
-          "src": "/hydrocore/app/icon-192.png",
+          "src": "/hydrocore/app/dark/icon-192.png",
           "sizes": "192x192"
         }
       ]
@@ -77,7 +77,7 @@
       "url": "/hydrocore/demo/tools/pfd-pid",
       "icons": [
         {
-          "src": "/hydrocore/app/icon-192.png",
+          "src": "/hydrocore/app/dark/icon-192.png",
           "sizes": "192x192"
         }
       ]

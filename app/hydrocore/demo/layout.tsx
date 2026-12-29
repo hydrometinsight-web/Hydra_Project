@@ -20,11 +20,12 @@ async function themeNow(): Promise<HcTheme> {
 
 // It installs as its own app, separate from the news site (see public/hydrocore.webmanifest).
 export async function generateMetadata(): Promise<Metadata> {
+  const t = await themeNow()
   return {
     title: { absolute: 'HydroCore', template: '%s' },
     applicationName: 'HydroCore',
-    manifest: isMobile() ? null : (await themeNow()) === 'light' ? '/hydrocore-light.webmanifest' : '/hydrocore.webmanifest',
-    icons: { icon: [{ url: '/hydrocore/app/icon.svg', type: 'image/svg+xml' }, { url: '/hydrocore/app/icon-48.png', sizes: '48x48', type: 'image/png' }] },
+    manifest: isMobile() ? null : t === 'light' ? '/hydrocore-light.webmanifest' : '/hydrocore.webmanifest',
+    icons: { icon: [{ url: `/hydrocore/app/${t}/icon.svg`, type: 'image/svg+xml' }, { url: `/hydrocore/app/${t}/icon-48.png`, sizes: '48x48', type: 'image/png' }] },
   }
 }
 export async function generateViewport(): Promise<Viewport> { return { themeColor: THEME_BG[await themeNow()] } }

@@ -1,4 +1,4 @@
-"""HydroCore app icons: three designs around the logo mark. Usage: python3 make.py sheet | python3 make.py <a|b|c>"""
+"""HydroCore app icons: three designs around the logo mark. Usage: python3 make.py sheet | python3 make.py <a|b|c> <folder>, a in dark and b in light"""
 import sys
 from playwright.sync_api import sync_playwright
 OUT = 'M208.5 44.5L385.5 145.5A118 118 0 0 1 393.7 345.4L244.7 447.4A118 118 0 0 1 61.1 366.1L33.1 163.1A118 118 0 0 1 208.5 44.5Z'
@@ -44,7 +44,7 @@ if __name__ == '__main__':
             cols += f'<div style="flex:1;display:flex;flex-direction:column;gap:18px"><div style="font:600 22px Arial;color:#0f172a">{t}</div><div style="display:flex;justify-content:center;filter:drop-shadow(0 14px 22px rgba(15,23,42,.28))">{ic(250, 0)}</div>{desk("linear-gradient(135deg,#2c6fbb,#7db7e8)", 1, "#fff")}{desk("#111827", 5, "#fff")}</div>'
         shots([(f'<div style="width:1080px;height:600px;background:#eef2f7;padding:34px;display:flex;gap:34px">{cols}</div>', 1080, 600, '/home/claude/out/hydrocore-icons.png', False)])
     else:
-        k, pub = sys.argv[1], '/home/claude/hydra_project/public/hydrocore/app/'
+        k, pub = sys.argv[1], f'/home/claude/hydra_project/public/hydrocore/app/{sys.argv[2]}/'
         it = [(f'<div style="width:{px}px">{svg(k, small=px <= 48)}</div>', px, px, f'{pub}icon-{px}.png', True) for px in (32, 48, 96, 192, 256, 512)]
         shots(it + [(f'<div style="width:512px">{svg(k, full=True)}</div>', 512, 512, f'{pub}maskable-512.png', False)])
         open(f'{pub}icon.svg', 'w').write(svg(k))
