@@ -280,7 +280,7 @@ export const equipmentLabel = (u: { type: UnitType; equip?: string }) =>
 /** Fraction of the unit's total inflow sent to one outlet. The last outlet always takes the remainder. */
 export type Split = { flow: number; comps: Record<string, number> }
 
-export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed; par?: Record<string, number>; inlets?: InletSpot[] } // inlets: connection points added by the user
+export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed; par?: Record<string, number>; inlets?: InletSpot[]; sheet?: string; on?: [number, number] } // sheet: the part of the plant it is drawn on, at `on`; x, y: its place in the whole plant; inlets: connection points added by the user
 
 /** Place of an added connection point on the picture (160 × 124 units); with the side the stream comes from; null: at the left side, wherever there is room. */
 export type InletSpot = [number, number, ('left' | 'top' | 'right')?] | null
@@ -309,7 +309,11 @@ export type Stream = {
   phase?: Phase // set by the user; left out, it is worked out from the unit the stream leaves
 }
 
-export type Flowsheet = { v: 1; components: string[]; units: Unit[]; streams: Stream[]; info?: ProjectInfo; calc?: 2; dens?: { aq: number; org: number; sol: number } } // dens: t/m³ of each phase
+/** A part of the plant with a drawing of its own. */
+export type PlantSheet = { id: string; name: string }
+export const MAX_PLANT_SHEETS = 12
+
+export type Flowsheet = { v: 1; sheets?: PlantSheet[]; components: string[]; units: Unit[]; streams: Stream[]; info?: ProjectInfo; calc?: 2; dens?: { aq: number; org: number; sol: number } } // dens: t/m³ of each phase
 
 /** Liquid volume in m³/h, and kg/h of each component in all phases. ph: the phases, with calc 2. */
 export type StreamResult = { flow: number; mass: Record<string, number>; ph?: Phases }
@@ -386,6 +390,17 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
   const components = Array.isArray(r.components)
     ? Array.from(new Set(r.components.map((c) => str(c, 24).trim()).filter(Boolean))).slice(0, MAX_COMPONENTS)
     : ['Cu']
+  const named = new Set<string>(), sheets: PlantSheet[] = (Array.isArray(r.sheets) ? r.sheets : []).slice(0, MAX_PLANT_SHEETS).flatMap((q0) => {
+    const q = (q0 || {}) as Record<string, unknown>, id = str(q.id, 40)
+    if (!id || id === 'overview' || named.has(id)) return []
+    named.add(id)
+    return [{ id, name: str(q.name, 40).trim() || `Sheet ${named.size}` }]
+  })
+  const onSheet = (u: Record<string, unknown>): Pick<Unit, 'sheet' | 'on'> => {
+    if (!sheets.length) return {}
+    const p = Array.isArray(u.on) ? u.on.map(Number) : [], [x, y] = p.length === 2 && p.every(Number.isFinite) ? p : [Number(u.x) || 0, Number(u.y) || 0]
+    return { sheet: named.has(u.sheet as string) ? (u.sheet as string) : sheets[0].id, on: [Math.round(x), Math.round(y)] }
+  }
   const units: Unit[] = (Array.isArray(r.units) ? r.units : []).slice(0, MAX_UNITS).flatMap((u0) => {
     const u = u0 as Record<string, unknown>
     const type = u.type as UnitType
@@ -403,7 +418,7 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
       ...(type === 'feed' ? { feed: cleanFeed(u.feed, components) } : {}),
       ...(type !== 'feed' && type !== 'product' && Array.isArray(u.inlets) && u.inlets.length ? { inlets: u.inlets.slice(0, MAX_EXTRA_INLETS).map(cleanSpot) } : {}),
       ...(cleanPar(u.par, components) ? { par: cleanPar(u.par, components) } : {}),
-      x: Math.round(Number(u.x) || 0), y: Math.round(Number(u.y) || 0), splits,
+      x: Math.round(Number(u.x) || 0), y: Math.round(Number(u.y) || 0), splits, ...onSheet(u),
     }]
   })
   const ids = new Set(units.map((u) => u.id))
@@ -422,7 +437,7 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
   })
   const info = sanitizeInfo(r.info)
   const de = (r.dens || {}) as Record<string, unknown>, dn = (k: string, d: number) => (num(de[k]) && (de[k] as number) >= 0.3 && (de[k] as number) <= 20 ? (de[k] as number) : d)
-  return { v: 1, ...(r.calc === 2 ? { calc: 2 as const } : {}), components, units, streams, ...(info ? { info } : {}), ...(r.dens ? { dens: { aq: dn('aq', 1), org: dn('org', 0.85), sol: dn('sol', 2.7) } } : {}) }
+  return { v: 1, ...(r.calc === 2 ? { calc: 2 as const } : {}), components, units, streams, ...(sheets.length ? { sheets } : {}), ...(info ? { info } : {}), ...(r.dens ? { dens: { aq: dn('aq', 1), org: dn('org', 0.85), sol: dn('sol', 2.7) } } : {}) }
 }
 
 /** Fractions actually used: the last outlet takes whatever the others leave. */

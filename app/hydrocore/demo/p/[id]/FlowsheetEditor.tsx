@@ -8,18 +8,21 @@ import { DEFAULT_SETTINGS, makeNum, units, type HcSettings } from '@/lib/hydroco
 import { COMMODITIES, STAGES, CAPACITY_UNITS, emptyInfo, type ProjectInfo } from '@/lib/hydrocore/projectInfo'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  MAX_UNITS, MAX_COMPONENTS, MAX_EXTRA_INLETS, EXTRA_INLET, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, newUnitName, findsEquipment, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, upgradeFlowsheet, concOf,
-  type Equipment, type Feed, type Flowsheet, type InletSpot, type Phase, type Stream, type StreamResult, type Unit,
+  MAX_UNITS, MAX_PLANT_SHEETS, MAX_COMPONENTS, MAX_EXTRA_INLETS, EXTRA_INLET, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, newUnitName, findsEquipment, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, upgradeFlowsheet, concOf,
+  type Equipment, type Feed, type Flowsheet, type InletSpot, type Phase, type PlantSheet, type Stream, type StreamResult, type Unit,
 } from '@/lib/hydrocore/flowsheet'
 import { PHASES, drawStreams, labelSpot, productEquip, routeStreams, streamPhases, type Box, type Pt, type Wire } from '@/lib/hydrocore/flowLines'
 import { DENS, recyclesOf } from '@/lib/hydrocore/balance'
 import { toolVersion } from '@/lib/hydrocore/tools'
 import HowTo from '../../help/HowTo'
+import SheetBar from './SheetBar'
+import Overview from './Overview'
+import { OVERVIEW, WHOLE, addSheet, backFrom, moveToSheet, removeSheet, sheetView, viewOf } from '@/lib/hydrocore/sheets'
 import SxCircuitDialog from './SxCircuitDialog'
 import { sxCircuit, type SxPlan } from '@/lib/hydrocore/sxCircuit'
 import { isMetal } from '@/lib/hydrocore/unitPars'
 import { Checks, Compare, FeedPhases, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
-import { printReport, workbook } from './report'
+import { picture, printReport, workbook } from './report'
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges, unitPorts } from '@/lib/hydrocore/unitIcons'
 
 const UW = 150
@@ -132,7 +135,15 @@ const feedOf = (equip: string, components: string[]): Feed => ({ ...emptyFeed(co
 export default function FlowsheetEditor({ id, initialName, initial, settings = DEFAULT_SETTINGS }: { id: string; initialName: string; initial: Flowsheet; settings?: HcSettings }) {
   num = makeNum(settings)
   U = units(settings.units)
-  const [fs, setFs] = useState<Flowsheet>(initial)
+  // doc: the whole flowsheet. fs: the same with the places units have on the open sheet; every edit goes through it
+  const [doc, setDoc] = useState<Flowsheet>(initial), [tabOpen, setSheet] = useState<string>(initial.sheets ? OVERVIEW : WHOLE)
+  const sheets = useMemo(() => doc.sheets ?? [], [doc.sheets]), sheet = tabOpen === WHOLE || (sheets.length && (tabOpen === OVERVIEW || sheets.some((s) => s.id === tabOpen))) ? tabOpen : WHOLE
+  const onSheet = sheet !== WHOLE && sheet !== OVERVIEW, sid = onSheet ? sheet : WHOLE, sidRef = useRef(sid)
+  sidRef.current = sid
+  const fs = useMemo(() => viewOf(doc, sid), [doc, sid]), { fs: vs, links } = useMemo(() => sheetView(doc, sid), [doc, sid])
+  const no = useMemo(() => Object.fromEntries(doc.streams.map((s, i) => [s.id, i])), [doc.streams])
+  const setFs = useCallback((fn: (f: Flowsheet) => Flowsheet) => { const at = sidRef.current; setDoc((d) => backFrom(d, fn(viewOf(d, at)), at)) }, [])
+  const [naming, setNaming] = useState<string | null>(null), [only, setOnly] = useState(false)
   const [name, setName] = useState(initialName)
   const [sel, setSel] = useState<Sel>(null)
   const [drag, setDrag] = useState<Drag>(null)
@@ -141,7 +152,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   // Units selected together, by Shift+click or a frame; empty when one thing or nothing is selected
   const [group, setGroup] = useState<string[]>([]), [frame, setFrame] = useState<{ x0: number; y0: number; x: number; y: number } | null>(null)
   const [comparing, setComparing] = useState(false)
-  const [panel, setPanel] = useState<{ kind: 'item' | 'project'; x: number; y: number } | null>(null)
+  const [panel, setPanel] = useState<{ kind: 'item' | 'project' | 'group'; x: number; y: number } | null>(null)
   const recycles = useMemo(() => recyclesOf(fs), [fs])
   /** Puts a tank or a bleed into a stream; the rest of the line goes on to where it went. */
   function intoStream(sid: string, equip: 'storage_tank' | 'splitter') {
@@ -167,7 +178,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     if (tank) setPanel({ kind: 'item', x: window.innerWidth - 400, y: 90 })
   }
   const selStreamId = (id: string) => { setGroup([]); setSel({ kind: 'stream', id }) }
-  const openPanel = (e: { clientX: number; clientY: number }, kind: 'item' | 'project' = 'item') => setPanel({ kind, x: e.clientX, y: e.clientY })
+  const openPanel = (e: { clientX: number; clientY: number }, kind: 'item' | 'project' | 'group' = 'item') => setPanel({ kind, x: e.clientX, y: e.clientY })
   const boxRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   // After a zoom the point (px, py) of the flowsheet is put back at (cx, cy) on the screen
@@ -188,16 +199,18 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     zoomRef.current = Math.max(ZOOM[0], Math.min(ZOOM[1], zoomRef.current * f))
     setZoom(zoomRef.current)
   }, [])
+  // After a jump to another sheet: the unit to show there
+  const [goTo, setGoTo] = useState('')
   const fitView = useCallback(() => {
     const el = boxRef.current
-    if (!el || fs.units.length === 0) return setZoom(1)
-    const x0 = Math.min(...fs.units.map((u) => u.x)) - 30, x1 = Math.max(...fs.units.map((u) => u.x + widthOf(u))) + 40
-    const y0 = Math.min(...fs.units.map((u) => u.y)) - 40, y1 = Math.max(...fs.units.map((u) => u.y + UH)) + 90
+    if (!el || vs.units.length === 0) return setZoom(1)
+    const x0 = Math.min(...vs.units.map((u) => u.x)) - 30, x1 = Math.max(...vs.units.map((u) => u.x + widthOf(u))) + 40
+    const y0 = Math.min(...vs.units.map((u) => u.y)) - 40, y1 = Math.max(...vs.units.map((u) => u.y + UH)) + 90
     const b = el.getBoundingClientRect(), z = Math.max(ZOOM[0], Math.min(1.25, el.clientWidth / (x1 - x0), (el.clientHeight - 52) / (y1 - y0)))
     anchor.current = { px: x0, py: y0, cx: b.left, cy: b.top + 52 } // the toolbar is above it
     setZoom(z); redraw((n) => n + 1)
-  }, [fs.units])
-  useEffect(() => { fitView() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [vs.units])
+  useEffect(() => { if (!goTo) fitView() }, [sheet]) // eslint-disable-line react-hooks/exhaustive-deps
   // Equipment as pictures or as plain boxes, remembered on this computer
   const [pictures, setPictures] = useState(true)
   // With pictures, streams connect at the nozzle that is drawn; x is where the line leaves or enters the drawing
@@ -215,15 +228,15 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   useEffect(() => { try { setPictures(localStorage.getItem('hc-unit-boxes') !== '1') } catch { /* private window */ } }, [])
   const showPictures = (v: boolean) => { setPictures(v); try { localStorage.setItem('hc-unit-boxes', v ? '0' : '1') } catch { /* private window */ } }
 
-  const result = useMemo(() => solveBalance(fs), [fs]), dens = { ...DENS, ...(fs.dens ?? {}) }, v2 = fs.calc === 2, fmt: Fmt = { num, U }
+  const result = useMemo(() => solveBalance(doc), [doc]), dens = { ...DENS, ...(fs.dens ?? {}) }, v2 = fs.calc === 2, fmt: Fmt = { num, U }
   const unitById = useMemo(() => Object.fromEntries(fs.units.map((u) => [u.id, u])), [fs.units])
-  const phases = useMemo(() => streamPhases(fs), [fs])
+  const phases = useMemo(() => streamPhases(doc), [doc])
   // Streams go around the equipment and its names
   const moving = drag?.kind === 'move' ? drag.id : ''
   const lastPaths = useRef<ReturnType<typeof routeStreams>>({})
   const lines = useMemo(() => {
-    const byId = Object.fromEntries(fs.units.map((u) => [u.id, u]))
-    const boxes: Box[] = fs.units.flatMap((u): Box[] => {
+    const byId = Object.fromEntries(vs.units.map((u) => [u.id, u]))
+    const boxes: Box[] = vs.units.flatMap((u): Box[] => {
       const e = drawn(u)
       if (isTag(u)) return [{ id: u.id, x0: u.x, x1: u.x + TW, y0: u.y + 7, y1: u.y + UH - 7 }]
       if (!e) return [{ id: u.id, x0: u.x, x1: u.x + UW, y0: u.y, y1: u.y + UH }]
@@ -231,11 +244,11 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
       return [{ id: u.id, x0: c + (e[0] - 80) * ICON_K, x1: c + (e[1] - 80) * ICON_K, y0: u.y - 26, y1: u.y + UH + 14 }, { id: u.id, x0: c - half, x1: c + half, y0: u.y + UH + 14, y1: u.y + UH + 50 }]
     })
     const ends: Record<string, [Pt, Pt]> = {}, tails: Record<string, Pt[]> = {}
-    const wires = fs.streams.flatMap((s): Wire[] => {
+    const wires = vs.streams.flatMap((s): Wire[] => {
       const src = s.from ? byId[s.from.unit] : undefined, dst = s.to ? byId[s.to] : undefined
       if (!src && !dst) return []
       const at = dst && inletFor(inletList(dst), s, src, phases[s.id]), t = dst && inletsOf(dst).find((q) => q.n === at)
-      const a = src ? outAt(src, s.from!.port) : { x: t!.x - 150, y: t!.y - 26 - 22 * fs.streams.filter((x) => !x.from && x.to === s.to).indexOf(s) }
+      const a = src ? outAt(src, s.from!.port) : { x: t!.x - 150, y: t!.y - 26 - 22 * vs.streams.filter((x) => !x.from && x.to === s.to).indexOf(s) }
       const b = t ? { x: t.x, y: t.y } : { x: a.x + 110, y: a.y }
       // The path is found between the edges of the two drawings; inside them it runs straight to the nozzle
       const ea = src && drawn(src), eb = dst && drawn(dst)
@@ -251,20 +264,20 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
       return [{ id: s.id, a: from, b: to, from: src?.id, to: dst?.id, inlet: dst && `${dst.id}:${to.x},${to.y}` }]
     })
     // While a unit is dragged only its own streams follow; the rest is tidied up when it is dropped
-    const keep = moving ? Object.fromEntries(fs.streams.filter((s) => { const g = group.length ? group : [moving]; return !g.includes(s.to ?? '') && !g.includes(s.from?.unit ?? '') && lastPaths.current[s.id] }).map((s) => [s.id, lastPaths.current[s.id]])) : undefined
+    const keep = moving ? Object.fromEntries(vs.streams.filter((s) => { const g = group.length ? group : [moving]; return !g.includes(s.to ?? '') && !g.includes(s.from?.unit ?? '') && lastPaths.current[s.id] }).map((s) => [s.id, lastPaths.current[s.id]])) : undefined
     const paths = routeStreams(wires, boxes, keep)
     lastPaths.current = paths
     const all = Object.values(paths), spots = Object.fromEntries(Object.entries(paths).map(([k, p]) => [k, labelSpot(p, all)]))
     return { paths, ends, spots, d: drawStreams(Object.fromEntries(Object.entries(paths).map(([k, p]) => [k, [ends[k][0], ...p.slice(1, -1), ...(tails[k] ?? [ends[k][1]])]]))) }
-  }, [fs.units, fs.streams, phases, pictures, moving]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [vs.units, vs.streams, phases, pictures, moving]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const file = useDocument({ type: 'p', id, name, list: '/hydrocore/demo/tools/mass-balance', body: () => ({ name, data: fs }), content: () => ({ data: fs }) })
-  const seen = useRef({ fs, name }), { touch } = file
+  const file = useDocument({ type: 'p', id, name, list: '/hydrocore/demo/tools/mass-balance', body: () => ({ name, data: doc }), content: () => ({ data: doc }) })
+  const seen = useRef({ doc, name }), { touch } = file
   useEffect(() => {
-    if (seen.current.fs === fs && seen.current.name === name) return
-    seen.current = { fs, name }
+    if (seen.current.doc === doc && seen.current.name === name) return
+    seen.current = { doc, name }
     touch()
-  }, [fs, name, touch])
+  }, [doc, name, touch])
   async function makePfd() {
     if (!(await file.save()) && !file.elsewhere) { file.setNotice('Save the flowsheet first, then make the PFD.'); return }
     const r = await fetch('/api/hydrocore/drawings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'pfd', from: 'project', projectId: id }) }).catch(() => null)
@@ -273,20 +286,20 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     else file.setNotice(j.error || 'Could not create the PFD. Check your connection and try again.')
   }
 
-  const update = useCallback((fn: (f: Flowsheet) => Flowsheet) => setFs((f) => fn(structuredClone(f))), [])
+  const update = useCallback((fn: (f: Flowsheet) => Flowsheet) => setFs((f) => fn(structuredClone(f))), [setFs])
 
   // Undo: every change of the flowsheet is a step. One drag, or typing in one field, is one step
   const hist = useRef<{ past: Flowsheet[]; future: Flowsheet[]; last: Flowsheet; key: unknown; at: number }>({ past: [], future: [], last: initial, key: null, at: 0 })
   const dragNo = useRef(0)
   useEffect(() => {
     const h = hist.current
-    if (h.last === fs) return
+    if (h.last === doc) return
     const el = document.activeElement, typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
     const key = drag?.kind === 'move' ? `drag ${dragNo.current}` : typing ? el : null, now = Date.now()
     if (!(key && key === h.key && (!typing || now - h.at < 1500))) h.past = [...h.past.slice(1 - HISTORY), h.last]
-    h.last = fs; h.key = key; h.at = now; h.future = []
+    h.last = doc; h.key = key; h.at = now; h.future = []
     redraw((n) => n + 1)
-  }, [fs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [doc]) // eslint-disable-line react-hooks/exhaustive-deps
   function step(from: 'past' | 'future') {
     const h = hist.current, to = h[from][h[from].length - 1]
     if (!to || drag) return
@@ -294,7 +307,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     const other = from === 'past' ? 'future' : 'past'
     h[other] = [...h[other], h.last]
     h.last = to; h.key = null
-    setFs(to); redraw((n) => n + 1)
+    setDoc(to); redraw((n) => n + 1)
     setGroup((g) => (g.every((id) => to.units.some((x) => x.id === id)) ? g : []))
     if (sel && !(sel.kind === 'unit' ? to.units : to.streams).some((x) => x.id === sel.id)) { setSel(null); setPanel(null) }
   }
@@ -337,6 +350,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   const full = fs.units.length >= MAX_UNITS
   function addUnit(eq: Equipment) {
     if (full) return
+    if (sheet === OVERVIEW) setSheet(WHOLE)
     const type = eq.type
     const u: Unit = {
       id: newId('u'), type, equip: eq.id, name: newUnitName(eq, fs.units),
@@ -349,13 +363,40 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
 
   const [circuit, setCircuit] = useState(false), [fitNext, setFitNext] = useState(false)
   useEffect(() => { if (fitNext) { setFitNext(false); fitView() } }, [fitNext, fitView])
-  /** Selects a unit, brings it into view and opens its panel beside it. */
-  function showUnit(uid: string) {
-    const u = unitById[uid], box = boxRef.current
+  /** Selects a unit, brings it into view and opens its panel beside it; opens its sheet when it is on another one. */
+  function showUnit(uid: string, open = true) {
+    const u = doc.units.find((x) => x.id === uid)
     if (!u) return
-    setSel({ kind: 'unit', id: uid }); setGroup([])
-    if (box) box.scrollTo({ left: Math.max(0, (u.x + UW / 2) * zoom - box.clientWidth / 3), top: Math.max(0, (u.y + UH / 2) * zoom - box.clientHeight / 2) })
-    setPanel({ kind: 'item', x: window.innerWidth - 400, y: 90 })
+    if ((onSheet || sheet === OVERVIEW) && u.sheet && u.sheet !== sheet) setSheet(u.sheet)
+    setSel({ kind: 'unit', id: uid }); setGroup([]); setGoTo(uid)
+    setPanel(open ? { kind: 'item', x: window.innerWidth - 400, y: 90 } : null)
+  }
+  useEffect(() => {
+    const u = goTo ? vs.units.find((x) => x.id === goTo) : undefined, box = boxRef.current
+    if (!u || !box) return
+    setGoTo('')
+    const z = Math.max(zoom, 0.7)
+    if (z !== zoom) setZoom(z)
+    requestAnimationFrame(() => box.scrollTo({ left: Math.max(0, (u.x + UW / 2 - ox) * z - box.clientWidth / 3), top: Math.max(0, (u.y + UH / 2) * z - box.clientHeight / 2) }))
+  }, [goTo, vs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const openSheet = (id: string) => { setSheet(id); setSel(null); setGroup([]); setPanel(null) }
+  /** Selects a stream from a list; a sheet where it is drawn opens when it is not on this one. */
+  function pickStream(id: string) {
+    const s = doc.streams.find((q) => q.id === id), at = doc.units.find((u) => u.id === (s?.from?.unit ?? s?.to))
+    if ((onSheet && !vs.streams.some((q) => q.id === id) || sheet === OVERVIEW) && at?.sheet) setSheet(at.sheet)
+    selStreamId(id)
+  }
+  function newSheet() {
+    const q = addSheet(doc)
+    if (!q) return
+    setDoc(q.fs); openSheet(q.id); setNaming(q.id)
+  }
+  /** Moves the selected units to a sheet, or to a new one, and opens it. */
+  function sendTo(ids: string[], to: string) {
+    const q = to === 'new' ? addSheet(doc) : { fs: doc, id: to }
+    if (!q) return
+    setDoc(moveToSheet(q.fs, ids, q.id)); openSheet(q.id)
+    if (to === 'new') setNaming(q.id)
   }
   /** Gives every outlet of a unit that goes nowhere a product to go to. */
   function addOutputs(uid: string) {
@@ -379,11 +420,18 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     })
   }
   /** Adds a connected SX circuit below what is there. */
-  function addCircuit(plan: SxPlan) {
+  function addCircuit(plan: SxPlan, own?: boolean) {
     const low = fs.units.length ? Math.max(...fs.units.map((u) => u.y)) + UH + 110 : 60
     const q = sxCircuit(fs, plan, { x: 60, y: Math.min(low, MAX_H - 640) })
     if ('error' in q) return q.error
     if (q.fs.units.length > MAX_UNITS) return `A flowsheet holds at most ${MAX_UNITS} units.`
+    if (own) {
+      const p = addSheet(backFrom(doc, q.fs, sid), `${plan.metal.trim()} SX`)
+      if (!p) return 'A flowsheet holds at most 12 sheets.'
+      setDoc(moveToSheet(p.fs, q.units, p.id)); openSheet(p.id); setCircuit(false); setFitNext(true)
+      return null
+    }
+    if (sheet === OVERVIEW) setSheet(WHOLE)
     update(() => q.fs); setGroup(q.units); setSel({ kind: 'unit', id: q.units[0] }); setPanel(null); setCircuit(false)
     setFitNext(true)
     return null
@@ -447,6 +495,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     setPanel(null)
   }
 
+  const real = onSheet ? fs.units.filter((u) => u.sheet === sheet) : fs.units // units drawn here, without the tags of other sheets
   const [space, setSpace] = useState(false), [keysOpen, setKeysOpen] = useState(false)
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -457,7 +506,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         if (key === 'z') { e.preventDefault(); step(e.shiftKey ? 'future' : 'past') }
         else if (key === 'y') { e.preventDefault(); step('future') }
         else if (key === 'd' && chosen().length) { e.preventDefault(); paste(copyOf(chosen())) }
-        else if (key === 'a' && fs.units.length) { e.preventDefault(); setGroup(fs.units.map((x) => x.id)); setSel({ kind: 'unit', id: fs.units[0].id }); setPanel(null) }
+        else if (key === 'a' && real.length) { e.preventDefault(); setGroup(real.map((x) => x.id)); setSel({ kind: 'unit', id: real[0].id }); setPanel(null) }
         else if (key === 'c' && chosen().length && !window.getSelection()?.toString()) { e.preventDefault(); clip.current = structuredClone(copyOf(chosen())) }
         else if (key === 'v' && clip.current) { e.preventDefault(); paste(clip.current) }
         return
@@ -486,11 +535,11 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   // The mouse wheel, or a pinch on a trackpad, zooms around the pointer
   useEffect(() => {
     const el = boxRef.current
-    if (!el) return
+    if (!el || sheet === OVERVIEW) return
     const wheel = (e: WheelEvent) => { e.preventDefault(); zoomBy(Math.exp(-Math.max(-120, Math.min(120, e.deltaMode ? e.deltaY * 30 : e.deltaY)) * (e.ctrlKey ? 0.01 : 0.0015)), { x: e.clientX, y: e.clientY }) }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
-  }, [zoomBy])
+  }, [zoomBy, sheet === OVERVIEW]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Moving the view: drag the background, or anything with the middle button or the space bar
   const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null), [panning, setPanning] = useState(false)
@@ -536,7 +585,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     if (pan.current) { pan.current = null; setPanning(false); return }
     if (frame) {
       const [l, r0, t, b] = [Math.min(frame.x0, frame.x), Math.max(frame.x0, frame.x), Math.min(frame.y0, frame.y), Math.max(frame.y0, frame.y)]
-      const ids = Array.from(new Set([...chosen(), ...fs.units.filter((u) => u.x < r0 && u.x + widthOf(u) > l && u.y < b && u.y + UH > t).map((u) => u.id)]))
+      const ids = Array.from(new Set([...chosen(), ...real.filter((u) => u.x < r0 && u.x + widthOf(u) > l && u.y < b && u.y + UH > t).map((u) => u.id)]))
       setFrame(null); setGroup(ids.length > 1 ? ids : []); setSel(ids.length ? { kind: 'unit', id: ids[0] } : null)
       return
     }
@@ -569,32 +618,48 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   useEffect(() => { if (!v2 && fs.streams.length === 0 && fs.units.length === 0) setFs((f) => ({ ...f, calc: 2 })) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   function excel() {
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(workbook(fs, result, name, toolVersion('mass-balance')))
+    a.href = URL.createObjectURL(workbook(doc, result, name, toolVersion('mass-balance')))
     a.download = `${name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'mass-balance'}.xlsx`
     document.body.appendChild(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 2000)
   }
-  function pdf() {
-    const root = document.querySelector<HTMLElement>('[data-hc-root]'), x0 = Math.min(...fs.units.map((u) => u.x)) - 20, y0 = Math.min(...fs.units.map((u) => u.y)) - 40
-    if (!root || !svgRef.current || !fs.units.length) { file.setNotice('Add units first, then make the report.'); return }
-    setSel(null); setGroup([])
-    const view: [number, number, number, number] = [x0, y0, Math.max(...fs.units.map((u) => u.x + widthOf(u))) + 40 - x0, Math.max(...fs.units.map((u) => u.y + UH)) + 80 - y0]
-    // After the selection is gone from the drawing
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (!printReport({ fs, result, name, version: toolVersion('mass-balance'), fmt, svg: svgRef.current!, root, view })) file.setNotice('The browser blocked the report window. Allow pop-ups for this site.') }))
+  /** Prints the whole plant and then, when there are sheets, the overview and every sheet. */
+  async function pdf() {
+    const root = document.querySelector<HTMLElement>('[data-hc-root]')
+    if (!root || !doc.units.length) { file.setNotice('Add units first, then make the report.'); return }
+    const w = window.open('', '_blank')
+    if (!w) { file.setNotice('The browser blocked the report window. Allow pop-ups for this site.'); return }
+    w.document.write('<p style="font:14px Arial;margin:40px">Preparing the report…</p>')
+    const back = sheet, pics: { title: string; html: string; view: number[] }[] = []
+    setSel(null); setGroup([]); setPanel(null)
+    for (const p of [{ id: WHOLE, name: 'Whole plant' }, ...(sheets.length ? [{ id: OVERVIEW, name: 'Overview' }, ...sheets.filter((q) => counts[q.id])] : [])]) {
+      setSheet(p.id)
+      // After the sheet is drawn and the selection is gone from it
+      await new Promise((ok) => setTimeout(ok, 120))
+      const svg = root.querySelector<SVGSVGElement>(p.id === OVERVIEW ? 'svg[data-overview]' : 'svg[aria-label="Flowsheet canvas"]'), u = sheetView(doc, p.id).fs.units
+      if (!svg) continue
+      const x0 = Math.min(...u.map((q) => q.x)) - 20, y0 = Math.min(...u.map((q) => q.y)) - 40
+      pics.push({ title: p.name, html: picture(svg, root), view: p.id === OVERVIEW ? svg.getAttribute('viewBox')!.split(' ').map(Number) : [x0, y0, Math.max(...u.map((q) => q.x + widthOf(q))) + 40 - x0, Math.max(...u.map((q) => q.y + UH)) + 80 - y0] })
+    }
+    setSheet(back)
+    printReport({ w, fs: doc, result, name, version: toolVersion('mass-balance'), fmt, pics })
   }
 
   // Room to scroll to the right and below, also when zoomed out
   const view = boxRef.current
+  const ox = Math.min(0, ...vs.units.map((u) => u.x - 60)) // tags of other sheets can stand left of the first unit
   const area = {
-    w: Math.round(Math.max(CANVAS_W, ...fs.units.map((u) => u.x + TW + 500), (view?.clientWidth ?? 0) / zoom + (fs.units.length ? Math.min(...fs.units.map((u) => u.x)) : 0))),
-    h: Math.round(Math.max(CANVAS_H, ...fs.units.map((u) => u.y + UH + 400), (view?.clientHeight ?? 0) / zoom + (fs.units.length ? Math.min(...fs.units.map((u) => u.y)) : 0))),
+    w: Math.round(Math.max(CANVAS_W, ...vs.units.map((u) => u.x + TW + 500), (view?.clientWidth ?? 0) / zoom + (vs.units.length ? Math.min(...vs.units.map((u) => u.x)) : 0)) - ox),
+    h: Math.round(Math.max(CANVAS_H, ...vs.units.map((u) => u.y + UH + 400), (view?.clientHeight ?? 0) / zoom + (vs.units.length ? Math.min(...vs.units.map((u) => u.y)) : 0))),
   }
+  const counts = useMemo(() => { const c: Record<string, number> = {}; for (const u of doc.units) if (u.sheet) c[u.sheet] = (c[u.sheet] ?? 0) + 1; return c }, [doc.units])
+  const here = onSheet && only, checks = here ? result.checks?.filter((c) => !c.unit || doc.units.find((u) => u.id === c.unit)?.sheet === sheet) : result.checks
   const canUndo = hist.current.past.length > 0, canRedo = hist.current.future.length > 0
   const tool = 'h-7 rounded-md px-1.5 hover:bg-white/10 disabled:opacity-35 disabled:hover:bg-transparent'
 
   return (
     <div data-hc-root className={`flex h-screen flex-col bg-[#0b1220] text-slate-200 ${settings.theme === 'light' ? 'hc-light' : ''}`}>
-      <AppBar doc={file} tool="mass-balance" name={name} onName={setName} extra={[{ label: 'Make a PFD from this flowsheet', run: () => { void makePfd() } }, ...(v2 ? [{ label: 'Export to Excel', run: excel }, { label: 'Print or save as PDF', run: pdf }] : [])]}>
+      <AppBar doc={file} tool="mass-balance" name={name} onName={setName} extra={[{ label: 'Make a PFD from this flowsheet', run: () => { void makePfd() } }, ...(v2 ? [{ label: 'Export to Excel', run: excel }, { label: 'Print or save as PDF', run: () => { void pdf() } }] : [])]}>
         <HowTo slug="mass-balance" small />
         <span className={`mr-1 hidden shrink-0 text-xs md:inline ${fs.streams.length === 0 ? 'text-slate-400' : balanced && !result.assumed?.length ? 'text-[#93D419]' : 'text-amber-300'}`} title={balanced ? `${result.iterations} iterations` : undefined}>
           {fs.streams.length === 0 ? 'No streams yet' : !balanced ? 'Balance not closed' : result.assumed?.length ? `Closes, ${result.assumed.length} unit${result.assumed.length === 1 ? '' : 's'} on starting values` : 'Balance closes'}
@@ -617,7 +682,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
 
         {/* Canvas + table */}
         <section className="flex min-h-0 min-w-0 flex-col">
-          <div ref={boxRef} className="relative min-h-0 flex-1 overflow-auto" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }} onClick={(e) => { if (e.target === e.currentTarget) setSel(null) }}>
+          {sheet === OVERVIEW ? <div className="min-h-0 flex-1 overflow-auto p-2"><Overview fs={doc} streams={result.streams} phases={phases} amount={amount} onOpen={(id, stream) => { openSheet(id); if (stream) selStreamId(stream) }} /></div> : <div ref={boxRef} className="relative min-h-0 flex-1 overflow-auto" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }} onClick={(e) => { if (e.target === e.currentTarget) setSel(null) }}>
             <div className="sticky left-3 top-3 z-10 float-left flex w-fit items-center gap-1 rounded-lg border border-[#1f2b45] bg-[#111c33]/95 p-1 text-xs">
               <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => step('past')} className={tool}><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
               <button type="button" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={() => step('future')} className={tool}><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" /></svg></button>
@@ -635,7 +700,8 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                   </dl>
                 </div>
               )}
-              {(Object.keys(PHASES) as Phase[]).filter((p) => fs.streams.some((x) => phases[x.id] === p)).map((p) => (
+              {group.length > 1 && <button type="button" onClick={(e) => openPanel(e, 'group')} className="h-7 rounded-md bg-[#93D419] px-2 font-bold text-[#0b1220] hover:brightness-110">Move {group.length} units to a sheet…</button>}
+              {(Object.keys(PHASES) as Phase[]).filter((p) => vs.streams.some((x) => phases[x.id] === p)).map((p) => (
                 <span key={p} className="flex items-center gap-1.5 px-1.5 text-slate-400"><svg aria-hidden="true" width="16" height="4"><path d="M0 2H16" style={{ stroke: PHASES[p].css }} strokeWidth="3" strokeDasharray={p === 'gas' ? '6 4' : undefined} /></svg>{PHASES[p].label}</span>
               ))}
             </div>
@@ -643,7 +709,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               ref={svgRef}
               width={area.w * zoom}
               height={area.h * zoom}
-              viewBox={`0 0 ${area.w} ${area.h}`}
+              viewBox={`${ox} 0 ${area.w} ${area.h}`}
               className={`block select-none touch-none ${panning ? 'cursor-grabbing' : space ? 'cursor-grab [&_*]:!cursor-grab' : ''}`}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
@@ -662,16 +728,17 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                 {(Object.keys(PHASES) as Phase[]).map((p) => <marker key={p} id={`arr-${p}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" style={{ fill: PHASES[p].css }} /></marker>)}
                 <marker id="arrs" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#fff" /></marker>
               </defs>
-              <rect data-bg="1" width={area.w} height={area.h} fill={settings.gridDots ? 'url(#dots)' : 'transparent'} />
+              <rect data-bg="1" x={ox} width={area.w} height={area.h} fill={settings.gridDots ? 'url(#dots)' : 'transparent'} />
 
               {full && <text x={60} y={30} fill="#fbbf24" fontSize="13">This flowsheet is full: {MAX_UNITS} units. Delete one to add another.</text>}
-              {fs.units.length === 0 && (
-                <text x={60} y={80} fill={C.mut} fontSize="15">Add a unit from the left to start your flowsheet.</text>
+              {real.length === 0 && (
+                <text x={60} y={80} fill={C.mut} fontSize="15">{onSheet ? 'Add a unit from the left, or select units on another sheet and move them here.' : 'Add a unit from the left to start your flowsheet.'}</text>
               )}
 
               {/* Streams */}
               {/* Lines first, then their numbers and names, so that no line runs over a number */}
-              {(['line', 'label'] as const).flatMap((part) => fs.streams.map((s, i) => {
+              {(['line', 'label'] as const).flatMap((part) => vs.streams.map((s) => {
+                const i = no[s.id]
                 const path = lines.paths[s.id]
                 if (!path) return null
                 const on = sel?.kind === 'stream' && sel.id === s.id
@@ -706,7 +773,19 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               }))}
 
               {/* Units */}
-              {fs.units.map((u) => {
+              {vs.units.map((u) => {
+                const link = links[u.id]
+                if (link) {
+                  const far = sheets.find((q) => q.id === link.sheet)?.name ?? '', css = PHASES[phases[link.stream]].css, y = u.y + 14, h = UH - 28
+                  return (
+                    <g key={u.id} data-link={link.dir} role="button" aria-label={`${u.name}, ${link.dir === 'in' ? 'from' : 'to'} ${far}`} className="cursor-pointer" onPointerDown={(e) => { if (e.button === 0) e.stopPropagation() }} onClick={() => showUnit(link.unit, false)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}>
+                      <title>{`${u.name}: ${link.dir === 'in' ? 'comes from' : 'goes on to'} ${far}. Click to open that sheet.`}</title>
+                      <path d={`M${u.x} ${y}H${u.x + TW - 18}L${u.x + TW} ${y + h / 2}L${u.x + TW - 18} ${y + h}H${u.x}z`} fill={C.panel} style={{ stroke: css }} strokeWidth="1.5" strokeDasharray="5 3" />
+                      <text x={u.x + 10} y={y + 18} fill="#fff" fontSize="11.5" fontWeight="600">{u.name.length > 23 ? u.name.slice(0, 22) + '…' : u.name}</text>
+                      <text x={u.x + 10} y={y + 33} fill={C.mut} fontSize="10.5">{`${link.dir === 'in' ? 'from' : 'to'} ${far.length > 20 ? far.slice(0, 19) + '…' : far}`}</text>
+                    </g>
+                  )
+                }
                 const spec = UNIT_TYPES[u.type]
                 const on = (sel?.kind === 'unit' && sel.id === u.id) || group.includes(u.id), open = !!result.assumed?.includes(u.id)
                 const tag = isTag(u), icon = pictures && !tag ? unitIcon(u.type, u.equip) : undefined
@@ -716,7 +795,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                   <g key={u.id}>
                     <g
                       className="cursor-grab"
-                      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(null); setGroup([]); setSel({ kind: 'unit', id: u.id }); openPanel(e) }}
+                      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(null); if (group.length > 1 && group.includes(u.id)) { openPanel(e, 'group'); return } setGroup([]); setSel({ kind: 'unit', id: u.id }); openPanel(e) }}
                       onDoubleClick={(e) => { setSel({ kind: 'unit', id: u.id }); openPanel(e) }}
                       onPointerDown={(e) => {
                         if (e.button !== 0) return
@@ -810,21 +889,27 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                 </>
               })()}
             </svg>
-          </div>
+          </div>}
+
+          <SheetBar sheets={sheets} active={sheet} counts={counts} full={sheets.length >= MAX_PLANT_SHEETS} editing={naming} onEditing={setNaming} onOpen={openSheet} onAdd={newSheet}
+            onRename={(id, t) => { if (t.trim()) setDoc((d) => (d.sheets?.some((q) => q.id === id && q.name !== t.trim()) ? { ...d, sheets: d.sheets.map((q) => (q.id === id ? { ...q, name: t.trim() } : q)) } : d)) }}
+            onPlace={(id, k) => setDoc((d) => { const l = [...(d.sheets ?? [])], i = l.findIndex((q) => q.id === id); if (i < 0) return d; const [q] = l.splice(i, 1); l.splice(k, 0, q); return { ...d, sheets: l } })}
+            onRemove={(id) => { const i = sheets.findIndex((q) => q.id === id); setDoc((d) => removeSheet(d, id)); if (sheet === id) openSheet(sheets.length <= 2 ? WHOLE : sheets[i ? i - 1 : 1].id) }} />
 
           {/* Bottom panel */}
           <div className="h-60 shrink-0 overflow-auto border-t border-[#1f2b45] px-4 py-3" style={{ scrollbarColor: '#1f2b45 #0b1220', scrollbarWidth: 'thin' }}>
             <div className="mb-2 flex gap-5 text-[13px]">
               {(v2 ? (['table', 'loops', 'warn'] as const) : (['table', 'warn'] as const)).map((t) => (
                 <button key={t} type="button" onClick={() => setTab(t)} className={`pb-1.5 ${tab === t ? 'border-b-2 border-[#93D419] font-semibold text-white' : 'text-slate-400'}`}>
-                  {t === 'table' ? 'Stream table' : t === 'loops' ? `Recycles (${recycles.length})` : result.checks ? `Checks (${result.checks.length})` : `Warnings (${result.warnings.length})`}
+                  {t === 'table' ? 'Stream table' : t === 'loops' ? `Recycles (${recycles.length})` : checks ? `Checks (${checks.length})` : `Warnings (${result.warnings.length})`}
                 </button>
               ))}
+              {onSheet && tab !== 'loops' && <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} className="accent-[#93D419]" />This sheet only</label>}
             </div>
             {tab === 'loops' && v2 ? (
-              <Recycles list={recycles} fs={fs} result={result} fmt={fmt} full={fs.units.length + 2 > MAX_UNITS} nameOf={(uid) => unitById[uid]?.name} onOpen={(e, sid) => { selStreamId(sid); openPanel(e) }} onTank={(sid) => intoStream(sid, 'storage_tank')} onBleed={(sid) => intoStream(sid, 'splitter')} />
+              <Recycles list={recycles} fs={fs} result={result} fmt={fmt} full={fs.units.length + 2 > MAX_UNITS} nameOf={(uid) => unitById[uid]?.name} onOpen={(e, sid) => { pickStream(sid); openPanel(e) }} onTank={(sid) => intoStream(sid, 'storage_tank')} onBleed={(sid) => intoStream(sid, 'splitter')} />
             ) : tab === 'table' ? (
-              v2 ? <PhaseTable fs={fs} result={result} phases={phases} dens={dens} fmt={fmt} selected={sel?.kind === 'stream' ? sel.id : undefined} onSelect={selStreamId} onOpen={(e, sid) => { selStreamId(sid); openPanel(e) }} nameOf={(uid) => unitById[uid]?.name} />
+              v2 ? <PhaseTable only={here ? vs.streams.map((s) => s.id) : undefined} fs={fs} result={result} phases={phases} dens={dens} fmt={fmt} selected={sel?.kind === 'stream' ? sel.id : undefined} onSelect={pickStream} onOpen={(e, sid) => { pickStream(sid); openPanel(e) }} nameOf={(uid) => unitById[uid]?.name} />
               : <table className="w-full border-collapse font-mono text-xs">
                 <thead>
                   <tr className="text-left text-slate-500">
@@ -864,8 +949,8 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                   )}
                 </tbody>
               </table>
-            ) : result.checks ? (
-              <Checks list={result.checks} full={full} onOpen={showUnit} onOutputs={addOutputs} />
+            ) : checks ? (
+              <Checks list={checks} full={full} onOpen={showUnit} onOutputs={addOutputs} />
             ) : result.warnings.length === 0 ? (
               <p className="text-sm text-slate-400">No warnings. Every outlet is connected and the loops converge.</p>
             ) : (
@@ -881,11 +966,11 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           ...fs.streams.filter((s) => s.from && phases[s.id] === 'aqueous' && (!s.to || unitById[s.to]?.type === 'product')).map((s) => ({ key: `${s.from!.unit}:${s.from!.port}`, unit: s.from!.unit, port: s.from!.port, label: `${s.name}, from ${unitById[s.from!.unit]?.name}`, flow: result.streams[s.id]?.flow, holds: fs.components.filter((c) => (result.streams[s.id]?.mass[c] ?? 0) > 0) })),
           ...fs.units.flatMap((u) => (u.type === 'product' ? [] : UNIT_TYPES[u.type].outlets.flatMap((o, port) => (fs.streams.some((s) => s.from?.unit === u.id && s.from.port === port) || /organic|cake|vapour|gas|solids/i.test(o) ? [] : [{ key: `${u.id}:${port}`, unit: u.id, port, label: `${o}, from ${u.name}` }])))),
         ]}
-        onAdd={addCircuit} onClose={() => setCircuit(false)} />}
-      {panel && (panel.kind === 'project' || selUnit || selStream) && (
+        ownSheet={sheets.length > 0} onAdd={addCircuit} onClose={() => setCircuit(false)} />}
+      {panel && (panel.kind === 'project' || panel.kind === 'group' || selUnit || selStream) && (
         <div
           role="dialog"
-          aria-label={panel.kind === 'project' ? 'Project settings' : 'Properties'}
+          aria-label={panel.kind === 'project' ? 'Project settings' : panel.kind === 'group' ? 'Selected units' : 'Properties'}
           className="fixed z-50 w-[360px] overflow-y-auto rounded-xl border border-[#2a3a5c] bg-[#0f1a2e] p-4 shadow-2xl shadow-black/50"
           style={{
             left: Math.max(8, Math.min(panel.x + 14, (typeof window !== 'undefined' ? window.innerWidth : 1600) - 372)),
@@ -899,7 +984,9 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           <button type="button" aria-label="Close" onClick={() => setPanel(null)} className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white">×</button>
           {panel.kind === 'project' ? (
             <ProjectPanel components={fs.components} onChange={(components) => update((f) => syncComponents(f, components))} info={fs.info} onInfo={(info) => update((f) => ({ ...f, info }))} dens={v2 ? dens : undefined} onDens={(d) => update((f) => ({ ...f, dens: d }))} />
-          ) : selUnit ? (
+          ) : panel.kind === 'group' ? (
+            <div className="flex flex-col gap-3"><h2 className="text-sm font-bold text-white">{group.length} units selected</h2><SendTo sheets={sheets} at={sheet} onSend={(to) => sendTo(group, to)} /></div>
+          ) : selUnit ? <><div className="mb-3 pr-8"><SendTo small sheets={sheets} at={selUnit.sheet ?? ''} onSend={(to) => sendTo([selUnit.id], to)} /></div>{(
             selUnit.type === 'feed' || selUnit.type === 'product' ? (
               <TerminalPanel
                 v2={v2} dens={dens}
@@ -930,7 +1017,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               />}
               onDelete={removeSelected}
             />
-          ) : selStream ? (
+          )}</> : selStream ? (
             <StreamPanel
               dens={dens}
               stream={selStream}
@@ -945,6 +1032,23 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         </div>
       )}
       <p className="border-t border-[#1f2b45] px-4 py-2 text-center text-xs text-slate-500 lg:hidden">The flowsheet editor needs a wider screen. Open this project on a laptop or desktop to edit it.</p>
+    </div>
+  )
+}
+
+/** Moves units to another sheet; the streams stay connected. */
+function SendTo({ sheets, at, onSend, small }: { sheets: PlantSheet[]; at: string; onSend: (to: string) => void; small?: boolean }) {
+  const rest = sheets.filter((s) => s.id !== at)
+  if (small && !sheets.length) return null
+  return small ? (
+    <label className="flex items-center gap-2 text-xs text-slate-400">Sheet
+      <select aria-label="Sheet" value={at} onChange={(e) => onSend(e.target.value)} className="h-7 min-w-0 flex-1 rounded border border-[#1f2b45] bg-[#0b1220] px-1.5 text-xs text-white">{sheets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}{sheets.length < MAX_PLANT_SHEETS && <option value="new">New sheet…</option>}</select>
+    </label>
+  ) : (
+    <div role="group" aria-label="Move to sheet" className="flex flex-col gap-1.5">
+      <p className="text-xs leading-relaxed text-slate-400">Move them to a sheet. Their streams stay connected, and the whole plant keeps its layout.</p>
+      {rest.map((s) => <button key={s.id} type="button" onClick={() => onSend(s.id)} className="h-9 rounded-md border border-[#1f2b45] px-3 text-left text-sm text-slate-200 hover:bg-white/5">{s.name}</button>)}
+      {sheets.length < MAX_PLANT_SHEETS && <button type="button" onClick={() => onSend('new')} className="h-9 rounded-md border border-[#93D419] px-3 text-left text-sm font-semibold text-[#93D419] hover:bg-[#93D419]/10">New sheet…</button>}
     </div>
   )
 }

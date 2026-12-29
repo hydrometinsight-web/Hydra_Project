@@ -6,7 +6,7 @@ import { DENS } from '@/lib/hydrocore/balance'
 
 // Factors come from the tool itself, so the text agrees with the figures it gives.
 const f = (m: string) => acidPerKg(m, 'H2SO4').toFixed(2)
-const TOC = [['start', 'Quick start'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['sx', 'Solvent extraction circuits'], ['ions', 'Ions: sulfate, chloride'], ['loops', 'Recycles and closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
+const TOC = [['start', 'Quick start'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['sx', 'Solvent extraction circuits'], ['sheets', 'Sheets for a large plant'], ['ions', 'Ions: sulfate, chloride'], ['loops', 'Recycles and closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
 
 export default function MassBalanceGuide() {
   return (
@@ -75,6 +75,19 @@ export default function MassBalanceGuide() {
           'Entrainment is off until you enter it. Organic that leaves with the raffinate is replaced by the organic tank, and a coalescer brings part of it back.',
         ]} />
         <p>The % of each stage is what you enter; it does not follow pH or loading by itself.</p>
+      </Sec>
+
+      <Sec id="sheets" title="Sheets for a large plant">
+        <Ul items={[
+          <><B>+ Sheet</B>, under the drawing, adds a sheet, as in a spreadsheet. Double-click a tab to rename it, drag it to reorder, right-click it for more.</>,
+          'To move equipment: hold Shift and drag a frame around it, then right-click one of the units and pick a sheet. Its streams stay connected.',
+          'A stream that goes to another sheet ends in a dashed tag with the name of that sheet. Click the tag to go there.',
+          <><B>Whole plant</B> still shows everything on one canvas. Each sheet has its own layout, so moving a unit on a sheet does not change the whole plant.</>,
+          <><B>Overview</B> shows the sheets as blocks, with what enters and leaves the plant at each.</>,
+          'The balance always covers the whole plant. The stream table and the checks can be limited to the open sheet.',
+          'Make PFD gives a drawing with a sheet for each, joined by off-page connectors. The PDF report shows them all.',
+        ]} />
+        <p>Removing a sheet never deletes equipment; it goes to the sheet before it.</p>
       </Sec>
 
       <Sec id="ions" title="Ions: sulfate, chloride">

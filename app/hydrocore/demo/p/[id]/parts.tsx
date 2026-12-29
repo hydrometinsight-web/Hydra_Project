@@ -313,8 +313,8 @@ export function FeedPhases({ feed: f, equip, components: all, fmt, onChange, onD
 }
 
 /** All streams, with a column for each phase that is present. */
-export function PhaseTable({ fs, result, phases, dens, fmt, selected, onSelect, onOpen, nameOf }: {
-  fs: Flowsheet; result: BalanceResult; phases: Record<string, Phase>; dens: typeof DENS; fmt: Fmt; selected?: string
+export function PhaseTable({ only, fs, result, phases, dens, fmt, selected, onSelect, onOpen, nameOf }: {
+  only?: string[]; fs: Flowsheet; result: BalanceResult; phases: Record<string, Phase>; dens: typeof DENS; fmt: Fmt; selected?: string
   onSelect: (id: string) => void; onOpen: (e: React.MouseEvent, id: string) => void; nameOf: (id: string) => string | undefined
 }) {
   const { num, U } = fmt, ok = result.converged, all = Object.values(result.streams).map((s) => s.ph!), has = { org: all.some((s) => s.org > 0), sol: all.some((s) => s.sol > 0), gas: all.some((s) => s.gas > 0 || s.vap > 0) }
@@ -329,7 +329,7 @@ export function PhaseTable({ fs, result, phases, dens, fmt, selected, onSelect, 
       <tbody>
         {fs.streams.map((s, i) => {
           const r = result.streams[s.id], p = r?.ph
-          if (!p) return null
+          if (!p || (only && !only.includes(s.id))) return null
           const liq = p.aq + p.org, open = !!s.from && !!result.assumed?.includes(s.from.unit)
           return (
             <tr key={s.id} onClick={() => onSelect(s.id)} onDoubleClick={(e) => onOpen(e, s.id)} onContextMenu={(e) => { e.preventDefault(); onOpen(e, s.id) }} className={`cursor-pointer border-b border-[#1f2b45]/60 ${selected === s.id ? 'bg-[#1a2744]' : 'hover:bg-white/5'}`}>

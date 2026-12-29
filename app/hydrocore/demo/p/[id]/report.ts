@@ -64,7 +64,7 @@ export function workbook(fs: Flowsheet, r: BalanceResult, name: string, version:
 }
 
 /** The drawing with its colours written into it, as it looks in the light theme. */
-function picture(svg: SVGSVGElement, root: HTMLElement): string {
+export function picture(svg: SVGSVGElement, root: HTMLElement): string {
   const dark = !root.classList.contains('hc-light')
   if (dark) root.classList.add('hc-light')
   const copy = svg.cloneNode(true) as SVGSVGElement, from = Array.from(svg.querySelectorAll<SVGElement>('*')), to = Array.from(copy.querySelectorAll<SVGElement>('*'))
@@ -76,25 +76,23 @@ function picture(svg: SVGSVGElement, root: HTMLElement): string {
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /** Opens the report in a window of its own and starts printing, where it can be saved as a PDF. */
-export function printReport(o: { fs: Flowsheet; result: BalanceResult; name: string; version: string; fmt: Fmt; svg: SVGSVGElement; root: HTMLElement; view: [number, number, number, number] }): boolean {
-  const w = window.open('', '_blank')
-  if (!w) return false
-  const { fs, result: r, name, fmt } = o, info = fs.info, n = (v: Cell) => (typeof v === 'number' ? fmt.num(v) : esc(v))
+export function printReport(o: { w: Window; fs: Flowsheet; result: BalanceResult; name: string; version: string; fmt: Fmt; pics: { title: string; html: string; view: number[] }[] }) {
+  const { w, fs, result: r, name, fmt } = o, info = fs.info, n = (v: Cell) => (typeof v === 'number' ? fmt.num(v) : esc(v))
   const [sum, streams, res, set] = tables(fs, r)
   // Columns without a figure are left out on paper
   const slim = (t: SheetData): SheetData => { const keep = t.head.map((_, i) => i < 4 || t.rows.some((q) => q[i] !== 0 && q[i] !== '')); return { ...t, head: t.head.filter((_, i) => keep[i]), rows: t.rows.map((q) => q.filter((_, i) => keep[i])) } }
   const table = (t: SheetData, blank = false) => `<table${t.rows.length < 14 ? ' class="k"' : ''}><thead><tr>${t.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((q) => `<tr>${q.map((v) => `<td${typeof v === 'number' ? ' class="n"' : ''}>${blank && v === 0 ? '' : n(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
   const facts = [['Client', info?.client], ['Site', info?.site], ['Revision', info?.revision], ['Prepared by', info?.preparedBy], ['Date', new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })]].filter(([, v]) => v)
+  w.document.open()
   w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(name)} - mass balance</title><style>
 @page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:9.5pt/1.4 Arial,sans-serif;color:#111827;margin:0}h1{font-size:18pt;margin:0 0 2mm}h2{font-size:12pt;margin:7mm 0 2mm;break-after:avoid}
-.f{display:flex;gap:9mm;margin:0 0 4mm;color:#374151}.f b{display:block;color:#111827}.p{border:1px solid #cbd5e1;border-radius:2mm;break-inside:avoid}.p svg{display:block;width:100%;height:${Math.min(130, (271 * o.view[3]) / o.view[2]).toFixed(0)}mm}.k{break-inside:avoid}
+.f{display:flex;gap:9mm;margin:0 0 4mm;color:#374151}.f b{display:block;color:#111827}.p{border:1px solid #cbd5e1;border-radius:2mm;break-inside:avoid}.p svg{display:block;width:100%}.g{break-before:page}.k{break-inside:avoid}
 table{border-collapse:collapse;width:100%;font-size:7.5pt}th{background:#eef2f7;text-align:left;vertical-align:bottom}th,td{border:1px solid #d5dce6;padding:1mm 1.4mm}.n{text-align:right;white-space:nowrap}thead{display:table-header-group}tr{break-inside:avoid}li{margin:.6mm 0}.w{color:#9a3412}
 </style></head><body><h1>${esc(name)}</h1><div class="f">${facts.map(([a, b]) => `<span>${a}<b>${esc(b!)}</b></span>`).join('')}<span>Result<b>${r.converged ? 'The balance closes' : 'The balance does not settle'}</b></span></div>
-<div class="p"><svg xmlns="http://www.w3.org/2000/svg" viewBox="${o.view.join(' ')}">${picture(o.svg, o.root)}</svg></div>
+${o.pics.map((p, i) => `<div${i ? ' class="g"' : ''}>${o.pics.length > 1 ? `<h2>${esc(p.title)}</h2>` : ''}<div class="p"><svg xmlns="http://www.w3.org/2000/svg" viewBox="${p.view.join(' ')}" style="height:${Math.min(i ? 165 : 130, (271 * p.view[3]) / p.view[2]).toFixed(0)}mm">${p.html}</svg></div></div>`).join('')}
 <h2>Balance over the plant</h2>${table(sum)}<h2>Streams</h2>${table({ ...slim(streams), rows: slim(streams).rows.map((q) => [String(q[0]), ...q.slice(1)]) }, true)}${res.rows.length ? `<h2>Unit results</h2>${table(res)}` : ''}<h2>Unit settings</h2>${table(set)}
 <h2>Basis</h2><ul>${notes(fs, r).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>${r.warnings.length ? `<h2>Warnings</h2><ul class="w">${r.warnings.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
 <p style="color:#6b7280">Made with HydroCore mass balance ${esc(o.version)}, hydrometinsight.com. Concept-level figures; check them before design or purchase.</p></body></html>`)
   w.document.close()
   setTimeout(() => { w.focus(); w.print() }, 400)
-  return true
 }

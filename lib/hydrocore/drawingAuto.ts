@@ -1,6 +1,7 @@
 // Builds a PFD sheet from a HydroCore flowsheet, and a P&ID starting point from a PFD.
 import { EQUIPMENT, UNIT_TYPES, type Flowsheet, type Unit } from './flowsheet'
-import { SYM, FRAME, TB_H, dId, emptyDrawing, nextTag, portXY, routeLine, type DItem, type DLine, type Drawing, type Pt, sheetDims } from './drawingModel'
+import { sheetView } from './sheets'
+import { SYM, FRAME, TB_H, dId, docFrom, type DrawingDoc, emptyDrawing, nextTag, portXY, routeLine, type DItem, type DLine, type Drawing, type Pt, sheetDims } from './drawingModel'
 
 /** Which PFD symbol stands for a flowsheet unit. */
 export function symbolFor(u: Unit): string {
@@ -75,7 +76,7 @@ export function orthoRoute(a: Pt, b: Pt): Pt[] {
 }
 
 /** PFD from the flowsheet: one symbol per unit, process lines for each stream, numbered stream diamonds. */
-export function pfdFromFlowsheet(fs: Flowsheet, prev?: Drawing): Drawing {
+export function pfdFromFlowsheet(fs: Flowsheet, prev?: Drawing, more?: { used: DItem[]; no: Record<string, number>; tags: Record<string, { tag: string; to: string }> }): Drawing {
   const keepOf = prev ? { ...(prev.size ? { size: prev.size } : {}), ...(prev.revs ? { revs: prev.revs } : {}) } : {}
   const d: Drawing = { ...emptyDrawing('pfd'), ...(prev ? { title: prev.title, table: prev.table ?? true } : {}), ...keepOf }
   const { w: SHEET_W, h: SHEET_H } = sheetDims(prev)
@@ -93,13 +94,15 @@ export function pfdFromFlowsheet(fs: Flowsheet, prev?: Drawing): Drawing {
     const sym = symbolFor(u)
     const s = SYM[sym]
     const cx = ox + (u.x - minX + 75) * k, cy = oy + (u.y - minY + 36) * k
-    const tag = sym === 'offpage' ? u.name.slice(0, 16) : nextTag(items, s.prefix || 'EQ')
+    const tag = sym === 'offpage' ? u.name.slice(0, 16) : nextTag([...(more?.used ?? []), ...items], s.prefix || 'EQ')
     const label = EQUIPMENT.find((e) => e.id === u.equip)?.label ?? UNIT_TYPES[u.type].label
     const it: DItem = {
       id: dId('i'), sym, rot: 0, x: Math.round((cx - s.w / 2) / 10) * 10, y: Math.round((cy - s.h / 2) / 10) * 10,
       tag, text: sym === 'offpage' || sym === 'node' ? undefined : u.name !== label ? `${u.name}` : label, link: u.id,
     }
     if (it.text === undefined) delete it.text
+    const pair = more?.tags[u.id]
+    if (pair) { it.tag = pair.tag; it.toSheet = pair.to; delete it.link }
     items.push(it)
     itemOf[u.id] = it
   }
@@ -143,9 +146,22 @@ export function pfdFromFlowsheet(fs: Flowsheet, prev?: Drawing): Drawing {
     const pts = lines[lines.length - 1].pts
     const p0 = pts[0], p1 = pts[1]
     const mx = Math.round((p0.x + p1.x) / 2), my = Math.round((p0.y + p1.y) / 2)
-    items.push({ id: dId('i'), sym: 'stream_no', rot: 0, x: mx - 13, y: my - 13 - 16, tag: String(n), link: s.id })
+    items.push({ id: dId('i'), sym: 'stream_no', rot: 0, x: mx - 13, y: my - 13 - 16, tag: String(more?.no[s.id] ?? n), link: s.id })
   }
   return { ...d, items, lines }
+}
+
+/** PFD of a flowsheet with sheets: one drawing sheet for each, joined by off-page connectors with the same tag. */
+export function pfdDocFromFlowsheet(fs: Flowsheet): DrawingDoc {
+  if (!fs.sheets) return docFrom(pfdFromFlowsheet(fs))
+  const no = Object.fromEntries(fs.streams.map((s, i) => [s.id, i + 1])), used: DItem[] = []
+  const sheets = fs.sheets.filter((s) => fs.units.some((u) => u.sheet === s.id)).map((s) => {
+    const v = sheetView(fs, s.id), d = pfdFromFlowsheet(v.fs, undefined, { used, no, tags: Object.fromEntries(Object.entries(v.links).map(([id, l]) => [id, { tag: `${no[l.stream]} ${v.fs.units.find((u) => u.id === id)!.name}`.slice(0, 16), to: l.sheet }])) })
+    used.push(...d.items)
+    // With many components the stream table would cover the drawing; it can be switched on for each sheet
+    return { ...d, ...(fs.components.length > 5 ? { table: false } : {}), id: s.id, name: s.name }
+  })
+  return sheets.length ? { v: 2, sheets } : docFrom(pfdFromFlowsheet(fs))
 }
 
 /** P&ID starting point: the PFD's equipment and process lines, without stream numbers, ready for valves and instruments. */
