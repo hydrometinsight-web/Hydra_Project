@@ -1,5 +1,5 @@
 {
-  "id": "/hydrocore/demo",
+  "id": "/hydrocore/app",
   "name": "HydroCore",
   "short_name": "HydroCore",
   "description": "Hydrometallurgy flowsheets, mass balance and unit calculators by HydroMetInsight.",
