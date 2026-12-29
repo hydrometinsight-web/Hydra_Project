@@ -83,7 +83,7 @@ export default async function TechInsightDetailPage({ params }: { params: { slug
   const baseUrl = SITE_URL
   const url = `${baseUrl}/techinsight/${insight.slug}`
 
-  const body = articleHtml(insight.content, 8), faq = faqOf(insight.content)
+  const body = articleHtml(insight.content, 8, insight.title), faq = faqOf(insight.content)
 
   const structuredData = {
     '@context': 'https://schema.org',

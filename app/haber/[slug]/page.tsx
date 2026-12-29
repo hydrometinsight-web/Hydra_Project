@@ -239,7 +239,7 @@ export default async function NewsDetailPage({ params }: { params: { slug: strin
 
           <div id="news-content" className="print-content">
             <div className="prose prose-lg max-w-none mb-8" itemProp="articleBody" style={{ textAlign: 'inherit' }}>
-              <div dangerouslySetInnerHTML={{ __html: articleHtml(news.content).html }} />
+              <div dangerouslySetInnerHTML={{ __html: articleHtml(news.content, 4, news.title).html }} />
             </div>
           </div>
 

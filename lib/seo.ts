@@ -22,7 +22,7 @@ export type Toc = { id: string; text: string }[]
 const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'section'
 
 /** Article HTML with one H1 on the page, an anchor on each heading, and up to `links` first mentions linked to the glossary. */
-export function articleHtml(html: string, links = 4): { html: string; toc: Toc } {
+export function articleHtml(html: string, links = 4, title = ''): { html: string; toc: Toc } {
   const toc: Toc = [], used = new Set<string>()
   const h = html.replace(/<(\/?)h1\b/gi, '<$1h2').replace(/<h([23])\b([^>]*)>([\s\S]*?)<\/h\1>/gi, (all, l: string, attr: string, inner: string) => {
     const text = plain(inner); if (!text) return all
@@ -31,7 +31,7 @@ export function articleHtml(html: string, links = 4): { html: string; toc: Toc }
     used.add(id); if (l === '2') toc.push({ id, text })
     return `<h${l}${own ? attr : `${attr} id="${id}"`}>${inner}</h${l}>`
   })
-  return { html: links > 0 ? linkTerms(h, links) : h, toc }
+  return { html: links > 0 ? linkTerms(h, links, title) : h, toc }
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -39,7 +39,9 @@ const WORDS = TERMS.flatMap((t) => (t.match ?? []).map((w) => ({ w, id: t.id }))
 const byWord = new Map(WORDS.map((x) => [x.w.toLowerCase(), x]))
 const FIND = new RegExp(`(?<![\\w-])(${WORDS.map((x) => esc(x.w)).join('|')})(?![\\w-])`, 'gi')
 /** Only text in paragraphs and list items; never inside a link, heading, table, figure, code or script. */
-function linkTerms(html: string, max: number) {
+function linkTerms(html: string, max: number, title: string) {
+  // The subject of the article explains itself
+  const own = title.toLowerCase(), skip = new Set(WORDS.filter((x) => own.includes(x.w.toLowerCase())).map((x) => x.id))
   const done = new Set<string>(), closed = /^(a|h[1-6]|table|figure|figcaption|code|pre|script|style|svg|button|blockquote)$/i
   let depth = 0
   return html.split(/(<!--[\s\S]*?-->|<[^>]+>)/).map((part) => {
@@ -48,7 +50,7 @@ function linkTerms(html: string, max: number) {
     return part.replace(FIND, (w) => {
       const x = byWord.get(w.toLowerCase())
       // Abbreviations only in their own spelling
-      if (!x || done.has(x.id) || done.size >= max || (/^[A-Z]{2,}$/.test(x.w) && w !== x.w)) return w
+      if (!x || skip.has(x.id) || done.has(x.id) || done.size >= max || (/^[A-Z]{2,}$/.test(x.w) && w !== x.w)) return w
       done.add(x.id); return `<a href="/glossary#${x.id}" class="glossary-link">${w}</a>`
     })
   }).join('')
