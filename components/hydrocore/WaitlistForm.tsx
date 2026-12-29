@@ -62,12 +62,12 @@ export default function WaitlistForm({ source = 'hydrocore-page', dark = true, w
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Work email"
-          className={`h-12 shrink-0 rounded-xl sm:flex-1 sm:shrink border px-4 text-base outline-none transition-colors ${input}`}
+          className={`h-12 shrink-0 rounded-xl sm:min-w-0 sm:flex-1 sm:shrink border px-4 text-base outline-none transition-colors ${input}`}
         />
         <button
           type="submit"
           disabled={state === 'sending'}
-          className="h-12 rounded-xl bg-[#93D419] px-6 text-base font-extrabold text-[#0b1220] transition hover:bg-[#a6e03a] disabled:opacity-60"
+          className="h-12 shrink-0 whitespace-nowrap rounded-xl bg-[#93D419] px-6 text-base font-extrabold text-[#0b1220] transition hover:bg-[#a6e03a] disabled:opacity-60"
         >
           {state === 'sending' ? 'Joining…' : buttonLabel}
         </button>

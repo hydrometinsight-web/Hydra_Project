@@ -62,15 +62,15 @@ export default function HydroCorePage() {
     <div className="bg-[#111c33] text-slate-50">
       {/* Hero: the plant at night behind the text, daylight on the other side of the line */}
       <section className="relative bg-[#0b1220]">
-        <DayNight min={48} className="hidden lg:block lg:!absolute lg:inset-0">
+        <DayNight min={48} position="78% 72%" className="hidden lg:block lg:!absolute lg:inset-0">
           <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(90deg,rgba(11,18,32,0.95)_0%,rgba(11,18,32,0.88)_32%,rgba(11,18,32,0.55)_43%,transparent_56%)]" />
         </DayNight>
-        <div className="pointer-events-none relative z-10 mx-auto flex max-w-[1500px] items-center px-4 py-14 sm:px-6 lg:min-h-[min(760px,calc(100vh-110px))] lg:px-14">
-          <div className="pointer-events-auto max-w-xl lg:w-[42%]">
+        <div className="pointer-events-none relative z-10 flex items-center px-4 py-14 sm:px-6 lg:min-h-[clamp(600px,min(50vw,calc(100vh-110px)),1200px)] lg:pl-[max(3.5rem,5vw)]">
+          <div className="pointer-events-auto max-w-xl lg:w-[42%] min-[1800px]:max-w-3xl">
             <span className="inline-block rounded-full bg-[#93D419] px-3.5 py-1.5 font-mono text-xs font-semibold tracking-[0.2em] text-[#0b1220]">
               COMING 2027 · HYDROCORE
             </span>
-            <h1 className="mt-6 text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl xl:text-6xl">
+            <h1 className="mt-6 text-4xl font-extrabold leading-[1.05] tracking-tight [text-wrap:balance] sm:text-5xl xl:text-6xl min-[1800px]:text-7xl">
               Simulate the leach circuit before you build it
             </h1>
             <p className="mt-5 text-lg leading-relaxed text-slate-200">
