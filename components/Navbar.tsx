@@ -42,7 +42,7 @@ export default function Navbar() {
     <nav className="bg-gradient-to-b from-gray-900 via-gray-900 to-black border-b border-gray-800 shadow-sm sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
-          <Link href="/" className="flex items-center space-x-2.5 hover:opacity-90 transition-opacity">
+          <Link href="/" className="flex shrink-0 items-center space-x-2.5 hover:opacity-90 transition-opacity">
             <Image
               src="/logo1.png"
               alt="HydroMetInsight Logo"
@@ -53,12 +53,12 @@ export default function Navbar() {
             <span className="text-lg font-semibold text-white">HydroMetInsight</span>
           </Link>
 
-          <div className="hidden md:flex items-center space-x-5 lg:space-x-8 ml-auto">
+          <div className="hidden lg:flex items-center space-x-5 xl:space-x-8 ml-auto">
             {links.map((l) => (
               <Link
                 key={l.href}
                 href={l.href}
-                className="inline-flex items-center text-gray-300 hover:text-[#93D419] transition-colors text-sm font-medium"
+                className="inline-flex items-center whitespace-nowrap text-gray-300 hover:text-[#93D419] transition-colors text-sm font-medium"
               >
                 {l.label}
                 {l.badge && (
@@ -74,7 +74,7 @@ export default function Navbar() {
           </div>
 
           {/* Mobile menu button */}
-          <div className="md:hidden flex items-center gap-3">
+          <div className="lg:hidden flex items-center gap-3">
             <Link href="/search" aria-label="Search" className="text-gray-300 hover:text-[#93D419] transition-colors p-2">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" strokeWidth={2} /><path strokeLinecap="round" strokeWidth={2} d="M20 20l-3.5-3.5" /></svg>
             </Link>
@@ -102,7 +102,7 @@ export default function Navbar() {
 
       {/* Mobile dropdown */}
       {open && (
-        <div id="mobile-menu" className="md:hidden border-t border-gray-800 bg-gray-950">
+        <div id="mobile-menu" className="lg:hidden max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-gray-800 bg-gray-950">
           <div className="px-4 py-2 flex flex-col">
             {links.map((l) => (
               <Link
