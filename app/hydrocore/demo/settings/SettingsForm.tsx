@@ -1,5 +1,6 @@
 'use client'
 
+import { keepTheme } from '@/lib/hydrocore/theme'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { COMMODITIES } from '@/lib/hydrocore/projectInfo'
@@ -58,6 +59,7 @@ export default function SettingsForm({ initial, label, projectCount }: { initial
     }).catch(() => null)
     if (r && r.ok) {
       setState('saved')
+      keepTheme(s.theme)
       router.refresh()
     } else setState('error')
   }

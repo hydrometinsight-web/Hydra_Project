@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { usePathname } from 'next/navigation'
+import { keepTheme } from '@/lib/hydrocore/theme'
 import './boot.css'
 
 // True once a HydroCore page has been open in this window. Only ever set in the browser.
@@ -9,9 +11,18 @@ let opened = false
 let shell = { menu: 0, light: false }
 export const rememberShell = (menu: number, light: boolean) => { shell = { menu, light } }
 
-/** Remembers that the app is open, so moving between pages does not replay the opening screen. */
+/** Remembers that the app is open, so moving between pages does not replay the opening screen, and the theme of the page for the next start. */
 export function BootDone() {
-  useEffect(() => { opened = true }, [])
+  const path = usePathname()
+  useEffect(() => {
+    opened = true
+    const read = () => { const root = document.querySelector('[data-hc-root]:not(.hc-wait)'); if (root) keepTheme(root.classList.contains('hc-light') ? 'light' : 'dark'); return !!root }
+    if (read()) return
+    // The page is still loading
+    const o = new MutationObserver(() => { if (read()) o.disconnect() })
+    o.observe(document.body, { childList: true, subtree: true })
+    return () => o.disconnect()
+  }, [path])
   return null
 }
 
@@ -25,7 +36,7 @@ function Mark({ id }: { id: string }) {
         <g className="hc-boot-level"><path className="hc-boot-org" d={WAVE} /><path className="hc-boot-aq" d={WAVE} /></g>
         <circle className="hc-boot-bub" cx="190" cy="400" r="9" /><circle className="hc-boot-bub" cx="255" cy="380" r="6" /><circle className="hc-boot-bub" cx="140" cy="380" r="7" />
       </g>
-      <path d="M208.5 44.5L385.5 145.5A118 118 0 0 1 393.7 345.4L244.7 447.4A118 118 0 0 1 61.1 366.1L33.1 163.1A118 118 0 0 1 208.5 44.5Z" fill="none" stroke="#E2FFAC" strokeWidth="50" />
+      <path d="M208.5 44.5L385.5 145.5A118 118 0 0 1 393.7 345.4L244.7 447.4A118 118 0 0 1 61.1 366.1L33.1 163.1A118 118 0 0 1 208.5 44.5Z" fill="none" stroke="var(--hc-ring, #e2ffac)" strokeWidth="50" />
     </svg>
   )
 }
