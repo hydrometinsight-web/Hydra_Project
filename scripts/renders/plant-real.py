@@ -1,4 +1,5 @@
 # Realistic versions of the plant picture. Usage: python3 plant-real.py A|B|C scale samples out.png
+# HERO=1 with B or C gives the wide pair of the HydroCore page (same camera, 2400 x 1200)
 # A = isolated pad in daylight, B = aerial of the site, C = the site after sunset
 import sys,os,math,random
 V,S,SPP,OUTP=sys.argv[1],float(sys.argv[2]),int(sys.argv[3]),sys.argv[4]
@@ -247,6 +248,8 @@ def ground():
     cd=nt.nodes.new('ShaderNodeCameraData'); r=nt.nodes.new('ShaderNodeMapRange'); r.inputs[1].default_value=45; r.inputs[2].default_value=330; r.inputs[4].default_value=.72; em=nt.nodes.new('ShaderNodeEmission'); em.inputs[0].default_value=(.50,.60,.72,1) if V=='B' else (.030,.040,.075,1); em.inputs[1].default_value=1.0; mx=nt.nodes.new('ShaderNodeMixShader')
     L.new(cd.outputs['View Distance'],r.inputs[0]); L.new(r.outputs[0],mx.inputs[0]); L.new(bs.outputs[0],mx.inputs[1]); L.new(em.outputs[0],mx.inputs[2]); L.new(mx.outputs[0],out.inputs[0])
     add(o,m)
+    if os.environ.get('HERO'):   # plain beyond the terrain, so no sky shows below the horizon
+        me=bpy.data.meshes.new('far'); me.from_pydata([(-1400,40,-3),(1400,40,-3),(1400,1400,-3),(-1400,1400,-3)],[],[(0,1,2,3)]); q=bpy.data.objects.new('far',me); bpy.context.collection.objects.link(q); add(q,m)
     ns2=nt.nodes.new('ShaderNodeTexNoise'); ns2.inputs['Scale'].default_value=.11; ns2.inputs['Detail'].default_value=9; ns2.inputs['Roughness'].default_value=.7; gg=nt.nodes.new('ShaderNodeNewGeometry'); L.new(gg.outputs['Position'],ns2.inputs['Vector']); cr=nt.nodes.new('ShaderNodeValToRGB'); e=cr.color_ramp.elements; e[0].position=.34; e[0].color=(.42,.34,.28,1); e[1].position=.66; e[1].color=(1.0,.93,.84,1)
     old=bs.inputs['Base Color'].links[0].from_socket; mm=nt.nodes.new('ShaderNodeMix'); mm.data_type='RGBA'; mm.blend_type='MULTIPLY'; mm.inputs[0].default_value=1; L.new(ns2.outputs[0],cr.inputs[0]); L.new(old,mm.inputs[6]); L.new(cr.outputs[0],mm.inputs[7]); L.new(mm.outputs[2],bs.inputs['Base Color'])
     # access road, stockpiles, stones and scrub
@@ -285,7 +288,7 @@ el,az={'A':(42,-125),'B':(26,-160),'C':(4,75)}[V]; el,az=math.radians(el),math.r
 if V=='C':
     # dusk gradient
     tc=nt.nodes.new('ShaderNodeTexCoord'); sp=nt.nodes.new('ShaderNodeSeparateXYZ'); rp=nt.nodes.new('ShaderNodeValToRGB'); nt.links.new(tc.outputs['Generated'],sp.inputs[0]); nt.links.new(sp.outputs[2],rp.inputs[0]); nt.links.new(rp.outputs[0],bg.inputs[0]); e=rp.color_ramp.elements
-    e[0].position=0; e[0].color=(.42,.17,.07,1); e[1].position=.6; e[1].color=(.02,.04,.11,1); q=e.new(.12); q.color=(.16,.12,.17,1); q=e.new(.28); q.color=(.05,.08,.17,1); bg.inputs[1].default_value=1.0; sun.energy=.0
+    e[0].position=0; e[0].color=(.24,.11,.075,1); e[1].position=.6; e[1].color=(.02,.04,.11,1); q=e.new(.12); q.color=(.16,.12,.17,1); q=e.new(.28); q.color=(.05,.08,.17,1); bg.inputs[1].default_value=1.0; sun.energy=.0
 else:
     sk=nt.nodes.new('ShaderNodeTexSky'); types=[i.identifier for i in sk.bl_rna.properties['sky_type'].enum_items]; sk.sky_type='MULTIPLE_SCATTERING' if 'MULTIPLE_SCATTERING' in types else 'NISHITA'; sk.sun_disc=False; sk.sun_elevation=el; sk.sun_rotation=pi/2-az; nt.links.new(sk.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=.16 if V=='A' else .13
     sun.energy={'A':3.4,'B':4.6}[V]; sun.color=(1,.95,.87) if V=='A' else (1,.84,.64); sun.angle=math.radians(.7)
@@ -303,4 +306,7 @@ if SITE: cam.dof.use_dof=False
 r=sc.render; r.engine='CYCLES'; sc.cycles.samples=SPP; sc.cycles.use_denoising=True; sc.cycles.max_bounces=6; sc.cycles.sample_clamp_indirect=4; sc.cycles.adaptive_threshold=.02; r.film_transparent=not SITE
 r.resolution_x=int(1800*S); r.resolution_y=int((1013 if SITE else 1000)*S); r.image_settings.file_format='PNG'; r.image_settings.color_mode='RGBA'
 sc.view_settings.view_transform='AgX'; sc.view_settings.look='AgX - Medium High Contrast'; sc.view_settings.exposure={'A':.15,'B':.4,'C':.8}[V]
+if os.environ.get('HERO'):   # wide frame for the HydroCore page: one camera for B and C, plant on the right
+    tgt,d=Vector((.2,1.0,2.2)),Vector((.40,-1,.33)).normalized()*34; co.location=tgt+d; co.rotation_euler=(-d).to_track_quat('-Z','Y').to_euler()
+    cam.lens=31; cam.shift_x=-.17; cam.shift_y=.035; r.resolution_x,r.resolution_y=int(2400*S),int(1200*S)
 print('RENDER',time.time()-T0,flush=True); r.filepath=OUTP; bpy.ops.render.render(write_still=True)

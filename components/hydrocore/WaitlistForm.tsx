@@ -62,7 +62,7 @@ export default function WaitlistForm({ source = 'hydrocore-page', dark = true, w
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Work email"
-          className={`h-12 flex-1 rounded-xl border px-4 text-base outline-none transition-colors ${input}`}
+          className={`h-12 shrink-0 rounded-xl sm:flex-1 sm:shrink border px-4 text-base outline-none transition-colors ${input}`}
         />
         <button
           type="submit"
