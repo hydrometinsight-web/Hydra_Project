@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import { MAX_COMPONENTS, UNIT_TYPES, type BalanceResult, type Feed, type Flowsheet, type Stream, type StreamResult, type Unit } from '@/lib/hydrocore/flowsheet'
 import { PHASES } from '@/lib/hydrocore/flowLines'
+import { useFieldHelp } from '../../help/FieldHelp'
 import { MATERIALS, PACKS, SOLID_FEEDS, moistureOf, perDay, withMoisture, withPacks, type Material } from '@/lib/hydrocore/materials'
 import type { Phase } from '@/lib/hydrocore/flowsheet'
 import { anionFor, ionBalance, pulp, solidsPct, DENS, type Check } from '@/lib/hydrocore/balance'
@@ -51,12 +52,16 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd }: { unit:
   const toUi = (p: Par, v?: number) => (v === undefined ? undefined : p.unit === 'flow' ? r6(U.flowOut(v)) : r6(v)), fromUi = (p: Par, v?: number) => (v !== undefined && p.unit === 'flow' ? U.flowIn(v) : v)
   const ions = components.some(isAnion)
   const one = pars.filter((p) => !p.per && !((p.k === 'an' || p.k === 'gs') && !ions) && !(p.k === 'hx' && !acid) && !(p.k === 'gang' && !acid) && !((p.k === 'ac' || p.k === 'hs') && !acid)), sx = unit.type.startsWith('sx_'), stages = sx ? parValue(unit, pars[0]) ?? 1 : 1, many = pars.filter((p) => p.per && !((p.k === 'rx' || p.k === 'h2') && !components.some((c) => p.only!(c))))
-  const line = (p: Par) => (
-    <label key={p.k} className="grid grid-cols-[1fr_84px] items-center gap-x-3 text-xs text-slate-300">
-      <span>{p.label}{unitOf(p) && <span className="text-slate-500">, {unitOf(p)}</span>}{p.hint && <span className="block text-[11px] leading-snug text-slate-500">{p.hint}</span>}</span>
-      <Opt label={p.label} value={toUi(p, unit.par?.[p.k])} start={toUi(p, parValue({ par: undefined }, p))} min={p.min} max={p.max} open={isOpen(p)} onChange={(v) => set(p.k, fromUi(p, v))} />
-    </label>
-  )
+  const help = useFieldHelp(unit.equip, unit.name)
+  const line = (p: Par) => { const h = help(p.k, p.label), hint = h?.short ?? p.hint; return (
+    <div key={p.k}>
+      <label className="grid grid-cols-[1fr_84px] items-center gap-x-3 text-xs text-slate-300">
+        <span>{p.label}{unitOf(p) && <span className="text-slate-500">, {unitOf(p)}</span>}{h?.button}{hint && <span className="block text-[11px] leading-snug text-slate-500">{hint}</span>}</span>
+        <Opt label={p.label} value={toUi(p, unit.par?.[p.k])} start={toUi(p, parValue({ par: undefined }, p))} min={p.min} max={p.max} open={isOpen(p)} onChange={(v) => set(p.k, fromUi(p, v))} />
+      </label>
+      {h?.full}
+    </div>
+  ) }
   if (!pars.length) return <p className="text-xs leading-relaxed text-slate-500">{UNIT_TYPES[unit.type].hint} It mixes what enters and has nothing to set.</p>
   return (
     <section aria-label="Settings" className="flex flex-col gap-3">
@@ -69,10 +74,12 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd }: { unit:
       )}
       {sx && <div className={box}>{line(pars[0])}</div>}
       {many.map((p) => {
-        const list = components.filter((c) => !p.only || p.only(c))
+        const list = components.filter((c) => !p.only || p.only(c)), h = help(p.k, p.label), hint = h?.short ?? p.hint
         return (
           <fieldset key={p.k} className={box}>
-            <legend className="px-1 text-xs font-semibold text-slate-200">{p.label}, {unitOf(p)}{stages > 1 ? ' in each stage' : ''}</legend>
+            <legend className="px-1 text-xs font-semibold text-slate-200">{p.label}, {unitOf(p)}{stages > 1 ? ' in each stage' : ''}{h?.button}</legend>
+            {h && <p className="mb-2 text-[11px] leading-relaxed text-slate-500">{hint}</p>}
+            {h?.full && <div className="mb-2.5">{h.full}</div>}
             <div className="grid grid-cols-2 gap-x-3 gap-y-2">
               {list.map((c) => (
                 <label key={c} className="grid grid-cols-[1fr_72px] items-center gap-2 text-xs text-slate-300"><span className="truncate" title={c}>{c}</span>
@@ -81,7 +88,7 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd }: { unit:
               ))}
             </div>
             {list.length === 0 && <p className="text-[11px] leading-relaxed text-slate-500">No metals yet. Add them in a feed: right-click it.</p>}
-            {p.hint && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{p.hint}</p>}
+            {!h && p.hint && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{p.hint}</p>}
             {p.k === 'hold' && <div className="mt-2"><AddComponent have={components} all={components} label="+ Hold another component, such as an acid" onAdd={onAdd} /></div>}
           </fieldset>
         )

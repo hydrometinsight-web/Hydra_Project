@@ -19,6 +19,7 @@ import { toolVersion } from '@/lib/hydrocore/tools'
 import HowTo from '../../help/HowTo'
 import EquipmentGuide, { openEquipment } from '../../help/EquipmentGuide'
 import { LangSwitch, useLang } from '../../help/lang'
+import { useFieldHelp } from '../../help/FieldHelp'
 import { addExample, exampleOf, fitsIn, searchGuide } from '@/lib/hydrocore/equipGuide'
 import SheetBar from './SheetBar'
 import Overview from './Overview'
@@ -1248,6 +1249,7 @@ function UnitPanel({ unit, components, body, onChange, inputs, onDelete }: {
   unit: Unit; components: string[]; body?: React.ReactNode; onChange: (u: Unit) => void; inputs: React.ReactNode; onDelete: () => void
 }) {
   const spec = UNIT_TYPES[unit.type]
+  const help = useFieldHelp(unit.equip, unit.name)('name', 'Name')
   const eff = effectiveSplits(unit, components)
   const n = unit.splits.length
   const set = (i: number, key: 'flow' | string, v: number) => {
@@ -1262,9 +1264,9 @@ function UnitPanel({ unit, components, body, onChange, inputs, onDelete }: {
       </div>
       {unit.equip && <span className="-mt-3 text-[11px] text-slate-500">{EQUIPMENT.find((e) => e.id === unit.equip)?.category} · balanced as {spec.label}</span>}
       <HowToUse unit={unit} />
-      <label className="flex flex-col gap-1.5 text-xs text-slate-400">Name
-        <input value={unit.name} onChange={(e) => onChange({ ...unit, name: e.target.value.slice(0, 60) })} className={field} />
-      </label>
+      <div className="text-xs text-slate-400"><label className="flex flex-col gap-1.5"><span>Name{help?.button}</span>
+        <input aria-label="Name" value={unit.name} onChange={(e) => onChange({ ...unit, name: e.target.value.slice(0, 60) })} className={field} />
+      </label>{help && <p className="mt-1 text-[11px] leading-snug text-slate-500">{help.short}</p>}{help?.full}</div>
       {body}
       {inputs}
       {!body && <>
@@ -1313,6 +1315,7 @@ function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onPlace, o
 }) {
   const [what, setWhat] = useState('new:feed')
   const [active, setActive] = useState('')
+  const help = useFieldHelp(unit.equip, unit.name)('inputs', 'Inputs')
   const list = inletList(unit), extra = unit.inlets?.length ?? 0, picture = unitIcon(unit.type, unit.equip)
   const coming = fs.streams.flatMap((s, i) => (s.to === unit.id ? [{ s, i, src: fs.units.find((u) => u.id === s.from?.unit) }] : []))
   const free = fs.units.filter((u) => u.id !== unit.id && u.type !== 'product').flatMap((u) => UNIT_TYPES[u.type].outlets.flatMap((o, k) => (fs.streams.some((s) => s.from?.unit === u.id && s.from.port === k) ? [] : [{ v: `out:${u.id}:${k}`, t: u.type === 'feed' ? u.name : `${u.name}: ${o}` }])))
@@ -1349,7 +1352,8 @@ function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onPlace, o
   const nameOf = (n: number) => (n >= EXTRA_INLET ? `Added point ${n - EXTRA_INLET + 1}` : `Inlet ${n + 1}`)
   return (
     <section aria-label="Inputs" className="flex flex-col gap-2 rounded-lg border border-[#1f2b45] p-3">
-      <div className="flex items-center justify-between text-xs"><span className="font-semibold text-slate-200">Inputs</span><span className="text-slate-500">{coming.length || 'none yet'}</span></div>
+      <div className="flex items-center justify-between text-xs"><span className="font-semibold text-slate-200">Inputs{help?.button}</span><span className="text-slate-500">{coming.length || 'none yet'}</span></div>
+      {help && <p className="-mt-1 text-[11px] leading-snug text-slate-500">{help.short}</p>}{help?.full}
       {coming.map(({ s, i, src }) => {
         const on = s === cur?.s
         return (
