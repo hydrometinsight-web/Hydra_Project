@@ -25,7 +25,7 @@ export default function MassBalanceGuideTr() {
       </Sec>
 
       <Sec id="equipment" title="Ekipman ve örnekler">
-        <p>Bir ekipmanı ara; ne yaptığını, nasıl bağlandığını ve çalışmaya hazır küçük bir örneğini gör. Akım şemasında, listedeki her satırın yanındaki <B>?</B> aynı sayfayı açar.</p>
+        <p>Bir ekipmanı ara; ne yaptığını, nasıl bağlandığını ve çalışmaya hazır küçük bir örneğini gör. Akım şemasında, listedeki her satırın yanındaki <B>?</B> aynı sayfayı ayrı sekmede açar.</p>
         <EquipmentGuide compact />
       </Sec>
 

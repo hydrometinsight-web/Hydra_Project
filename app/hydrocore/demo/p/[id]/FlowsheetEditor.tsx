@@ -17,7 +17,7 @@ import { DENS, recyclesOf } from '@/lib/hydrocore/balance'
 import { MATERIALS, PACKS, SOLID_FEEDS, moistureOf, perDay, withMoisture, withPacks, type Material } from '@/lib/hydrocore/materials'
 import { toolVersion } from '@/lib/hydrocore/tools'
 import HowTo from '../../help/HowTo'
-import EquipmentGuide, { openEquipment } from '../../help/EquipmentGuide'
+import EquipmentGuide, { openEquipment, type EquipHost } from '../../help/EquipmentGuide'
 import { LangSwitch, useLang } from '../../help/lang'
 import { addExample, exampleOf, fitsIn, searchGuide } from '@/lib/hydrocore/equipGuide'
 import SheetBar from './SheetBar'
@@ -417,6 +417,9 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     if (sheet === OVERVIEW) setSheet(WHOLE)
     update(() => q.fs); setGroup(q.units); setSel({ kind: 'unit', id: q.units[0] }); setPanel(null); setGuide(null); setFitNext(true)
   }
+  const whyNot = (id: string) => (fs.units.length + 12 > MAX_UNITS ? (guideTr ? 'Bu akım şeması dolu.' : 'This flowsheet is full.') : fitsIn(fs, id) ? '' : guideTr ? `Örnek, bu akım şemasında izlenmeyen ${exampleOf(id).c.filter((c) => !fs.components.includes(c)).join(', ')} bileşenini içeriyor; bu yüzden ayrı proje olarak açılır.` : `The example follows ${exampleOf(id).c.filter((c) => !fs.components.includes(c)).join(', ')}, which this flowsheet does not, so it opens on its own.`)
+  // The guide in the other tab adds examples through this
+  useEffect(() => { const w = window as unknown as { hcEquipHost?: EquipHost }; if (v2) w.hcEquipHost = { name, add: useExample, whyNot }; else delete w.hcEquipHost })
   function newSheet() {
     const q = addSheet(doc)
     if (!q) return
@@ -997,7 +1000,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setGuide(null) }}>
           <div role="dialog" aria-modal="true" aria-label="Equipment guide" onKeyDown={(e) => e.stopPropagation()} className="flex h-[min(860px,92vh)] w-[1040px] max-w-full flex-col overflow-hidden rounded-xl border border-[#2a3a5c] bg-[#0f1a2e] shadow-2xl shadow-black/50">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1f2b45] pl-4 pr-2"><h2 className="text-base font-bold text-white">{guideTr ? 'Ekipman kılavuzu' : 'Equipment guide'}</h2><LangSwitch className="ml-auto mr-2" /><button type="button" aria-label="Close" onClick={() => setGuide(null)} className="flex h-8 w-8 items-center justify-center rounded-md text-lg text-slate-400 hover:bg-white/10 hover:text-white">×</button></div>
-            <EquipmentGuide key={guide} start={guide} onAdd={v2 ? useExample : undefined} whyNot={(id) => (fs.units.length + 12 > MAX_UNITS ? (guideTr ? 'Bu akım şeması dolu.' : 'This flowsheet is full.') : fitsIn(fs, id) ? '' : guideTr ? `Örnek, bu akım şemasında izlenmeyen ${exampleOf(id).c.filter((c) => !fs.components.includes(c)).join(', ')} bileşenini içeriyor; bu yüzden ayrı proje olarak açılır.` : `The example follows ${exampleOf(id).c.filter((c) => !fs.components.includes(c)).join(', ')}, which this flowsheet does not, so it opens on its own.`)} />
+            <EquipmentGuide key={guide} start={guide} onAdd={v2 ? useExample : undefined} whyNot={whyNot} />
           </div>
         </div>
       )}

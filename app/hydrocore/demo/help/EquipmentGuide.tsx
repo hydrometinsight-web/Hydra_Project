@@ -14,8 +14,14 @@ const K = 0.94, UW = 150, UH = 72, TW = 150
 const isTag = (u: Unit) => u.type === 'feed' || u.type === 'product'
 const n3 = (v: number) => (v === 0 ? '0' : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : Math.abs(v) < 0.001 ? v.toExponential(1) : String(Number(v.toPrecision(3))))
 const cut = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + '…' : t)
-/** Opens the guide of one piece of equipment in the flowsheet editor. */
-export const openEquipment = (id = '') => window.dispatchEvent(new CustomEvent('hc-equip', { detail: id }))
+/** What the flowsheet offers to the guide in the other tab. */
+export type EquipHost = { name: string; add: (id: string) => void; whyNot: (id: string) => string }
+/** Opens the guide of one piece of equipment in its own tab, the same one each time. When the browser blocks it, it opens over the flowsheet. */
+export function openEquipment(id = '') {
+  const w = window.open(`/hydrocore/demo/help/equipment${id ? `?e=${encodeURIComponent(id)}` : ''}`, `hc-equip-${window.name || 'guide'}`)
+  if (w) w.focus()
+  else window.dispatchEvent(new CustomEvent('hc-equip', { detail: id }))
+}
 
 type Tr = typeof import('@/lib/hydrocore/equipGuideTr')
 /** The Turkish text, loaded when Turkish is chosen; until then and in English, null. */

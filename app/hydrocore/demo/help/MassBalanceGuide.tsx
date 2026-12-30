@@ -24,7 +24,7 @@ export default function MassBalanceGuide() {
       </Sec>
 
       <Sec id="equipment" title="Equipment and examples">
-        <p>Search any piece of equipment to see what it does, how to connect it, and a small flowsheet that is ready to run. In the flowsheet, the <B>?</B> beside each item in the list opens the same page.</p>
+        <p>Search any piece of equipment to see what it does, how to connect it, and a small flowsheet that is ready to run. In the flowsheet, the <B>?</B> beside each item in the list opens the same page in its own tab.</p>
         <EquipmentGuide compact />
       </Sec>
 
