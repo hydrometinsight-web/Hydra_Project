@@ -3,8 +3,8 @@
 import dynamic from 'next/dynamic'
 
 /** Guides by tool. Each body has sections with ids "guide-<name>". */
-export const GUIDES: Record<string, { title: string; Body: React.ComponentType }> = {
-  'mass-balance': { title: 'How to use Mass balance', Body: dynamic(() => import('./MassBalanceGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
+export const GUIDES: Record<string, { title: string; Body: React.ComponentType; tr?: { title: string; Body: React.ComponentType } }> = {
+  'mass-balance': { title: 'How to use Mass balance', Body: dynamic(() => import('./MassBalanceGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }), tr: { title: 'Mass balance nasıl kullanılır', Body: dynamic(() => import('./MassBalanceGuideTr'), { loading: () => <p className="p-5 text-sm text-slate-400">Yükleniyor…</p> }) } },
   'pfd-pid': { title: 'How to use PFD & P&ID', Body: dynamic(() => import('./DrawingGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
   ccd: { title: 'How to use CCD washing', Body: dynamic(() => import('./CcdGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },
   cementation: { title: 'How to use Cementation', Body: dynamic(() => import('./CementationGuide'), { loading: () => <p className="p-5 text-sm text-slate-400">Loading…</p> }) },

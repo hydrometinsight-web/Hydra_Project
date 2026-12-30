@@ -181,7 +181,7 @@ export default function MassBalanceGuide() {
           'Conversions are your input. The tool does not calculate equilibrium, kinetics, pH or solubility.',
           `One density for each phase: ${DENS.aq} aqueous, ${DENS.org} organic and ${DENS.sol} solids in t/m³, which you can change in Project settings. Each solid feed can have its own SG, and so can the solids that leave a leach, a precipitation, a furnace or a concentrator. The stream table shows the volume and the density of the pulp.`,
           `The volume of a liquid does not change when something dissolves in it. The volume of solids does change when they dissolve or form, so only mass has to close there.`,
-          'No entrainment between organic and aqueous, no particle sizes, no heat of reaction, no heat losses.',
+          'No particle sizes, no heat of reaction, no heat losses. Entrainment between organic and aqueous is zero until you enter it.',
           'Acid and alkali, such as NaOH, lime or MgO, neutralise each other wherever they meet in a liquor. Add Na, Ca or Mg as a component to follow the metal the alkali leaves behind. H2O2 and other reagents are followed as an amount; what they do is part of the settings of each unit, and their solids are part of “Solids formed”.',
           'The ready flowsheets hold round example figures, not plant data. Use your own tests before you size equipment.',
         ]} />

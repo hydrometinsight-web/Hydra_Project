@@ -18,6 +18,7 @@ import { MATERIALS, PACKS, SOLID_FEEDS, moistureOf, perDay, withMoisture, withPa
 import { toolVersion } from '@/lib/hydrocore/tools'
 import HowTo from '../../help/HowTo'
 import EquipmentGuide, { openEquipment } from '../../help/EquipmentGuide'
+import { LangSwitch, useLang } from '../../help/lang'
 import { addExample, exampleOf, fitsIn, searchGuide } from '@/lib/hydrocore/equipGuide'
 import SheetBar from './SheetBar'
 import Overview from './Overview'
@@ -207,6 +208,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   }, [])
   // After a jump to another sheet: the unit to show there
   const [goTo, setGoTo] = useState('')
+  const guideTr = useLang() === 'tr'
   const fitView = useCallback(() => {
     const el = boxRef.current
     if (!el || vs.units.length === 0) return setZoom(1)
@@ -994,8 +996,8 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
       {guide !== null && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setGuide(null) }}>
           <div role="dialog" aria-modal="true" aria-label="Equipment guide" onKeyDown={(e) => e.stopPropagation()} className="flex h-[min(860px,92vh)] w-[1040px] max-w-full flex-col overflow-hidden rounded-xl border border-[#2a3a5c] bg-[#0f1a2e] shadow-2xl shadow-black/50">
-            <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1f2b45] pl-4 pr-2"><h2 className="text-base font-bold text-white">Equipment guide</h2><button type="button" aria-label="Close" onClick={() => setGuide(null)} className="flex h-8 w-8 items-center justify-center rounded-md text-lg text-slate-400 hover:bg-white/10 hover:text-white">×</button></div>
-            <EquipmentGuide key={guide} start={guide} onAdd={v2 ? useExample : undefined} whyNot={(id) => (fs.units.length + 12 > MAX_UNITS ? 'This flowsheet is full.' : fitsIn(fs, id) ? '' : `The example follows ${exampleOf(id).c.filter((c) => !fs.components.includes(c)).join(', ')}, which this flowsheet does not, so it opens on its own.`)} />
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1f2b45] pl-4 pr-2"><h2 className="text-base font-bold text-white">{guideTr ? 'Ekipman kılavuzu' : 'Equipment guide'}</h2><LangSwitch className="ml-auto mr-2" /><button type="button" aria-label="Close" onClick={() => setGuide(null)} className="flex h-8 w-8 items-center justify-center rounded-md text-lg text-slate-400 hover:bg-white/10 hover:text-white">×</button></div>
+            <EquipmentGuide key={guide} start={guide} onAdd={v2 ? useExample : undefined} whyNot={(id) => (fs.units.length + 12 > MAX_UNITS ? (guideTr ? 'Bu akım şeması dolu.' : 'This flowsheet is full.') : fitsIn(fs, id) ? '' : guideTr ? `Örnek, bu akım şemasında izlenmeyen ${exampleOf(id).c.filter((c) => !fs.components.includes(c)).join(', ')} bileşenini içeriyor; bu yüzden ayrı proje olarak açılır.` : `The example follows ${exampleOf(id).c.filter((c) => !fs.components.includes(c)).join(', ')}, which this flowsheet does not, so it opens on its own.`)} />
           </div>
         </div>
       )}

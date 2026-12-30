@@ -1,12 +1,13 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { EQUIPMENT, UNIT_TYPES, solveBalance, type Flowsheet, type Unit } from '@/lib/hydrocore/flowsheet'
 import { ENTERS, EQUIP_GUIDE, exampleFlowsheet, exampleOf, exampleOwner, searchGuide } from '@/lib/hydrocore/equipGuide'
 import { PHASES, drawStreams, labelSpot, routeStreams, streamPhases, type Box, type Wire } from '@/lib/hydrocore/flowLines'
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges, unitPorts } from '@/lib/hydrocore/unitIcons'
 import { parKey, parsOf } from '@/lib/hydrocore/unitPars'
 import { openDoc } from '@/lib/hydrocore/tabs'
+import { useLang } from './lang'
 
 const K = 0.94, UW = 150, UH = 72, TW = 150
 const isTag = (u: Unit) => u.type === 'feed' || u.type === 'product'
@@ -14,6 +15,14 @@ const n3 = (v: number) => (v === 0 ? '0' : Math.abs(v) >= 1000 ? Math.round(v).t
 const cut = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + '…' : t)
 /** Opens the guide of one piece of equipment in the flowsheet editor. */
 export const openEquipment = (id = '') => window.dispatchEvent(new CustomEvent('hc-equip', { detail: id }))
+
+type Tr = typeof import('@/lib/hydrocore/equipGuideTr')
+/** The Turkish text, loaded when Turkish is chosen; until then and in English, null. */
+function useTr(): Tr | null {
+  const lang = useLang(), [tr, setTr] = useState<Tr | null>(null)
+  useEffect(() => { let on = true; if (lang === 'tr') import('@/lib/hydrocore/equipGuideTr').then((m) => { if (on) setTr(m) }, () => {}); return () => { on = false } }, [lang])
+  return lang === 'tr' ? tr : null
+}
 
 /** The example as a small drawing, with numbered streams. */
 function Mini({ fs, main }: { fs: Flowsheet; main: string }) {
@@ -58,12 +67,12 @@ function Streams({ fs, unit }: { fs: Flowsheet; unit: string }) {
 }
 
 /** Settings of the unit with the figures of the example. */
-function Settings({ unit, components }: { unit: Unit; components: string[] }) {
+function Settings({ unit, components, none }: { unit: Unit; components: string[]; none: string }) {
   const rows = parsOf(unit).flatMap((p) => {
     const v = p.per ? components.flatMap((c) => { const x = unit.par?.[parKey(p, c)]; return x ? [`${c} ${n3(x)}`] : [] }).join(', ') : unit.par?.[p.k] === undefined ? '' : n3(unit.par[p.k])
     return v ? [{ k: p.k, label: p.label, v: `${v}${p.unit === 'flow' ? ' m³/h' : p.unit ? ` ${p.unit}` : ''}`, hint: p.hint }] : []
   })
-  if (!rows.length) return <p className="text-slate-400">Nothing. It has no settings.</p>
+  if (!rows.length) return <p className="text-slate-400">{none}</p>
   return <dl className="flex flex-col gap-2">{rows.map((r) => <div key={r.k} className="grid gap-x-4 sm:grid-cols-[1fr_auto]"><dt className="text-slate-200">{r.label}{r.hint && <span className="block text-xs text-slate-400">{r.hint}</span>}</dt><dd className="font-mono text-[13px] font-semibold text-white">{r.v}</dd></div>)}</dl>
 }
 
@@ -71,7 +80,8 @@ const btn = 'h-9 rounded-md px-3.5 text-[13px] font-semibold disabled:opacity-50
 /** Search, list and page of each piece of equipment. onAdd: puts the example in the open flowsheet; it says why not when that is not possible. */
 export default function EquipmentGuide({ start = '', compact, onAdd, whyNot }: { start?: string; compact?: boolean; onAdd?: (id: string) => void; whyNot?: (id: string) => string }) {
   const [q, setQ] = useState(''), [id, setId] = useState(start), [busy, setBusy] = useState(false), [err, setErr] = useState('')
-  const found = useMemo(() => searchGuide(q), [q]), eq = EQUIPMENT.find((e) => e.id === id), own = eq && exampleOwner(eq.id), fs = useMemo(() => (own ? exampleFlowsheet(own) : null), [own])
+  const tr = useTr(), t = (en: string, x: string) => (tr ? x : en)
+  const found = useMemo(() => { const a = searchGuide(q); if (!tr || !q.trim()) return a; const ids = tr.searchTr(q); return [...a, ...EQUIPMENT.filter((e) => ids.includes(e.id) && !a.includes(e))] }, [q, tr]), eq = EQUIPMENT.find((e) => e.id === id), own = eq && exampleOwner(eq.id), fs = useMemo(() => (own ? exampleFlowsheet(own) : null), [own])
   const pick = (x: string) => { setId(x); setErr('') }
   async function open() {
     if (!eq || !fs || !own) return
@@ -85,7 +95,7 @@ export default function EquipmentGuide({ start = '', compact, onAdd, whyNot }: {
   const h = 'mb-1.5 text-sm font-bold text-white'
   const list = (
     <div className={compact ? '' : 'flex min-h-0 flex-col border-b border-[#1f2b45] md:w-[270px] md:shrink-0 md:border-b-0 md:border-r'}>
-      <div className={compact ? 'mb-2' : 'p-3'}><input value={q} onChange={(e) => { setQ(e.target.value); if (compact) setId('') }} autoFocus={!compact && !start} type="search" aria-label="Search the equipment guide" placeholder="Search: filter, gypsum, organic…" className="h-10 w-full rounded-md border border-[#1f2b45] bg-[#111c33] px-3 text-sm text-white placeholder:text-slate-500 focus:border-[#93D419] focus:outline-none" /></div>
+      <div className={compact ? 'mb-2' : 'p-3'}><input value={q} onChange={(e) => { setQ(e.target.value); if (compact) setId('') }} autoFocus={!compact && !start} type="search" aria-label={t('Search the equipment guide', 'Ekipman kılavuzunda ara')} placeholder={t('Search: filter, gypsum, organic…', 'Ara: filtre, jips, organik…')} className="h-10 w-full rounded-md border border-[#1f2b45] bg-[#111c33] px-3 text-sm text-white placeholder:text-slate-500 focus:border-[#93D419] focus:outline-none" /></div>
       <ul aria-label="Equipment" className={`flex flex-col overflow-y-auto ${compact ? 'max-h-60 rounded-md border border-[#1f2b45] p-1' : 'max-h-44 px-2 pb-3 md:max-h-none md:flex-1'}`}>
         {found.map((e, i) => (
           <li key={e.id}>
@@ -93,7 +103,7 @@ export default function EquipmentGuide({ start = '', compact, onAdd, whyNot }: {
             <button type="button" aria-current={e.id === id ? 'true' : undefined} onClick={() => pick(e.id)} className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] ${e.id === id ? 'bg-[#1a2744] font-semibold text-white' : 'text-slate-300 hover:bg-white/5'}`}><svg aria-hidden="true" viewBox="0 0 160 126" className="h-7 w-9 shrink-0" dangerouslySetInnerHTML={{ __html: unitIcon(e.type, e.id) ?? '' }} />{e.label}</button>
           </li>
         ))}
-        {!found.length && <li className="px-2 py-3 text-[13px] text-slate-400">Nothing found. Try the metal, the product or what the unit does.</li>}
+        {!found.length && <li className="px-2 py-3 text-[13px] text-slate-400">{t('Nothing found. Try the metal, the product or what the unit does.', 'Sonuç yok. Metali, ürünü veya ünitenin ne yaptığını dene.')}</li>}
       </ul>
     </div>
   )
@@ -102,22 +112,22 @@ export default function EquipmentGuide({ start = '', compact, onAdd, whyNot }: {
       {list}
       {eq && fs && main ? (
         <article key={eq.id} aria-label={eq.label} className={`flex flex-col gap-5 text-[13.5px] leading-relaxed text-slate-300 ${compact ? '' : 'min-h-0 min-w-0 flex-1 overflow-y-auto p-5'}`}>
-          <header className="flex items-center gap-4"><svg aria-hidden="true" viewBox="0 0 160 126" className="h-16 w-20 shrink-0" dangerouslySetInnerHTML={{ __html: unitIcon(eq.type, eq.id) ?? '' }} /><div><h3 className="text-lg font-bold text-white">{eq.label}</h3><p>{EQUIP_GUIDE[eq.id].use}</p></div></header>
-          <section><h4 className={h}>Connect</h4><p><b className="text-slate-200">In:</b> {ENTERS[eq.type]}</p>{UNIT_TYPES[eq.type].outlets.length > 0 && <p><b className="text-slate-200">Out:</b> {UNIT_TYPES[eq.type].outlets.join(', ')}.</p>}</section>
-          <section><h4 className={h}>Ready example</h4><p className="mb-2">{exampleOf(eq.id).shows}</p><Mini fs={fs} main={main.id} />
+          <header className="flex items-center gap-4"><svg aria-hidden="true" viewBox="0 0 160 126" className="h-16 w-20 shrink-0" dangerouslySetInnerHTML={{ __html: unitIcon(eq.type, eq.id) ?? '' }} /><div><h3 className="text-lg font-bold text-white">{eq.label}</h3><p>{tr?.GUIDE_TR[eq.id]?.use ?? EQUIP_GUIDE[eq.id].use}</p></div></header>
+          <section><h4 className={h}>{t('Connect', 'Bağlantı')}</h4><p><b className="text-slate-200">{t('In:', 'Giren:')}</b> {tr?.ENTERS_TR[eq.type] ?? ENTERS[eq.type]}</p>{UNIT_TYPES[eq.type].outlets.length > 0 && <p><b className="text-slate-200">{t('Out:', 'Çıkan:')}</b> {UNIT_TYPES[eq.type].outlets.join(', ')}.</p>}</section>
+          <section><h4 className={h}>{t('Ready example', 'Hazır örnek')}</h4><p className="mb-2">{(own && tr?.GUIDE_TR[own]?.shows) || exampleOf(eq.id).shows}</p><Mini fs={fs} main={main.id} />
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {onAdd && !why && <button type="button" onClick={() => onAdd(eq.id)} className={`${btn} bg-[#93D419] text-[#0b1220] hover:brightness-110`}>Add to my flowsheet</button>}
-              <button type="button" disabled={busy} onClick={() => { void open() }} className={`${btn} ${onAdd && !why ? 'border border-[#1f2b45] text-slate-200 hover:bg-white/5' : 'bg-[#93D419] text-[#0b1220] hover:brightness-110'}`}>{busy ? 'Opening…' : 'Open as a new project'}</button>
+              {onAdd && !why && <button type="button" onClick={() => onAdd(eq.id)} className={`${btn} bg-[#93D419] text-[#0b1220] hover:brightness-110`}>{t('Add to my flowsheet', 'Akım şemama ekle')}</button>}
+              <button type="button" disabled={busy} onClick={() => { void open() }} className={`${btn} ${onAdd && !why ? 'border border-[#1f2b45] text-slate-200 hover:bg-white/5' : 'bg-[#93D419] text-[#0b1220] hover:brightness-110'}`}>{busy ? t('Opening…', 'Açılıyor…') : t('Open as a new project', 'Yeni proje olarak aç')}</button>
               {onAdd && why && <span className="text-xs text-slate-400">{why}</span>}
             </div>
             {err && <p role="alert" className="mt-2 text-red-300">{err}</p>}
           </section>
-          {!isTag(main) && <section><h4 className={h}>Settings in the example</h4><Settings unit={main} components={fs.components} /></section>}
-          <section><h4 className={h}>What comes out</h4><Streams fs={fs} unit={main.id} /></section>
-          <section className="rounded-lg bg-[#111c33] p-3.5"><h4 className={h}>Good to know</h4><p>{EQUIP_GUIDE[eq.id].tip}</p></section>
-          <p className="text-xs text-slate-400">The figures show how the unit works. They are not design values.</p>
+          {!isTag(main) && <section><h4 className={h}>{t('Settings in the example', 'Örnekteki ayarlar')}</h4><Settings none={t('Nothing. It has no settings.', 'Yok. Bu ünitenin ayarı bulunmuyor.')} unit={main} components={fs.components} /></section>}
+          <section><h4 className={h}>{t('What comes out', 'Çıkan sonuç')}</h4><Streams fs={fs} unit={main.id} /></section>
+          <section className="rounded-lg bg-[#111c33] p-3.5"><h4 className={h}>{t('Good to know', 'Bilmekte fayda var')}</h4><p>{tr?.GUIDE_TR[eq.id]?.tip ?? EQUIP_GUIDE[eq.id].tip}</p></section>
+          <p className="text-xs text-slate-400">{t('The figures show how the unit works. They are not design values.', 'Rakamlar ünitenin nasıl çalıştığını gösterir. Tasarım değeri değildir.')}</p>
         </article>
-      ) : !compact && <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-slate-400">Pick a piece of equipment, or search by what it does.</div>}
+      ) : !compact && <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-slate-400">{t('Pick a piece of equipment, or search by what it does.', 'Bir ekipman seç ya da ne yaptığını yazarak ara.')}</div>}
     </div>
   )
 }

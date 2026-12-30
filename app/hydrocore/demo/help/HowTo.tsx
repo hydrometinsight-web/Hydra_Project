@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { GUIDES, showSection } from './guides'
+import { LangSwitch, useLang } from './lang'
 
 /** Opens the guide of the current tool, at a section when one is named. */
 export const openGuide = (section = '') => window.dispatchEvent(new CustomEvent('hc-guide', { detail: section }))
@@ -29,7 +30,7 @@ function openWindow(slug: string, section = '') {
 
 /** Button and pop-up with the guide of a tool, which can also be moved to its own window. */
 export default function HowTo({ slug, small }: { slug: string; small?: boolean }) {
-  const g = GUIDES[slug]
+  const g = GUIDES[slug], lang = useLang(), shown = lang === 'tr' && g?.tr ? g.tr : g
   const [open, setOpen] = useState(false)
   const [to, setTo] = useState('')
   const [blocked, setBlocked] = useState(false)
@@ -69,14 +70,15 @@ export default function HowTo({ slug, small }: { slug: string; small?: boolean }
       </span>
       {open && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}>
-          <div ref={panel} role="dialog" aria-modal="true" aria-label={g.title} tabIndex={-1} className="flex max-h-full w-full max-w-[920px] flex-col overflow-hidden rounded-2xl border border-[#2a3a5c] bg-[#111c33] text-left shadow-2xl shadow-black/50 focus:outline-none sm:h-[min(820px,100%)]">
+          <div ref={panel} role="dialog" aria-modal="true" aria-label={shown.title} tabIndex={-1} className="flex max-h-full w-full max-w-[920px] flex-col overflow-hidden rounded-2xl border border-[#2a3a5c] bg-[#111c33] text-left shadow-2xl shadow-black/50 focus:outline-none sm:h-[min(820px,100%)]">
             <div className="flex items-center gap-3 border-b border-[#1f2b45] px-5 py-3">
-              <h2 className="text-base font-bold text-white">{g.title}</h2>
-              <button type="button" onClick={separate} className="ml-auto flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-[#93D419] hover:bg-white/5"><WindowIcon />Open in a separate window</button>
+              <h2 className="text-base font-bold text-white">{shown.title}</h2>
+              {g.tr && <LangSwitch className="ml-auto" />}
+              <button type="button" onClick={separate} className={`${g.tr ? '' : 'ml-auto'} flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-[#93D419] hover:bg-white/5`}><WindowIcon />{lang === 'tr' && g.tr ? 'Ayrı pencerede aç' : 'Open in a separate window'}</button>
               <button type="button" onClick={close} aria-label="Close the guide" className="h-9 w-9 rounded-lg text-lg text-slate-300 hover:bg-white/5">×</button>
             </div>
             {blocked && <p role="alert" className="border-b border-[#1f2b45] px-5 py-2 text-sm text-amber-300">The browser blocked the window. Allow pop-ups for this site, or <a href={`/hydrocore/demo/help/${slug}`} target="_blank" rel="noopener" className="font-semibold underline">open the guide in a new tab</a>.</p>}
-            <div className="min-h-0 flex-1 overflow-y-auto"><g.Body /></div>
+            <div className="min-h-0 flex-1 overflow-y-auto"><shown.Body /></div>
           </div>
         </div>,
         // Inside the themed root, so the light theme reaches the pop-up too
