@@ -6,7 +6,8 @@ import { MAX_COMPONENTS, UNIT_TYPES, type BalanceResult, type Feed, type Flowshe
 import { PHASES } from '@/lib/hydrocore/flowLines'
 import { MATERIALS, PACKS, SOLID_FEEDS, moistureOf, perDay, withMoisture, withPacks, type Material } from '@/lib/hydrocore/materials'
 import type { Phase } from '@/lib/hydrocore/flowsheet'
-import { anionFor, ionBalance, pulp, solidsPct, DENS, type Check } from '@/lib/hydrocore/balance'
+import { SALTS, aimNow, isLeachTank, isNoble, leachIon, rhoOf, solidsAs } from '@/lib/hydrocore/leachDesign'
+import { anionFor, ionBalance, openOf, pulp, solidsPct, DENS, type Check, type LeachInfo } from '@/lib/hydrocore/balance'
 import { REAGENTS, acidOf, assumedOf, isAcid, isAnion, isMetal, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
 import { freeAcid, goalStreams, strengthOf, type Adjusted } from '@/lib/hydrocore/goals'
 import { acidAt, pHOf } from '@/lib/hydrocore/blockPh'
@@ -43,8 +44,10 @@ export function Opt({ value, start, label, onChange, open, min = 0, max }: { val
 }
 
 /** What the unit does, as an engineer would give it. */
-export function UnitSettings({ unit, components, fmt, onChange, onAdd }: { unit: Unit; components: string[]; fmt: Fmt; onChange: (u: Unit) => void; onAdd: (c: string) => void }) {
-  const pars = parsOf(unit), { U } = fmt, acid = acidOf(components), open = assumedOf(unit, components)
+export function UnitSettings({ unit, components, fmt, onChange, onAdd, leach, design }: { leach?: LeachInfo; design?: React.ReactNode; unit: Unit; components: string[]; fmt: Fmt; onChange: (u: Unit) => void; onAdd: (c: string) => void }) {
+  const pars = parsOf(unit), { U } = fmt, acid = acidOf(components), open = openOf(unit, components, leach && { used: {}, leach }), tank = isLeachTank(unit)
+  // A leach lists what its solids bring; the rest is one click away
+  const [every, setEvery] = useState(false), inSolids = (c: string) => (leach && leach.inn.sol > 0 ? leach.inn.ms[components.indexOf(c)] > 0 : !isAnion(c))
   const isOpen = (p: Par, c?: string) => open.some((q) => q.p.k === p.k && q.c === c)
   const set = (key: string, v: number | undefined) => { const par = { ...unit.par }; if (v === undefined) delete par[key]; else par[key] = v; onChange({ ...unit, par: Object.keys(par).length ? par : undefined }) }
   const unitOf = (p: Par) => (p.unit === 'flow' ? U.flowUnit : p.unit)
@@ -68,8 +71,9 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd }: { unit:
         </div>
       )}
       {sx && <div className={box}>{line(pars[0])}</div>}
+      {design}
       {many.map((p) => {
-        const list = components.filter((c) => !p.only || p.only(c))
+        const could = components.filter((c) => !p.only || p.only(c)), brief = unit.type === 'leach' && p.k !== 'rx' && !every, list = brief ? could.filter((c) => inSolids(c) && !(p.k === 'h2' && isNoble(c) && !unit.par?.[parKey(p, c)])) : could, off = could.filter((c) => !list.includes(c))
         return (
           <fieldset key={p.k} className={box}>
             <legend className="px-1 text-xs font-semibold text-slate-200">{p.label}, {unitOf(p)}{stages > 1 ? ' in each stage' : ''}</legend>
@@ -81,12 +85,15 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd }: { unit:
               ))}
             </div>
             {list.length === 0 && <p className="text-[11px] leading-relaxed text-slate-500">No metals yet. Add them in a feed: right-click it.</p>}
+            {off.length > 0 && p.k === 'ext' && <p className="mt-2 text-[11px] text-slate-500">Not in the solids: {off.join(', ')}. <button type="button" onClick={() => setEvery(true)} className="underline hover:text-white">Show</button></p>}
             {p.hint && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{p.hint}</p>}
             {p.k === 'hold' && <div className="mt-2"><AddComponent have={components} all={components} label="+ Hold another component, such as an acid" onAdd={onAdd} /></div>}
           </fieldset>
         )
       })}
-      {one.length > 0 && (
+      {tank ? ([['Acid and gangue', ['hx', 'gang', 'gs', 'loss']], ['Temperature and density', ['tout', 'sg', 'rl']], ['Tank size', ['tau', 'nt', 'fill']]] as const).map(([title, ks]) => (
+        <fieldset key={title} className={`${box} flex flex-col gap-2.5`}><legend className="px-1 text-xs font-semibold text-slate-200">{title}</legend>{one.filter((p) => (ks as readonly string[]).includes(p.k)).map(line)}</fieldset>
+      )) : one.length > 0 && (
         <div className={`${box} flex flex-col gap-2.5`}>
           {one.filter((p) => !(sx && p.k === 'n')).map(line)}
         </div>
@@ -201,15 +208,25 @@ function SxSummary({ unit, sx, components, num }: { unit: Unit; sx: NonNullable<
 }
 
 /** Heat, power, acid and make-up of a unit. */
-export function UnitResults({ unit, result, components, fmt }: { unit: Unit; result: BalanceResult; components: string[]; fmt: Fmt }) {
+export function UnitResults({ unit, result, components, fmt, fs }: { unit: Unit; result: BalanceResult; components: string[]; fmt: Fmt; fs?: Flowsheet }) {
   const i = result.units?.[unit.id], { num, U } = fmt
   if (!i || !result.converged) return null
   const small = (v: number) => Math.abs(v) < 1e-6
   const rows: [string, string][] = []
+  const s = fs?.streams.find((q) => q.from?.unit === unit.id), ph = s && result.streams[s.id]?.ph
+  if (i.leach && fs && isLeachTank(unit)) {
+    const l = i.leach, dens = { ...DENS, ...(fs.dens ?? {}) }, rho = rhoOf(fs, unit), pct = solidsAs(l, 'pct', rho), ls = solidsAs(l, 'ls', rho), acid = acidOf(components), ion = leachIon(components), get = (k: 'ion' | 'acid') => aimNow(k, l, components, 'pct', rho)
+    if (pct !== undefined && ls !== undefined) rows.push(['Solids at the start', `${num(pct)} %, L/S ${num(ls)}`])
+    if (ph) { const p = pulp(ph, dens); rows.push(['Slurry out', `${num(U.flowOut(p.vol))} ${U.flowUnit}, SG ${d2(p.sg)}`], ['Solids in the slurry', `${num(solidsPct(ph, dens))} %`]) }
+    const free = get('acid'), tot = ion ? get('ion') : undefined, pH = ph && pHOf(ph, components)
+    if (acid && free !== undefined) rows.push([`Free ${acid}`, `${num(free)} g/L${pH !== undefined ? `, about pH ${pH.toFixed(1)}` : ''}`])
+    if (ion && tot !== undefined) rows.push([`Total ${ion}`, `${num(tot)} g/L${ion === 'Cl' ? `, ${num(tot / 35.45)} mol/L` : ''}`])
+    if (l.out.aq > 0) components.forEach((c, k) => { if (isMetal(c) && l.out.m[k] > 0) rows.push([`${c} in the liquor`, `${num(l.out.m[k] / l.out.aq)} g/L`]) })
+  }
   if (i.duty !== undefined) rows.push([i.duty >= 0 ? 'Heat to add' : 'Heat to remove', `${num(Math.abs(i.duty))} kW`])
   if (i.power) rows.push([i.power > 0 ? 'Electric power' : 'Electricity made', `${num(Math.abs(i.power))} kW`])
   i.more?.forEach(([a, v, m]) => rows.push([a, `${num(v)} ${m}`]))
-  components.forEach((c) => { const u = i.used[c] ?? 0; if (!small(u)) rows.push([u > 0 ? `${c} used` : `${c} formed`, `${num(U.massOut(Math.abs(u)))} ${U.massUnit}`]) })
+  components.forEach((c) => { const u = i.used[c] ?? 0; if (!small(u)) rows.push([u > 0 ? `${c} used` : isAnion(c) && acidOf(components) ? `${c} left by the ${acidOf(components)}` : `${c} formed`, `${num(U.massOut(Math.abs(u)))} ${U.massUnit}`]) })
   if (i.h2) rows.push(['Hydrogen formed', `${num((i.h2 / 2.016) * 22.414)} Nm³/h`])
   if (i.held?.sol) rows.push(['Solids that stay', `${num(i.held.sol / 1000)} t/h`])
   if (i.makeup) {
@@ -344,7 +361,7 @@ export function ProductPacks({ unit, list, dens, num, onPar }: { unit: Unit; lis
 }
 
 /** What a feed brings: liquid and solids, or a gas, with its own metals, reagents and ions. */
-export function FeedPhases({ sol, feed: f, equip, components: all, fmt, onChange, onDrop }: { sol: number; feed: Feed; equip?: string; components: string[]; fmt: Fmt; onChange: (f: Feed, add?: string) => void; onDrop: (c: string) => void }) {
+export function FeedPhases({ sol, feed: f, equip, components: all, fmt, onChange, onDrop }: { sol: number; feed: Feed; equip?: string; components: string[]; fmt: Fmt; onChange: (f: Feed, add?: string | string[]) => void; onDrop: (c: string) => void }) {
   const gas = equip === 'gas_feed', { U } = fmt, [more, setMore] = useState(Object.values(f.addMass ?? {}).some((v) => v > 0)), [added, setAdded] = useState<string[]>([])
   // Only what this feed brings; the others are one click away
   const components = all.filter((c) => (f.conc[c] ?? 0) > 0 || (f.grade?.[c] ?? 0) > 0 || (f.addMass?.[c] ?? 0) > 0 || added.includes(c))
@@ -373,7 +390,9 @@ export function FeedPhases({ sol, feed: f, equip, components: all, fmt, onChange
       {equip === 'reagent' || equip === 'feed_tanker' ? (
         <div>
           <div className="mb-1.5 text-[11px] text-slate-500">Usual strengths</div>
-          <div className="flex flex-wrap gap-1.5">{REAGENTS.map((q) => { const on = f.conc[q.c] === q.gl; return <button key={q.label} type="button" aria-pressed={on} disabled={!all.includes(q.c) && all.length >= MAX_COMPONENTS} onClick={() => { setAdded([q.c]); onChange({ ...f, liquid: 'aq', conc: { ...Object.fromEntries(all.map((c) => [c, 0])), [q.c]: q.gl } }, all.includes(q.c) ? undefined : q.c) }} className={`h-7 rounded-full border px-2.5 text-xs disabled:opacity-40 ${on ? 'border-[#93D419] text-white' : 'border-[#1f2b45] text-slate-300 hover:bg-white/5'}`}>{q.label}</button> })}</div>
+          <div className="flex flex-wrap gap-1.5">{REAGENTS.map((q) => { const on = f.conc[q.c] === q.gl; return <button key={q.label} type="button" aria-pressed={on} disabled={!all.includes(q.c) && all.length >= MAX_COMPONENTS} onClick={() => { setAdded([q.c]); onChange({ ...f, liquid: 'aq', conc: { ...Object.fromEntries(all.map((c) => [c, 0])), [q.c]: q.gl } }, all.includes(q.c) ? undefined : q.c) }} className={`h-7 rounded-full border px-2.5 text-xs disabled:opacity-40 ${on ? 'border-[#93D419] text-white' : 'border-[#1f2b45] text-slate-300 hover:bg-white/5'}`}>{q.label}</button> })}
+            {(leachIon(all) === 'Cl') && SALTS.map((q) => { const cs = Object.keys(q.set), on = cs.every((c) => f.conc[c] === q.set[c]), extra = cs.filter((c) => !all.includes(c)); return <button key={q.label} type="button" aria-pressed={on} disabled={all.length + extra.length > MAX_COMPONENTS} onClick={() => { setAdded(cs); onChange({ ...f, liquid: 'aq', conc: { ...Object.fromEntries(all.map((c) => [c, 0])), ...q.set } }, extra) }} className={`h-7 rounded-full border px-2.5 text-xs disabled:opacity-40 ${on ? 'border-[#93D419] text-white' : 'border-[#1f2b45] text-slate-300 hover:bg-white/5'}`}>{q.label}</button> })}
+          </div>
         </div>
       ) : equip !== 'water' && (
         <div role="group" aria-label="Liquid" className="grid grid-cols-2 gap-1 rounded-md bg-[#111c33] p-1 text-xs font-semibold">

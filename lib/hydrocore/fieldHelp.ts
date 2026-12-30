@@ -14,6 +14,42 @@ const AGITATED_LEACH: Record<string, Both> = {
     en: { s: 'Shown on the drawing, in the stream table and on the PFD.', d: 'Any name you like. For tanks in a row a number helps, such as Leach tank 1 and Leach tank 2.' },
     tr: { s: 'Çizimde, akım tablosunda ve PFD\'de görünen ad.', d: 'İstediğin adı ver. Art arda tanklarda numara işe yarar: Leach tank 1, Leach tank 2.' },
   },
+  solids: {
+    label: 'Solids at the start',
+    en: { s: 'Pulp density when everything has been charged and nothing has dissolved yet.', d: 'Leave it empty and the tank takes what its feeds bring; the grey figure is what that gives. Enter a figure and choose the feed that holds it, usually water: its flow is then worked out, and again after every change. Acid, H2O2 and the moisture of the solids count as liquor. Choose wt %, L/S in m³ of liquor per tonne of solids, or g of solids per litre of liquor. If the other liquids already bring too much, the panel says so.', ex: '1 t/h of solids at 25%: 3 t/h of liquor. With 1 m³/h of acid at SG 1, the water is 2 m³/h.' },
+    tr: { s: 'Her şey yüklendiğinde, henüz hiçbir şey çözünmemişken pülp yoğunluğu (başlangıç kuru katı oranı).', d: 'Boş bırakırsan tank, beslemelerinin getirdiğini alır; gri rakam bunun sonucudur. Değer gir ve onu tutacak beslemeyi seç, genelde su: debisi hesaplanır ve her değişiklikten sonra yeniden ayarlanır. Asit, H2O2 ve katının nemi de çözelti sayılır. wt %, L/S (ton katı başına m³ çözelti) veya litre çözelti başına g katı seçebilirsin. Diğer sıvılar zaten fazla getiriyorsa panel bunu söyler.', ex: '1 t/h katı ve %25: 3 t/h çözelti. SG 1 olan 1 m³/h asit varsa su 2 m³/h olur.' },
+  },
+  ion: {
+    label: 'Total Cl or SO4',
+    en: { s: 'All chloride in the liquor that leaves: free acid and metal salts together.', d: 'Silver and lead stay dissolved only as chloride complexes, so their leach is run at a fixed chloride. Enter g/L and choose what holds it. A salt such as NaCl or CaCl2 brings chloride without acid; the acid feed can hold it too, but then the free acid follows. The line below gives mol/L. With H2SO4 the same field holds total sulfate. The extraction of silver does not change by itself: enter it from a test at this chloride.', ex: '150 g/L of Cl is 4.23 mol/L.' },
+    tr: { s: 'Çıkan çözeltideki tüm klorür: serbest asit ve metal tuzları birlikte.', d: 'Gümüş ve kurşun yalnızca klorür kompleksi olarak çözeltide kalır; bu yüzden liçleri sabit klorürde yürütülür. g/L gir ve neyin tutacağını seç. NaCl veya CaCl2 gibi bir tuz, asit getirmeden klorür getirir; asit beslemesi de tutabilir, ama o zaman serbest asit ona bağlı kalır. Alttaki satır mol/L verir. H2SO4 ile aynı alan toplam sülfatı tutar. Gümüşün verimi kendiliğinden değişmez: bu klorürde yapılmış deneyden gir.', ex: '150 g/L Cl, 4,23 mol/L eder.' },
+  },
+  acid: {
+    label: 'Free acid',
+    en: { s: 'Acid left in the liquor at the end of the leach.', d: 'The acid that the metals and the gangue use is added on top, so the acid feed gets the flow for both. Too little lets metals fall out again; too much has to be neutralised or recovered later. The results give an estimated pH.', ex: 'Metals and gangue use 58 kg/h and 2.5 m³/h leaves at 20 g/L: 50 kg/h stays free, 108 kg/h is fed.' },
+    tr: { s: 'Liç sonunda çözeltide kalan asit.', d: 'Metallerin ve gangın harcadığı asit bunun üstüne eklenir; asit beslemesi ikisine yetecek debiyi alır. Azı metalleri geri çöktürür; fazlası sonra nötrleştirilir veya geri kazanılır. Sonuçlar yaklaşık pH verir.', ex: 'Metaller ve gang 58 kg/h harcıyor, 2,5 m³/h çözelti 20 g/L ile çıkıyor: 50 kg/h serbest kalır, 108 kg/h beslenir.' },
+  },
+  ox: {
+    label: 'H2O2 fed, times the need',
+    en: { s: 'H2O2 fed compared with what copper, silver and other noble metals need.', d: 'Acid alone does not dissolve them as metal; each electron they give up needs an oxidant. 1 is the exact need by charge. H2O2 also breaks down by itself, faster when hot and with copper or iron in solution, so tests decide the excess. Leave it empty when the metals are oxides. It does not change the extraction.', ex: '10 kg/h of copper metal needs 5.35 kg/h of H2O2; at 1.5 times, 8 kg/h is fed.' },
+    tr: { s: 'Beslenen H2O2\'nin, bakır, gümüş ve diğer soy metallerin ihtiyacına oranı.', d: 'Bunlar metal halindeyken yalnız asitle çözünmez; verdikleri her elektron için oksitleyici gerekir. 1, yüke göre tam ihtiyaçtır. H2O2 kendiliğinden de bozunur; sıcakta ve çözeltide bakır veya demir varken daha hızlı. Fazlalığı deney belirler. Metaller oksitse boş bırak. Çözünme verimini değiştirmez.', ex: '10 kg/h bakır metali 5,35 kg/h H2O2 ister; 1,5 katında 8 kg/h beslenir.' },
+  },
+  rl: {
+    en: { s: 'Density of the liquor at the start, t/m³, used only to turn % solids into m³.', d: 'Strong brines and acids are heavier than water, so the same % solids needs fewer m³ of them. Empty means the value of the project. It does not change the mass of the streams or the L/S.', ex: '1 t/h at 25% solids: 3 m³/h of liquor at SG 1, 2.5 m³/h at SG 1.2.' },
+    tr: { s: 'Başlangıçtaki çözeltinin yoğunluğu, t/m³; sadece % katıyı m³\'e çevirmek için.', d: 'Derişik tuzlu su ve asit sudan ağırdır; aynı % katı için daha az m³ gerekir. Boş, projenin değeri demektir. Akımların kütlesini ve L/S\'yi değiştirmez.', ex: '%25 katıda 1 t/h: SG 1\'de 3 m³/h, SG 1,2\'de 2,5 m³/h çözelti.' },
+  },
+  tau: {
+    en: { s: 'How long the pulp stays in all tanks together, in hours.', d: 'Take it from the leach curve of your test: the time after which the extraction hardly rises. A continuous tank needs more time than a batch test, because part of the pulp leaves early. With a figure, the results give the volume and diameter. It does not change the extraction.', ex: '3 m³/h of slurry and 4 h: 12 m³ of pulp.' },
+    tr: { s: 'Pülpün bütün tanklarda toplam kalma süresi, saat.', d: 'Deneyinin liç eğrisinden al: verimin artık neredeyse artmadığı süre. Sürekli çalışan tank, kesikli deneyden daha uzun süre ister, çünkü pülpün bir kısmı erken çıkar. Değer girersen sonuçlar hacmi ve çapı verir. Çözünme verimini değiştirmez.', ex: '3 m³/h pülp ve 4 h: 12 m³ pülp.' },
+  },
+  nt: {
+    en: { s: 'Number of equal tanks the pulp passes one after the other.', d: 'More tanks in a row let less pulp slip through early. Here it only divides the volume: the balance stays that of one leach.', ex: '12 m³ of pulp in 3 tanks: 4 m³ of pulp each.' },
+    tr: { s: 'Pülpün sırayla geçtiği eşit tankların sayısı.', d: 'Art arda daha çok tank, erken kaçan pülpü azaltır. Burada sadece hacmi böler: denge tek bir liçin dengesi olarak kalır.', ex: '3 tankta 12 m³ pülp: her birinde 4 m³ pülp.' },
+  },
+  fill: {
+    en: { s: 'Share of the tank volume that holds pulp.', d: 'The rest is free height for foam, gas and the agitator. Go lower when H2 or CO2 makes the pulp foam.', ex: '4 m³ of pulp at 80%: a tank of 5 m³.' },
+    tr: { s: 'Tank hacminin pülp dolu payı.', d: 'Kalanı köpük, gaz ve karıştırıcı için boş yüksekliktir. H2 veya CO2 pülpü köpürtüyorsa düşür.', ex: '%80\'de 4 m³ pülp: 5 m³\'lük tank.' },
+  },
   ext: {
     en: { s: 'How much of each metal in the solids goes into solution.', d: 'Take it from a leach test: metal dissolved divided by metal in the solids that enter. Time, temperature, acid strength and particle size are not calculated; their effect is inside this figure. In a second tank enter the share of what is still left, not of the first feed. Silver can fall back as AgCl in hydrochloric acid, and lead sulfate or chloride dissolves little, so do not keep 90% for them without a test.', ex: 'Solids with 10 kg/h Cu and 92% extraction: 9.2 kg/h in solution, 0.8 kg/h in the residue.' },
     tr: { s: 'Katıdaki her metalin ne kadarının çözeltiye geçtiği.', d: 'Liç deneyinden al: çözünen metal bölü giren katıdaki metal. Süre, sıcaklık, asit derişimi ve tane boyutu hesaplanmaz; etkileri bu yüzdenin içindedir. İkinci tankta ilk beslemenin değil, geriye kalanın yüzdesini gir. Gümüş hidroklorik asitte AgCl olarak çökebilir, kurşun sülfat ve klorür az çözünür; deney olmadan bunlarda %90\'ı bırakma.', ex: '10 kg/h Cu içeren katı ve %92 verim: 9,2 kg/h çözeltiye geçer, 0,8 kg/h artıkta kalır.' },

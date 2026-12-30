@@ -11,7 +11,10 @@ import { expand, tsat } from './steam'
 /** aq, org: m³/h. sol, gas (dry), vap (water vapour): kg/h. T: °C. Components in kg/h, by phase. */
 /** sv: m³/h of the dry solids, worked out after the balance has closed. */
 export type Phases = { sv?: number; aq: number; org: number; sol: number; gas: number; vap: number; T: number; m: { aq: number[]; org: number[]; sol: number[]; gas: number[] } }
+/** What a leach receives and what leaves it, kg/h by component; gone: dissolved from the solids; acid: used by the metals and by the gangue, and what is missing of it. */
+export type LeachInfo = { inn: { aq: number; sol: number; m: number[]; ms: number[] }; out: { aq: number; sol: number; m: number[]; ms: number[] }; gone: number[]; acid: { metals: number; gangue: number; short: number } }
 export type UnitInfo = {
+  leach?: LeachInfo
   duty?: number // kW of heat to add; below zero, to take away
   power?: number // kW of electricity; below zero, made
   fuel?: number // kW of heat in the fuel
@@ -113,10 +116,11 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, wh
   const use = (i: number, kg: number) => { if (kg) info.used[components[i]] = (info.used[components[i]] ?? 0) + kg }
   /** Acid taken from (or given to) the aqueous phase, never more than there is. */
   const needAcid = (s: Phases, kg: number) => {
-    if (ai < 0 || !kg) return
+    if (ai < 0 || !kg) return 0
     const x = Math.min(kg, s.m.aq[ai])
     s.m.aq[ai] -= x; use(ai, x); bind(s, x)
     if (kg - x > 1e-6 * kg + 1e-9) warn.push(`needs ${Math.round((kg - x) * 10) / 10} kg/h more ${acid} than it receives, so its results are too good. Add ${acid} to what enters it, or lower the %.`)
+    return kg - x
   }
   // The acid that reacts leaves its anion with the metals; acid that forms takes it back
   const salt = saltOf(components, acid)
@@ -204,16 +208,19 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, wh
       break
     }
     case 'leach': case 'cil': {
-      const all0 = r.sol
+      const all0 = r.sol, side = (): LeachInfo['inn'] => ({ aq: r.aq, sol: r.sol, m: [...r.m.aq], ms: [...r.m.sol] }), inn = side(), off0 = Array(n).fill(0) as number[]
       let need = r.sol / 1000 * (v('gang') ?? 0), gone = 0
       const acidUse = u.type === 'leach'
-      for (let i = 0; i < n; i++) { if (isAcid(components[i])) continue; const x = move(r, i, 'sol', 'aq', f('ext', i)); gone += x; if (acidUse) { need += x * charge(i); if (isMetal(components[i])) hydrogen(x * f('h2', i) * eqPerKg(components[i])) } }
+      for (let i = 0; i < n; i++) { if (isAcid(components[i])) continue; const x = move(r, i, 'sol', 'aq', f('ext', i)); gone += x; off0[i] = x; if (acidUse) { need += x * charge(i); if (isMetal(components[i])) hydrogen(x * f('h2', i) * eqPerKg(components[i])) } }
       if (acidUse) for (let i = 0; i < n; i++) if (isReagent(components[i])) { const x = r.m.aq[i] * f('rx', i); r.m.aq[i] -= x; use(i, x) }
       r.sol = Math.max(0, (r.sol - gone) * (1 - (acidUse ? f('loss') : 0)))
       if (acidUse) {
         const gang = need > 0 ? (all0 / 1000 * (v('gang') ?? 0)) / need : 0, before = salt ? r.m.aq[salt.i] : 0
-        needAcid(r, need)
+        const short = needAcid(r, need)
         if (salt) { const x = Math.max(0, r.m.aq[salt.i] - before) * gang * f('gs'); r.m.aq[salt.i] -= x; r.m.sol[salt.i] += x; r.sol += x }
+        const g = (all0 / 1000) * (v('gang') ?? 0)
+        info.leach = { inn, out: side(), gone: off0, acid: { metals: Math.max(0, need - g), gangue: g, short } }
+        if (need > 0 && acid) { more(`${acid} the metals use`, need - g, 'kg/h'); if (g > 0) more(`${acid} the gangue uses`, g, 'kg/h'); if (all0 > 0) more(`${acid} used per tonne of solids`, need / (all0 / 1000), 'kg/t') }
       }
       if (u.type === 'cil') {
         const c1 = out[1], carb = Math.min(v('carb') ?? 0, r.sol)
@@ -570,6 +577,9 @@ export function recyclesOf(fs: Flowsheet): Stream[] {
 
 /** One thing to do or to look at: unit is where it is; open means it has an outlet that goes nowhere. */
 export type Check = { unit?: string; kind: 'todo' | 'check'; text: string; open?: boolean; adjust?: boolean }
+/** The starting values still in use; those of metals that a leach does not receive do not matter. */
+export const openOf = (u: Unit, components: string[], info?: UnitInfo) => { const l = info?.leach; return assumedOf(u, components).filter((q) => !(l && l.inn.sol > 0 && q.c && q.p.k === 'ext' && !(l.inn.ms[components.indexOf(q.c)] > 0))) }
+
 export type PhaseBalance = { it: number; ok: boolean; ph: Record<string, Phases>; units: Record<string, UnitInfo>; warnings: string[]; checks: Check[]; assumed: string[]; totals: PhaseTotals & { inMass: Record<string, number>; outMass: Record<string, number>; inFlow: number; outFlow: number } }
 
 export function solvePhases(fs: Flowsheet): PhaseBalance {
@@ -656,6 +666,7 @@ export function solvePhases(fs: Flowsheet): PhaseBalance {
     const fd = u.type === 'feed' ? u.feed : undefined
     if (u.type !== 'feed' && !into[u.id]) { warnings.push(`${u.name} has no inlet stream.`); todo.push('connect what enters it') }
     if (fd && !(fd.flow + (fd.solids ?? 0) + (fd.gas ?? 0) + (fd.steam ?? 0) + Object.values(fd.addMass ?? {}).reduce((x, y) => x + y, 0) > 0)) { warnings.push(`${u.name}: flow and composition are not set yet.`); todo.push('enter its flow and composition') }
+    else if (fd && u.equip === 'reagent' && fd.flow > 0 && !(fd.solids ?? 0) && !Object.values(fd.conc).some((x) => x > 0) && !Object.values(fd.addMass ?? {}).some((x) => x > 0)) say(u.id, `${u.name}: it has a flow but no composition, so it counts as water. Enter its g/L.`)
     if (open.length) todo.push(u.type === 'feed' ? 'connect it to a unit' : `connect ${open.join(' and ')}`)
     if (todo.length) checks.push({ unit: u.id, kind: 'todo', text: `${u.name}: ${todo.join('; ')}.`, ...(open.length && u.type !== 'feed' && into[u.id] ? { open: true } : {}) })
     if (fd && Object.values(fd.grade ?? {}).reduce((x, y) => x + y, 0) > 100) say(u.id, `${u.name}: the grades add up to more than 100%.`)
@@ -682,7 +693,14 @@ export function solvePhases(fs: Flowsheet): PhaseBalance {
   }
   streams.forEach((_, j) => { cur[j].sv = sv[j] })
   for (const id of Array.from(room)) say(id, `${by[id].name}: the SG of the first outlet takes more volume or leaves less than fits the feed. Check it, or the SG of the feed.`)
-  const active = list.filter((u) => into[u.id]), assumed = active.filter((u) => assumedOf(u, components).length).map((u) => u.id)
+  // Size of a leach tank from its residence time and the pulp that leaves it
+  for (const u of list) {
+    const tau = u.type === 'leach' ? u.par?.tau : undefined, i = last[u.id].info
+    if (!tau || !i.leach || !res.ok || !parsOf(u).some((p) => p.k === 'tau')) continue
+    const o = last[u.id].out[0], j = from[u.id]?.[0]?.[0], pulpV = i.leach.out.aq + (j === undefined ? o.sol / 1000 / (u.par?.sg ?? d.sol) : (sv[j] * (from[u.id][0].length))), N = Math.max(1, Math.round(u.par?.nt ?? 1)), V = pulpV * tau, each = V / N / ((u.par?.fill ?? 80) / 100)
+    ;(i.more ??= []).push(['Pulp in the tanks', V, 'm³'], [N > 1 ? `Volume of each of ${N} tanks` : 'Volume of the tank', each, 'm³'], ['Diameter, with height 1.2 times that', ((4 * each) / (1.2 * Math.PI)) ** (1 / 3), 'm'])
+  }
+  const active = list.filter((u) => into[u.id]), assumed = active.filter((u) => openOf(u, components, last[u.id]?.info).length).map((u) => u.id)
   for (const u of active) for (const w of Array.from(new Set(last[u.id].warn))) say(u.id, `${u.name} ${w}`)
   if (!res.ok) {
     warnings.unshift(...(trapped.length ? trapped.map((t) => `${t.what} build${/ and /.test(t.what) || t.what === 'Solids' ? '' : 's'} up without end in the loop ${t.units.slice(0, 6).join(', ')}${t.units.length > 6 ? ' and more' : ''}, because there is no way out. No figures are shown. Add a bleed${/^(Aqueous|Organic)/.test(t.what) ? ', or a tank with a held flow' : ''}: see Recycles.`)

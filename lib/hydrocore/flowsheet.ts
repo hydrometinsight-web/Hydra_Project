@@ -1,4 +1,6 @@
 import { sanitizeInfo, type ProjectInfo } from './projectInfo'
+import { acidOf, saltOf } from './unitPars'
+import type { Aims } from './leachDesign'
 import { settle, solvePhases, type Phases, type PhaseTotals, type UnitInfo, type Check } from './balance'
 // HydroCore flowsheet model and steady-state mass balance.
 //
@@ -365,7 +367,7 @@ export const equipmentLabel = (u: { type: UnitType; equip?: string }) =>
 /** Fraction of the unit's total inflow sent to one outlet. The last outlet always takes the remainder. */
 export type Split = { flow: number; comps: Record<string, number> }
 
-export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed; par?: Record<string, number>; inlets?: InletSpot[]; sheet?: string; on?: [number, number] } // sheet: the part of the plant it is drawn on, at `on`; x, y: its place in the whole plant; inlets: connection points added by the user
+export type Unit = { id: string; type: UnitType; equip?: string; name: string; x: number; y: number; splits: Split[]; feed?: Feed; par?: Record<string, number>; aims?: Aims; inlets?: InletSpot[]; sheet?: string; on?: [number, number] } // sheet: the part of the plant it is drawn on, at `on`; x, y: its place in the whole plant; inlets: connection points added by the user
 
 /** Place of an added connection point on the picture (160 × 124 units); with the side the stream comes from; null: at the left side, wherever there is room. */
 export type InletSpot = [number, number, ('left' | 'top' | 'right')?] | null
@@ -422,7 +424,9 @@ export type BalanceResult = {
 export function unusedComponents(f: Flowsheet): string[] {
   const has = (q: Feed | undefined, c: string) => !!q && ((q.conc[c] ?? 0) > 0 || (q.grade?.[c] ?? 0) > 0 || (q.addMass?.[c] ?? 0) > 0)
   const acid = f.units.some((u) => u.type === 'acidplant')
-  return f.components.filter((c) => !(acid && /^(S|SO2|H2SO4)$/.test(c)) && !f.units.some((u) => has(u.feed, c) || u.par?.[`hold:${c}`] !== undefined) && !f.streams.some((s) => has(s.feed, c)))
+  // The ion of the acid: the acid leaves it with the metals
+  const a = acidOf(f.components), ion = a && f.units.some((u) => has(u.feed, a)) ? saltOf(f.components, a)?.i : undefined
+  return f.components.filter((c, i) => i !== ion && !(acid && /^(S|SO2|H2SO4)$/.test(c)) && !f.units.some((u) => has(u.feed, c) || u.par?.[`hold:${c}`] !== undefined) && !f.streams.some((s) => has(s.feed, c)))
 }
 
 export const emptyFlowsheet = (): Flowsheet => ({ v: 1, calc: 2, components: [], units: [], streams: [] })
@@ -467,6 +471,15 @@ function cleanFeed(raw: unknown, components: string[]): Feed {
   }
 }
 const num = (v: unknown) => typeof v === 'number' && isFinite(v)
+/** Conditions a leach tank is kept at. */
+function cleanAims(raw: unknown): Aims | undefined {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const list = (['solids', 'ion', 'acid', 'ox'] as const).flatMap((k) => {
+    const a = o[k] as { v?: unknown; by?: unknown; as?: unknown } | undefined
+    return a && num(a.v) && (a.v as number) >= 0 ? [[k, { v: Math.min(5000, a.v as number), by: str(a.by, 40), ...(k === 'solids' ? { as: a.as === 'ls' || a.as === 'gl' ? a.as : 'pct' as const } : {}) }] as const] : []
+  })
+  return list.length ? Object.fromEntries(list) as Aims : undefined
+}
 /** Settings by key, such as "s1" or "tr:Cu"; those of a component that is gone are dropped. */
 function cleanPar(raw: unknown, components: string[]): Record<string, number> | undefined {
   const out = Object.entries((raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>).filter(([k, v]) => /^[a-z][a-z0-9]{0,7}(:|$)/.test(k) && (!k.includes(':') || components.includes(k.slice(k.indexOf(':') + 1))) && num(v) && Math.abs(v as number) <= 1e7).slice(0, 120)
@@ -514,6 +527,7 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
       ...(type === 'feed' ? { feed: cleanFeed(u.feed, components) } : {}),
       ...(type !== 'feed' && type !== 'product' && Array.isArray(u.inlets) && u.inlets.length ? { inlets: u.inlets.slice(0, MAX_EXTRA_INLETS).map(cleanSpot) } : {}),
       ...(cleanPar(u.par, components) ? { par: cleanPar(u.par, components) } : {}),
+      ...(type === 'leach' && cleanAims(u.aims) ? { aims: cleanAims(u.aims) } : {}),
       x: Math.round(Number(u.x) || 0), y: Math.round(Number(u.y) || 0), splits, ...onSheet(u),
     }]
   })

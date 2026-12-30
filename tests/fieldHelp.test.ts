@@ -12,7 +12,7 @@ const near = (a: number, b: number, tol = 0.01) => assert.ok(Math.abs(a - b) <= 
 test('every input has an explanation in both languages', () => {
   for (const [id, h] of Object.entries(HELP)) {
     const e = EQUIPMENT.find((q) => q.id === id)!
-    if (e.type !== 'feed') assert.deepEqual(Object.keys(h).sort(), ['name', 'inputs', ...parsOf({ type: e.type, equip: e.id }).map((p) => p.k)].sort(), id)
+    if (e.type !== 'feed') assert.deepEqual(Object.keys(h).filter((k) => /^(name|inputs)$/.test(k) || !h[k].label).sort(), ['name', 'inputs', ...parsOf({ type: e.type, equip: e.id }).map((p) => p.k)].sort(), id)
     for (const x of fieldHelp(e, 'en')) assert.notEqual(x.label, x.k, `${id} ${x.k}: no name`)
     for (const [k, t] of Object.entries(h)) { assert.deepEqual(figures(`${t.en.s} ${t.en.d} ${t.en.ex ?? ''}`, false), figures(`${t.tr.s} ${t.tr.d} ${t.tr.ex ?? ''}`, true), `${id} ${k}`); assert.equal(!!t.en.ex, !!t.tr.ex) }
   }

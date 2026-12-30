@@ -25,6 +25,8 @@ import SheetBar from './SheetBar'
 import Overview from './Overview'
 import { OVERVIEW, WHOLE, addSheet, backFrom, moveToSheet, removeSheet, sheetView, viewOf } from '@/lib/hydrocore/sheets'
 import { adjustFlows, offGoal } from '@/lib/hydrocore/goals'
+import { AIM_KINDS, aimStates, heldBy, holdAfter, isLeachTank, type Aim, type AimKind, type Aims } from '@/lib/hydrocore/leachDesign'
+import { HeldFlow, LeachDesign, type NewFeed } from './LeachPanel'
 import SxCircuitDialog from './SxCircuitDialog'
 import FromPh from './FromPh'
 import { sxCircuit, type SxPlan } from '@/lib/hydrocore/sxCircuit'
@@ -144,13 +146,15 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   num = makeNum(settings)
   U = units(settings.units)
   // doc: the whole flowsheet. fs: the same with the places units have on the open sheet; every edit goes through it
-  const [doc, setDoc] = useState<Flowsheet>(initial), [tabOpen, setSheet] = useState<string>(initial.sheets ? OVERVIEW : WHOLE)
+  const [doc, setRaw] = useState<Flowsheet>(initial), [tabOpen, setSheet] = useState<string>(initial.sheets ? OVERVIEW : WHOLE)
+  // Leach tanks that are kept at a condition: after every edit the feeds that hold it are set again
+  const setDoc = useCallback((x: Flowsheet | ((d: Flowsheet) => Flowsheet)) => setRaw((d) => holdAfter(d, typeof x === 'function' ? x(d) : x)), [])
   const sheets = useMemo(() => doc.sheets ?? [], [doc.sheets]), sheet = tabOpen === WHOLE || (sheets.length && (tabOpen === OVERVIEW || sheets.some((s) => s.id === tabOpen))) ? tabOpen : WHOLE
   const onSheet = sheet !== WHOLE && sheet !== OVERVIEW, sid = onSheet ? sheet : WHOLE, sidRef = useRef(sid)
   sidRef.current = sid
   const fs = useMemo(() => viewOf(doc, sid), [doc, sid]), { fs: vs, links } = useMemo(() => sheetView(doc, sid), [doc, sid])
   const no = useMemo(() => Object.fromEntries(doc.streams.map((s, i) => [s.id, i])), [doc.streams])
-  const setFs = useCallback((fn: (f: Flowsheet) => Flowsheet) => { const at = sidRef.current; setDoc((d) => backFrom(d, fn(viewOf(d, at)), at)) }, [])
+  const setFs = useCallback((fn: (f: Flowsheet) => Flowsheet) => { const at = sidRef.current; setDoc((d) => backFrom(d, fn(viewOf(d, at)), at)) }, [setDoc])
   const [naming, setNaming] = useState<string | null>(null), [only, setOnly] = useState(false)
   const [name, setName] = useState(initialName)
   const [sel, setSel] = useState<Sel>(null)
@@ -319,7 +323,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     const other = from === 'past' ? 'future' : 'past'
     h[other] = [...h[other], h.last]
     h.last = to; h.key = null
-    setDoc(to); redraw((n) => n + 1)
+    setRaw(to); redraw((n) => n + 1)
     setGroup((g) => (g.every((id) => to.units.some((x) => x.id === id)) ? g : []))
     if (sel && !(sel.kind === 'unit' ? to.units : to.streams).some((x) => x.id === sel.id)) { setSel(null); keepPanel() }
   }
@@ -407,6 +411,21 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     const s = doc.streams.find((q) => q.id === id), at = doc.units.find((u) => u.id === (s?.from?.unit ?? s?.to))
     if ((onSheet && !vs.streams.some((q) => q.id === id) || sheet === OVERVIEW) && at?.sheet) setSheet(at.sheet)
     selStreamId(id)
+  }
+  /** What a leach tank is kept at; a feed that holds it has no target of its own any more. */
+  const setAims = (id: string, fn: (a: Aims) => Aims) => update((f) => {
+    const aims = fn(f.units.find((u) => u.id === id)?.aims ?? {}), by = new Set(Object.values(aims).map((a) => a!.by))
+    return { ...f, units: f.units.map((u) => { if (u.id === id) { const { aims: _, ...rest } = u; return Object.keys(aims).length ? { ...rest, aims } : rest } if (!u.feed?.goal || !by.has(u.id)) return u; const { goal: _, ...feed } = u.feed; return { ...u, feed } }) }
+  })
+  /** A new feed for a leach tank that holds one of its conditions. */
+  function addHolder(unitId: string, kind: AimKind, q: NewFeed, aim: Aim) {
+    if (full) return
+    addInput(unitId, `new:${q.equip}`)
+    update((f0) => {
+      const f = Object.keys(q.set).reduce(withComponent, f0), n = f.units[f.units.length - 1], tag = f.units.some((u) => u.name === q.name) ? n.name : q.name
+      if (n.type !== 'feed') return f0
+      return { ...f, units: f.units.map((u) => (u.id === n.id ? { ...u, name: tag, feed: { ...u.feed!, conc: { ...u.feed!.conc, ...q.set } } } : u.id === unitId ? { ...u, aims: { ...u.aims, [kind]: { ...aim, by: n.id } } } : u)), streams: f.streams.map((s) => (s.from?.unit === n.id ? { ...s, name: tag } : s)) }
+    })
   }
   /** Target of an acid or alkali feed. */
   const withGoal = (f: Flowsheet, id: string, g: Feed['goal']): Flowsheet => ({ ...f, units: f.units.map((u) => { if (u.id !== id || !u.feed) return u; const { goal: _, ...feed } = u.feed; return { ...u, feed: g ? { ...feed, goal: g } : feed } }) })
@@ -701,7 +720,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     h: Math.round(Math.max(CANVAS_H, ...vs.units.map((u) => u.y + UH + 400), (view?.clientHeight ?? 0) / zoom + (vs.units.length ? Math.min(...vs.units.map((u) => u.y)) : 0))),
   }
   const counts = useMemo(() => { const c: Record<string, number> = {}; for (const u of doc.units) if (u.sheet) c[u.sheet] = (c[u.sheet] ?? 0) + 1; return c }, [doc.units])
-  const allChecks = useMemo((): typeof result.checks => (result.checks && [...offGoal(doc, result).map(({ u, s, gl, now }) => ({ unit: u.id, kind: 'check' as const, adjust: true, text: `${u.name}: ${s.name} ${now < -1e-6 ? 'has alkali left over' : `is at ${num(now)} g/L free acid`}, the target is ${num(gl)} g/L.` })), ...result.checks]), [doc, result])
+  const allChecks = useMemo((): typeof result.checks => (result.checks && [...doc.units.filter((u) => u.aims && isLeachTank(u)).flatMap((u) => { const st = aimStates(doc, result, u); return AIM_KINDS.flatMap((k) => (st[k] && !st[k]!.ok ? [{ unit: u.id, kind: 'check' as const, text: `${u.name}: ${{ solids: 'the solids at the start', ion: 'total chloride or sulfate', acid: 'the free acid', ox: 'the H2O2' }[k]} cannot be held. ${st[k]!.text ?? ''}` }] : [])) }), ...offGoal(doc, result).map(({ u, s, gl, now }) => ({ unit: u.id, kind: 'check' as const, adjust: true, text: `${u.name}: ${s.name} ${now < -1e-6 ? 'has alkali left over' : `is at ${num(now)} g/L free acid`}, the target is ${num(gl)} g/L.` })), ...result.checks]), [doc, result])
   const here = onSheet && only, checks = here ? allChecks?.filter((c) => !c.unit || doc.units.find((u) => u.id === c.unit)?.sheet === sheet) : allChecks
   const canUndo = hist.current.past.length > 0, canRedo = hist.current.future.length > 0
   const tool = 'h-7 rounded-md px-1.5 hover:bg-white/10 disabled:opacity-35 disabled:hover:bg-transparent'
@@ -1030,13 +1049,14 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           ) : selUnit ? <>{sheets.length > 0 && <div className="mb-3"><SendTo small sheets={sheets} at={selUnit.sheet ?? ''} onSend={(to) => sendTo([selUnit.id], to)} /></div>}{v2 && <Leftovers list={unusedComponents(fs)} onRemove={(l) => update((f) => syncComponents(f, f.components.filter((c) => !l.includes(c))))} />}{(
             selUnit.type === 'feed' || selUnit.type === 'product' ? (
               <TerminalPanel
-                goal={v2 && selUnit.type === 'feed' ? <FlowGoal key={`${selUnit.id}g`} unit={selUnit} fs={doc} result={result} fmt={fmt} onGoal={(g) => setGoal(selUnit.id, g)} onAdjust={(g) => adjust(selUnit.id, g)} /> : undefined}
+                held={v2 && selUnit.type === 'feed' ? <HeldFlow fs={doc} feed={selUnit} onOpen={(uid) => setSel({ kind: 'unit', id: uid })} onFree={(uid, k) => setAims(uid, (a) => { const { [k]: _, ...rest } = a; return rest })} /> : undefined}
+                goal={v2 && selUnit.type === 'feed' && !heldBy(doc, selUnit.id) ? <FlowGoal key={`${selUnit.id}g`} unit={selUnit} fs={doc} result={result} fmt={fmt} onGoal={(g) => setGoal(selUnit.id, g)} onAdjust={(g) => adjust(selUnit.id, g)} /> : undefined}
                 v2={v2} dens={dens}
                 unit={selUnit}
                 components={fs.components}
                 streams={fs.streams}
                 result={result.streams}
-                onFeed={(feed, add) => update((f) => { const g = add ? withComponent(f, add) : f; return { ...g, units: g.units.map((x) => (x.id === selUnit.id ? { ...x, feed: { ...feed, conc: { ...x.feed?.conc, ...feed.conc } } } : x)) } })}
+                onFeed={(feed, add) => update((f) => { const g = [add ?? []].flat().reduce(withComponent, f); return { ...g, units: g.units.map((x) => (x.id === selUnit.id ? { ...x, feed: { ...feed, conc: { ...x.feed?.conc, ...feed.conc } } } : x)) } })}
                 onDrop={(c) => update((f) => dropFromFeed(f, selUnit.id, c))}
                 onMaterial={(m) => update((f) => withMaterial(f, selUnit.id, m, dens.aq))}
                 onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))}
@@ -1045,7 +1065,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
             ) : <UnitPanel
               unit={selUnit}
               components={fs.components}
-              body={v2 ? <>{selUnit.type.startsWith('sx_') && <UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} />}{selUnit.type === 'precip' && selUnit.equip !== 'cementation' && <div className="mb-3 flex flex-col"><FromPh key={`${selUnit.id}ph`} unit={selUnit} fs={doc} result={result} fmt={fmt} onApply={(par) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === selUnit.id ? { ...x, par: { ...x.par, ...par } } : x)) }))} /></div>}<UnitSettings key={selUnit.id} unit={selUnit} components={fs.components} fmt={fmt} onAdd={(c) => update((f) => withComponent(f, c))} onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))} />{!selUnit.type.startsWith('sx_') && <UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} />}</> : undefined}
+              body={v2 ? <>{selUnit.type.startsWith('sx_') && <UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} />}{selUnit.type === 'precip' && selUnit.equip !== 'cementation' && <div className="mb-3 flex flex-col"><FromPh key={`${selUnit.id}ph`} unit={selUnit} fs={doc} result={result} fmt={fmt} onApply={(par) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === selUnit.id ? { ...x, par: { ...x.par, ...par } } : x)) }))} /></div>}<UnitSettings key={selUnit.id} unit={selUnit} components={fs.components} fmt={fmt} leach={result.converged ? result.units?.[selUnit.id]?.leach : undefined} design={isLeachTank(selUnit) ? <LeachDesign unit={selUnit} fs={doc} result={result} fmt={fmt} full={full} onAims={(a) => setAims(selUnit.id, () => a)} onNew={(k, q, a) => addHolder(selUnit.id, k, q, a)} /> : undefined} onAdd={(c) => update((f) => withComponent(f, c))} onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))} />{!selUnit.type.startsWith('sx_') && <UnitResults fs={doc} unit={selUnit} result={result} components={fs.components} fmt={fmt} />}</> : undefined}
               onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))}
               inputs={<UnitInputs
                 key={selUnit.id}
@@ -1381,7 +1401,7 @@ function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onPlace, o
               <button type="button" aria-label={`Disconnect ${s.name}`} title="Disconnect; the block stays" onClick={() => onRemove(s.id)} className="h-5 w-5 shrink-0 rounded text-slate-400 hover:bg-white/10 hover:text-red-300">×</button>
             </div>
             <div className="flex items-center gap-2 text-slate-400">
-              {src?.type === 'feed' && !src.feed?.solids && src.feed?.gas === undefined ? <><span className="w-20"><NumIn label={`${src.name} flow ${U.flowUnit}`} value={r6(U.flowOut(src.feed?.flow ?? 0))} onChange={(v) => onFlow(src.id, U.flowIn(v))} /></span><span>{U.flowUnit}</span></> : <span className="font-mono">{flows[s.id] ? amount([flows[s.id]]) : ''}</span>}
+              {src?.type === 'feed' && !src.feed?.solids && src.feed?.gas === undefined && !heldBy(fs, src.id) ? <><span className="w-20"><NumIn label={`${src.name} flow ${U.flowUnit}`} value={r6(U.flowOut(src.feed?.flow ?? 0))} onChange={(v) => onFlow(src.id, U.flowIn(v))} /></span><span>{U.flowUnit}</span></> : <span className="font-mono">{flows[s.id] ? amount([flows[s.id]]) : ''}</span>}
               {list.length > 1 && (
                 <select aria-label={`Connection point of ${s.name}`} value={s.inlet !== undefined && list.some((q) => q.n === s.inlet) ? s.inlet : ''} onChange={(e) => onInlet(s.id, e.target.value === '' ? undefined : Number(e.target.value))} className={`${field} ml-auto !w-36`}>
                   <option value="">Auto: {nameOf(at[s.id])}</option>
@@ -1482,16 +1502,16 @@ function FeedFields({ feed: f, components, onChange }: { feed: Feed; components:
   )
 }
 
-function TerminalPanel({ goal, v2, dens, unit, components, streams, result, onFeed, onDrop, onMaterial, onChange, onDelete }: {
-  goal?: React.ReactNode; v2: boolean; dens: typeof DENS
+function TerminalPanel({ goal, held, v2, dens, unit, components, streams, result, onFeed, onDrop, onMaterial, onChange, onDelete }: {
+  goal?: React.ReactNode; held?: React.ReactNode; v2: boolean; dens: typeof DENS
   unit: Unit; components: string[]; streams: Stream[]; result: Record<string, StreamResult>
-  onFeed: (f: Feed, add?: string) => void; onDrop: (c: string) => void; onMaterial: (m: Material) => void
+  onFeed: (f: Feed, add?: string | string[]) => void; onDrop: (c: string) => void; onMaterial: (m: Material) => void
   onChange: (u: Unit) => void; onDelete: () => void
 }) {
   const isFeed = unit.type === 'feed'
   const setPar = (k: string, v?: number, feed?: Feed) => { const { [k]: _, ...rest } = unit.par ?? {}; onChange({ ...unit, ...(feed ? { feed } : {}), par: v === undefined ? rest : { ...rest, [k]: v } }) }
   /** A new tonnage of a moist solid brings its moisture along. */
-  const feedWith = (f: Feed, add?: string) => {
+  const feedWith = (f: Feed, add?: string | string[]) => {
     const was = unit.feed, wet = was?.solids ? moistureOf(was, dens.aq) : unit.par?.moist ?? 0
     onFeed(wet > 0 && f.solids && f.solids !== was?.solids && f.flow === (was?.flow ?? 0) && SOLID_FEEDS.includes(unit.equip ?? '') && (was?.solids || !was?.flow) ? withMoisture(f, wet, dens.aq) : f, add)
   }
@@ -1521,6 +1541,7 @@ function TerminalPanel({ goal, v2, dens, unit, components, streams, result, onFe
       {isFeed ? (
         <>
           <p className="text-xs leading-relaxed text-slate-500">A stream entering the plant. Drag from its outlet dot to the unit it feeds.</p>
+          {held}
           {v2 && <FeedSupply key={`${unit.id}s`} unit={unit} dens={dens} num={num} onMaterial={onMaterial} onFeed={onFeed} onPar={setPar} />}
           {v2 ? <FeedPhases key={unit.id} sol={dens.sol} feed={unit.feed ?? { flow: 0, conc: {} }} equip={unit.equip} components={components} fmt={{ num, U }} onChange={feedWith} onDrop={onDrop} /> : <FeedFields feed={unit.feed ?? { flow: 0, conc: {}, addMass: {} }} components={components} onChange={(feed) => onChange({ ...unit, feed })} />}
           {goal}

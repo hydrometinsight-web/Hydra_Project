@@ -64,12 +64,12 @@ const blackMass = () => build(['Ni', 'Co', 'Mn', 'Li', 'Cu', 'Al', 'H2SO4'], [
 ])
 
 /** Silver from solar cells: chloride leach, filtration and cementation. */
-const solarSilver = () => build(['Ag', 'Al', 'HCl'], [
+const solarSilver = () => build(['Ag', 'Al', 'HCl', 'H2O2'], [
   ['cells', 'feed_bigbag', 'Crushed cells', 20, 40, { solids: 0.1, grade: { Ag: 0.5, Al: 8 }, conc: {} }],
   ['hcl', 'reagent', 'HCl 37%', 20, 150, { flow: 0.12, conc: { HCl: 437 } }],
-  ['ox', 'reagent', 'H2O2 30%', 20, 260, { flow: 0.03, conc: {} }],
+  ['ox', 'reagent', 'H2O2 30%', 20, 260, { flow: 0.03, conc: { H2O2: 333 } }],
   ['wat', 'water', 'Process water', 20, 370, { flow: 0.75, conc: {} }],
-  ['leach', 'agitated_leach', 'Leaching', 320, 180, { 'ext:Ag': 95, 'ext:Al': 98, tout: 60 }],
+  ['leach', 'agitated_leach', 'Leaching', 320, 180, { 'ext:Ag': 95, 'ext:Al': 98, 'rx:H2O2': 100, tout: 60 }],
   ['w', 'water', 'Wash water', 320, 390, { flow: 0.1, conc: {} }],
   ['f1', 'filter_press', 'Residue filter', 600, 180, { moist: 35, wash: 85 }],
   ['si', 'residue', 'Silicon residue', 880, 380],

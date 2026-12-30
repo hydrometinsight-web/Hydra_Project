@@ -169,6 +169,10 @@ export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
     crud: [MOIST(40, 'Moisture of the solids')],
   }
   if (/^(conc|magsep)$/.test(u.type)) return [...by[u.type]!, SGC]
+  if (u.type === 'leach' && !/^(heap_leach|vat_leach|isr)$/.test(e)) return [...by.leach!, SGOUT,
+    { k: 'rl', label: 'SG of the leach liquor', unit: 't/m³', min: 0.8, max: 2, hint: 'Used for % solids at the start. Leave empty for the project value.' },
+    { k: 'tau', label: 'Residence time', unit: 'h', min: 0, max: 1000, hint: 'Gives the size of the tank. Leave empty to leave it out.' },
+    { k: 'nt', label: 'Tanks in a row', unit: '', d: 1, min: 1, max: 20, hint: 'They share the residence time.' }, pct('fill', 'Filled to', 80, { min: 10, hint: 'Pulp as a share of the tank volume.' })]
   if (/^(leach|cil|precip|crystal|thermal)$/.test(u.type)) return [...by[u.type]!, SGOUT]
   if (by[u.type]) return by[u.type]!
   if (e === 'pump' || e === 'blower') return [{ k: 'kw', label: 'Power drawn', unit: 'kW', max: 1e5, hint: 'Leave empty to leave it out of the power total.' }]
