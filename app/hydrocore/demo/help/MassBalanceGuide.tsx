@@ -19,6 +19,7 @@ export default function MassBalanceGuide() {
           <>Click equipment in the list on the left to place it. Drag from an outlet dot to the next unit to connect them.</>,
           <>Right-click a <B>feed</B>, enter its flow, and add the metals, reagents and ions it brings. The balance follows each one from there.</>,
           <>Right-click each <B>unit</B> and enter what you know: extraction, % solids, cake moisture. Orange values are starting values that nobody has confirmed yet.</>,
+          <>The panel with inputs is a column on the right. Drag its title to let it float; drop it at the right edge to dock it again.</>,
           <>Read the stream table at the bottom. The top bar says whether the balance closes.</>,
         ]} />
       </Sec>

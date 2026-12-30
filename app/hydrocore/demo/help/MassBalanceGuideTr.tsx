@@ -20,6 +20,7 @@ export default function MassBalanceGuideTr() {
           <>Soldaki listeden ekipmana tıkla, çizime yerleşir. Bağlamak için çıkış noktasından sonraki üniteye sürükle.</>,
           <>Bir <B>beslemeye</B> sağ tıkla, debisini gir ve getirdiği metal, reaktif ve iyonları ekle. Denge her birini oradan itibaren izler.</>,
           <>Her <B>üniteye</B> sağ tıkla ve bildiklerini gir: çözünme verimi, % katı, kek nemi. Turuncu değerler, henüz kimsenin onaylamadığı başlangıç değerleridir.</>,
+          <>Girdi paneli sağda bir sütundur. Başlığından sürüklersen yüzer; sağ kenara bırakırsan yeniden sütun olur.</>,
           <>Alttaki akım tablosunu oku. Üst çubuk dengenin kapanıp kapanmadığını söyler.</>,
         ]} />
       </Sec>

@@ -17,6 +17,7 @@ import { DENS, recyclesOf } from '@/lib/hydrocore/balance'
 import { MATERIALS, PACKS, SOLID_FEEDS, moistureOf, perDay, withMoisture, withPacks, type Material } from '@/lib/hydrocore/materials'
 import { toolVersion } from '@/lib/hydrocore/tools'
 import HowTo from '../../help/HowTo'
+import { useSidePanel } from './useSidePanel'
 import EquipmentGuide, { openEquipment, type EquipHost } from '../../help/EquipmentGuide'
 import { LangSwitch, useLang } from '../../help/lang'
 import { addExample, exampleOf, fitsIn, searchGuide } from '@/lib/hydrocore/equipGuide'
@@ -159,7 +160,10 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   // Units selected together, by Shift+click or a frame; empty when one thing or nothing is selected
   const [group, setGroup] = useState<string[]>([]), [frame, setFrame] = useState<{ x0: number; y0: number; x: number; y: number } | null>(null)
   const [comparing, setComparing] = useState(false)
-  const [panel, setPanel] = useState<{ kind: 'item' | 'project' | 'group'; x: number; y: number } | null>(null)
+  const [panel, setPanel] = useState<{ kind: 'item' | 'project' | 'group' } | null>(null)
+  const side = useSidePanel()
+  /** The panel stays open while you work and shows what is selected. */
+  const keepPanel = () => setPanel((p) => p && { kind: 'item' })
   const recycles = useMemo(() => recyclesOf(fs), [fs])
   /** Puts a tank or a bleed into a stream; the rest of the line goes on to where it went. */
   function intoStream(sid: string, equip: 'storage_tank' | 'splitter') {
@@ -182,10 +186,10 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     }
     update((f) => ({ ...f, units: [...f.units, ...add], streams: [...f.streams.map((q) => (q.id === sid ? { ...plain, to: u.id } : q)), ...streams] }))
     setGroup([]); setSel({ kind: 'unit', id: u.id })
-    if (tank) setPanel({ kind: 'item', x: window.innerWidth - 400, y: 90 })
+    if (tank) setPanel({ kind: 'item' })
   }
   const selStreamId = (id: string) => { setGroup([]); setSel({ kind: 'stream', id }) }
-  const openPanel = (e: { clientX: number; clientY: number }, kind: 'item' | 'project' | 'group' = 'item') => setPanel({ kind, x: e.clientX, y: e.clientY })
+  const openPanel = (kind: 'item' | 'project' | 'group' = 'item') => setPanel({ kind })
   const boxRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   // After a zoom the point (px, py) of the flowsheet is put back at (cx, cy) on the screen
@@ -317,7 +321,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     h.last = to; h.key = null
     setDoc(to); redraw((n) => n + 1)
     setGroup((g) => (g.every((id) => to.units.some((x) => x.id === id)) ? g : []))
-    if (sel && !(sel.kind === 'unit' ? to.units : to.streams).some((x) => x.id === sel.id)) { setSel(null); setPanel(null) }
+    if (sel && !(sel.kind === 'unit' ? to.units : to.streams).some((x) => x.id === sel.id)) { setSel(null); keepPanel() }
   }
 
   /** Units to act on: the group, or the one that is selected. */
@@ -343,7 +347,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     })
     const streams = c.streams.map((s): Stream => ({ ...s, id: newId('s'), from: { unit: ids[s.from!.unit], port: s.from!.port }, to: ids[s.to!] }))
     update((f) => ({ ...f, units: [...f.units, ...units], streams: [...f.streams, ...streams] }))
-    setSel({ kind: 'unit', id: units[0].id }); setGroup(units.length > 1 ? units.map((u) => u.id) : []); setPanel(null)
+    setSel({ kind: 'unit', id: units[0].id }); setGroup(units.length > 1 ? units.map((u) => u.id) : []); keepPanel()
   }
 
   const toSvg = (e: { clientX: number; clientY: number }) => {
@@ -377,7 +381,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     if (!u) return
     if ((onSheet || sheet === OVERVIEW) && u.sheet && u.sheet !== sheet) setSheet(u.sheet)
     setSel({ kind: 'unit', id: uid }); setGroup([]); setGoTo(uid)
-    setPanel(open ? { kind: 'item', x: window.innerWidth - 400, y: 90 } : null)
+    if (open) setPanel({ kind: 'item' }); else keepPanel()
   }
   useEffect(() => {
     const u = goTo ? vs.units.find((x) => x.id === goTo) : undefined, box = boxRef.current
@@ -387,7 +391,17 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     if (z !== zoom) setZoom(z)
     requestAnimationFrame(() => box.scrollTo({ left: Math.max(0, (u.x + UW / 2 - ox) * z - box.clientWidth / 3), top: Math.max(0, (u.y + UH / 2) * z - box.clientHeight / 2) }))
   }, [goTo, vs]) // eslint-disable-line react-hooks/exhaustive-deps
-  const openSheet = (id: string) => { setSheet(id); setSel(null); setGroup([]); setPanel(null) }
+  // What is clicked takes the place of the project settings or of a group that is gone
+  useEffect(() => { setPanel((p) => (p && ((p.kind === 'project' && sel) || (p.kind === 'group' && group.length < 2)) ? { kind: 'item' } : p)) }, [sel, group])
+  // The drawing gets narrower when the column opens: keep the selected unit in view
+  const docked = !!panel && side.docked
+  useEffect(() => {
+    const u = docked && sel?.kind === 'unit' ? vs.units.find((x) => x.id === sel.id) : undefined, box = boxRef.current
+    if (!u || !box) return
+    const right = (u.x + UW + 40 - ox) * zoom
+    if (right > box.scrollLeft + box.clientWidth) box.scrollTo({ left: right - box.clientWidth })
+  }, [docked]) // eslint-disable-line react-hooks/exhaustive-deps
+  const openSheet = (id: string) => { setSheet(id); setSel(null); setGroup([]); keepPanel() }
   /** Selects a stream from a list; a sheet where it is drawn opens when it is not on this one. */
   function pickStream(id: string) {
     const s = doc.streams.find((q) => q.id === id), at = doc.units.find((u) => u.id === (s?.from?.unit ?? s?.to))
@@ -415,7 +429,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
   function useExample(id: string) {
     const q = addExample(fs, id, newId)
     if (sheet === OVERVIEW) setSheet(WHOLE)
-    update(() => q.fs); setGroup(q.units); setSel({ kind: 'unit', id: q.units[0] }); setPanel(null); setGuide(null); setFitNext(true)
+    update(() => q.fs); setGroup(q.units); setSel({ kind: 'unit', id: q.units[0] }); keepPanel(); setGuide(null); setFitNext(true)
   }
   const whyNot = (id: string) => (fs.units.length + 12 > MAX_UNITS ? (guideTr ? 'Bu akım şeması dolu.' : 'This flowsheet is full.') : fitsIn(fs, id) ? '' : guideTr ? `Örnek, bu akım şemasında izlenmeyen ${exampleOf(id).c.filter((c) => !fs.components.includes(c)).join(', ')} bileşenini içeriyor; bu yüzden ayrı proje olarak açılır.` : `The example follows ${exampleOf(id).c.filter((c) => !fs.components.includes(c)).join(', ')}, which this flowsheet does not, so it opens on its own.`)
   // The guide in the other tab adds examples through this
@@ -466,7 +480,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
       return null
     }
     if (sheet === OVERVIEW) setSheet(WHOLE)
-    update(() => q.fs); setGroup(q.units); setSel({ kind: 'unit', id: q.units[0] }); setPanel(null); setCircuit(false)
+    update(() => q.fs); setGroup(q.units); setSel({ kind: 'unit', id: q.units[0] }); keepPanel(); setCircuit(false)
     setFitNext(true)
     return null
   }
@@ -526,7 +540,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     if (ids.length) update((f) => ({ ...f, units: f.units.filter((u) => !ids.includes(u.id)), streams: f.streams.filter((s) => !(s.from && ids.includes(s.from.unit)) && !(s.to && ids.includes(s.to))) }))
     else update((f) => ({ ...f, streams: f.streams.filter((s) => s.id !== sel!.id) }))
     setSel(null); setGroup([])
-    setPanel(null)
+    keepPanel()
   }
 
   const real = onSheet ? fs.units.filter((u) => u.sheet === sheet) : fs.units // units drawn here, without the tags of other sheets
@@ -540,7 +554,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         if (key === 'z') { e.preventDefault(); step(e.shiftKey ? 'future' : 'past') }
         else if (key === 'y') { e.preventDefault(); step('future') }
         else if (key === 'd' && chosen().length) { e.preventDefault(); paste(copyOf(chosen())) }
-        else if (key === 'a' && real.length) { e.preventDefault(); setGroup(real.map((x) => x.id)); setSel({ kind: 'unit', id: real[0].id }); setPanel(null) }
+        else if (key === 'a' && real.length) { e.preventDefault(); setGroup(real.map((x) => x.id)); setSel({ kind: 'unit', id: real[0].id }); keepPanel() }
         else if (key === 'c' && chosen().length && !window.getSelection()?.toString()) { e.preventDefault(); clip.current = structuredClone(copyOf(chosen())) }
         else if (key === 'v' && clip.current) { e.preventDefault(); paste(clip.current) }
         return
@@ -581,7 +595,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     const bg = e.target === svgRef.current || !!(e.target as Element).getAttribute('data-bg')
     if (!(e.button === 1 || (e.button === 0 && (space || bg)))) return
     if (e.button === 0 && bg && !space) {
-      setPanel(null)
+      keepPanel()
       if (e.shiftKey) {
         const p = toSvg(e)
         e.preventDefault(); e.stopPropagation()
@@ -700,7 +714,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           {fs.streams.length === 0 ? 'No streams yet' : !balanced ? 'Balance not closed' : result.assumed?.length ? `Closes, ${result.assumed.length} unit${result.assumed.length === 1 ? '' : 's'} on starting values` : 'Balance closes'}
         </span>
         <button type="button" title="Create a PFD from this flowsheet, with a stream table linked to this mass balance" onClick={() => { void makePfd() }} className="hidden h-8 shrink-0 rounded-md px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10 lg:block">Make PFD</button>
-        <button type="button" onClick={(e) => { setSel(null); openPanel({ clientX: e.clientX - 340, clientY: e.clientY + 20 }, 'project') }} className="h-8 shrink-0 rounded-md px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10">Project settings</button>
+        <button type="button" onClick={() => { setSel(null); openPanel('project') }} className="h-8 shrink-0 rounded-md px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10">Project settings</button>
       </AppBar>
 
       {!v2 && fs.streams.length > 0 && (
@@ -711,7 +725,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
       )}
       {comparing && upgraded && <Compare streams={fs.streams} components={fs.components} before={result} after={solveBalance(upgraded)} fmt={fmt} onClose={() => setComparing(false)} onSwitch={() => { update(() => upgraded); setComparing(false) }} />}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[250px_1fr]">
+      <div className={`grid min-h-0 flex-1 grid-cols-1 ${panel && side.docked ? 'lg:grid-cols-[250px_minmax(0,1fr)_360px]' : 'lg:grid-cols-[250px_1fr]'}`}>
         {/* Palette */}
         <EquipmentPalette onAdd={addUnit} onCircuit={v2 ? () => setCircuit(true) : undefined} />
 
@@ -735,7 +749,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                   </dl>
                 </div>
               )}
-              {group.length > 1 && <button type="button" onClick={(e) => openPanel(e, 'group')} className="h-7 rounded-md bg-[#93D419] px-2 font-bold text-[#0b1220] hover:brightness-110">Move {group.length} units to a sheet…</button>}
+              {group.length > 1 && <button type="button" onClick={(e) => openPanel('group')} className="h-7 rounded-md bg-[#93D419] px-2 font-bold text-[#0b1220] hover:brightness-110">Move {group.length} units to a sheet…</button>}
               {(Object.keys(PHASES) as Phase[]).filter((p) => vs.streams.some((x) => phases[x.id] === p)).map((p) => (
                 <span key={p} className="flex items-center gap-1.5 px-1.5 text-slate-400"><svg aria-hidden="true" width="16" height="4"><path d="M0 2H16" style={{ stroke: PHASES[p].css }} strokeWidth="3" strokeDasharray={p === 'gas' ? '6 4' : undefined} /></svg>{PHASES[p].label}</span>
               ))}
@@ -752,8 +766,8 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }}
               onPointerCancel={() => { pan.current = null; setPanning(false); setDrag(null); setFrame(null) }}
               // Pressing a unit hands the pointer to the canvas, so its double click arrives here
-              onDoubleClick={(e) => { if (sel) openPanel(e) }}
-              onContextMenu={(e) => { e.preventDefault(); setSel(null); openPanel(e, 'project') }}
+              onDoubleClick={(e) => { if (sel) openPanel() }}
+              onContextMenu={(e) => { e.preventDefault(); setSel(null); openPanel('project') }}
               role="img"
               aria-label="Flowsheet canvas"
             >
@@ -785,8 +799,8 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                   <g
                     key={part + s.id}
                     onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); selStreamId(s.id) }}
-                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); selStreamId(s.id); openPanel(e) }}
-                    onDoubleClick={(e) => { selStreamId(s.id); openPanel(e) }}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); selStreamId(s.id); openPanel() }}
+                    onDoubleClick={(e) => { selStreamId(s.id); openPanel() }}
                     className="cursor-pointer"
                     {...(part === 'line' ? { 'data-stream': s.id } : {})}
                   >
@@ -830,15 +844,15 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                   <g key={u.id}>
                     <g
                       className="cursor-grab"
-                      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(null); if (group.length > 1 && group.includes(u.id)) { openPanel(e, 'group'); return } setGroup([]); setSel({ kind: 'unit', id: u.id }); openPanel(e) }}
-                      onDoubleClick={(e) => { setSel({ kind: 'unit', id: u.id }); openPanel(e) }}
+                      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(null); if (group.length > 1 && group.includes(u.id)) { openPanel('group'); return } setGroup([]); setSel({ kind: 'unit', id: u.id }); openPanel() }}
+                      onDoubleClick={(e) => { setSel({ kind: 'unit', id: u.id }); openPanel() }}
                       onPointerDown={(e) => {
                         if (e.button !== 0) return
                         e.stopPropagation()
                         const p = toSvg(e)
                         if (e.shiftKey) {
                           const now = chosen(), next = now.includes(u.id) ? now.filter((x) => x !== u.id) : [...now, u.id]
-                          setGroup(next.length > 1 ? next : []); setSel(next.length ? { kind: 'unit', id: next[next.length - 1] } : null); setPanel(null)
+                          setGroup(next.length > 1 ? next : []); setSel(next.length ? { kind: 'unit', id: next[next.length - 1] } : null); keepPanel()
                           return
                         }
                         if (!group.includes(u.id)) setGroup([])
@@ -943,9 +957,9 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               {onSheet && tab !== 'loops' && <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} className="accent-[#93D419]" />This sheet only</label>}
             </div>
             {tab === 'loops' && v2 ? (
-              <Recycles list={recycles} fs={fs} result={result} fmt={fmt} full={fs.units.length + 2 > MAX_UNITS} nameOf={(uid) => unitById[uid]?.name} onOpen={(e, sid) => { pickStream(sid); openPanel(e) }} onTank={(sid) => intoStream(sid, 'storage_tank')} onBleed={(sid) => intoStream(sid, 'splitter')} />
+              <Recycles list={recycles} fs={fs} result={result} fmt={fmt} full={fs.units.length + 2 > MAX_UNITS} nameOf={(uid) => unitById[uid]?.name} onOpen={(e, sid) => { pickStream(sid); openPanel() }} onTank={(sid) => intoStream(sid, 'storage_tank')} onBleed={(sid) => intoStream(sid, 'splitter')} />
             ) : tab === 'table' ? (
-              v2 ? <PhaseTable only={here ? vs.streams.map((s) => s.id) : undefined} fs={fs} result={result} phases={phases} dens={dens} fmt={fmt} selected={sel?.kind === 'stream' ? sel.id : undefined} onSelect={pickStream} onOpen={(e, sid) => { pickStream(sid); openPanel(e) }} nameOf={(uid) => unitById[uid]?.name} />
+              v2 ? <PhaseTable only={here ? vs.streams.map((s) => s.id) : undefined} fs={fs} result={result} phases={phases} dens={dens} fmt={fmt} selected={sel?.kind === 'stream' ? sel.id : undefined} onSelect={pickStream} onOpen={(e, sid) => { pickStream(sid); openPanel() }} nameOf={(uid) => unitById[uid]?.name} />
               : <table className="w-full border-collapse font-mono text-xs">
                 <thead>
                   <tr className="text-left text-slate-500">
@@ -963,7 +977,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                     const r = result.streams[s.id]
                     const on = sel?.kind === 'stream' && sel.id === s.id
                     return (
-                      <tr key={s.id} onClick={() => selStreamId(s.id)} onContextMenu={(e) => { e.preventDefault(); selStreamId(s.id); openPanel(e) }} onDoubleClick={(e) => { selStreamId(s.id); openPanel(e) }} className={`cursor-pointer border-t border-[#1f2b45] ${on ? 'bg-white/5' : 'hover:bg-white/[.03]'}`}>
+                      <tr key={s.id} onClick={() => selStreamId(s.id)} onContextMenu={(e) => { e.preventDefault(); selStreamId(s.id); openPanel() }} onDoubleClick={(e) => { selStreamId(s.id); openPanel() }} className={`cursor-pointer border-t border-[#1f2b45] ${on ? 'bg-white/5' : 'hover:bg-white/[.03]'}`}>
                         <td className="px-2 py-1.5 text-slate-400">{i + 1}</td>
                         <td className="px-2 py-1.5 text-white"><span title={PHASES[phases[s.id]].label} className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-[-1px]" style={{ background: PHASES[phases[s.id]].css }} />{s.name}</td>
                         <td className="px-2 py-1.5 text-slate-400">{s.from ? unitById[s.from.unit]?.name : 'Feed'} → {s.to ? unitById[s.to]?.name : 'Product'}</td>
@@ -994,43 +1008,26 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
             )}
           </div>
         </section>
-
-      </div>
-      {guide !== null && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setGuide(null) }}>
-          <div role="dialog" aria-modal="true" aria-label="Equipment guide" onKeyDown={(e) => e.stopPropagation()} className="flex h-[min(860px,92vh)] w-[1040px] max-w-full flex-col overflow-hidden rounded-xl border border-[#2a3a5c] bg-[#0f1a2e] shadow-2xl shadow-black/50">
-            <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1f2b45] pl-4 pr-2"><h2 className="text-base font-bold text-white">{guideTr ? 'Ekipman kılavuzu' : 'Equipment guide'}</h2><LangSwitch className="ml-auto mr-2" /><button type="button" aria-label="Close" onClick={() => setGuide(null)} className="flex h-8 w-8 items-center justify-center rounded-md text-lg text-slate-400 hover:bg-white/10 hover:text-white">×</button></div>
-            <EquipmentGuide key={guide} start={guide} onAdd={v2 ? useExample : undefined} whyNot={whyNot} />
-          </div>
-        </div>
-      )}
-      {circuit && <SxCircuitDialog
-        metals={fs.components.filter(isMetal)}
-        sources={[
-          ...fs.streams.filter((s) => s.from && phases[s.id] === 'aqueous' && (!s.to || unitById[s.to]?.type === 'product')).map((s) => ({ key: `${s.from!.unit}:${s.from!.port}`, unit: s.from!.unit, port: s.from!.port, label: `${s.name}, from ${unitById[s.from!.unit]?.name}`, flow: result.streams[s.id]?.flow, holds: fs.components.filter((c) => (result.streams[s.id]?.mass[c] ?? 0) > 0) })),
-          ...fs.units.flatMap((u) => (u.type === 'product' ? [] : UNIT_TYPES[u.type].outlets.flatMap((o, port) => (fs.streams.some((s) => s.from?.unit === u.id && s.from.port === port) || /organic|cake|vapour|gas|solids/i.test(o) ? [] : [{ key: `${u.id}:${port}`, unit: u.id, port, label: `${o}, from ${u.name}` }])))),
-        ]}
-        ownSheet={sheets.length > 0} onAdd={addCircuit} onClose={() => setCircuit(false)} />}
-      {panel && (panel.kind === 'project' || panel.kind === 'group' || selUnit || selStream) && (
-        <div
-          role="dialog"
+        {panel && (
+        <aside
           aria-label={panel.kind === 'project' ? 'Project settings' : panel.kind === 'group' ? 'Selected units' : 'Properties'}
-          className="fixed z-50 w-[360px] overflow-y-auto rounded-xl border border-[#2a3a5c] bg-[#0f1a2e] p-4 shadow-2xl shadow-black/50"
-          style={{
-            left: Math.max(8, Math.min(panel.x + 14, (typeof window !== 'undefined' ? window.innerWidth : 1600) - 372)),
-            top: Math.max(64, Math.min(panel.y - 20, (typeof window !== 'undefined' ? window.innerHeight : 900) - 480)),
-            maxHeight: 'min(72vh, 620px)',
-            scrollbarColor: '#1f2b45 #0f1a2e',
-            scrollbarWidth: 'thin',
-          }}
+          className={`fixed z-50 flex w-[360px] flex-col bg-[#0f1a2e] ${side.docked ? 'inset-y-0 right-0 border-l border-[#1f2b45] lg:static lg:z-auto lg:min-h-0 lg:w-auto' : 'rounded-xl border border-[#2a3a5c] shadow-2xl shadow-black/50'}`}
+          style={side.docked ? undefined : { left: side.x, top: side.y, maxHeight: `min(780px, calc(100vh - ${side.y + 12}px))` }}
           onContextMenu={(e) => e.preventDefault()}
         >
-          <button type="button" aria-label="Close" onClick={() => setPanel(null)} className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white">×</button>
+          <div {...side.grip} title="Drag to move. Drop it at the right edge to dock it." className={`flex h-11 shrink-0 touch-none select-none items-center gap-1 border-b border-[#1f2b45] pl-4 pr-2 ${side.moving ? 'cursor-grabbing' : 'cursor-grab'}`}>
+            <h2 className="min-w-0 flex-1 truncate text-sm font-bold text-white">{panel.kind === 'project' ? 'Project settings' : panel.kind === 'group' ? `${group.length} units selected` : selUnit?.name ?? selStream?.name ?? 'Properties'}</h2>
+            <button type="button" onClick={side.toggle} aria-label={side.docked ? 'Float the panel' : 'Dock the panel to the right'} title={side.docked ? 'Float' : 'Dock to the right'} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">{side.docked ? <><path d="M8 4h12v12H8z" /><path d="M16 20H4V8" /></> : <><path d="M3 4h18v16H3z" /><path d="M15 4h6v16h-6z" fill="currentColor" /></>}</svg>
+            </button>
+            <button type="button" aria-label="Close" title="Close (Esc)" onClick={() => setPanel(null)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-lg text-slate-400 hover:bg-white/10 hover:text-white">×</button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4" style={{ scrollbarColor: '#1f2b45 #0f1a2e', scrollbarWidth: 'thin' }}>
           {panel.kind === 'project' ? (
             <>{v2 && <Leftovers list={unusedComponents(fs)} onRemove={(l) => update((f) => syncComponents(f, f.components.filter((c) => !l.includes(c))))} />}<ProjectPanel components={fs.components} onChange={(components) => update((f) => syncComponents(f, components))} info={fs.info} onInfo={(info) => update((f) => ({ ...f, info }))} dens={v2 ? dens : undefined} onDens={(d) => update((f) => ({ ...f, dens: d }))} /></>
           ) : panel.kind === 'group' ? (
-            <div className="flex flex-col gap-3"><h2 className="text-sm font-bold text-white">{group.length} units selected</h2><SendTo sheets={sheets} at={sheet} onSend={(to) => sendTo(group, to)} /></div>
-          ) : selUnit ? <><div className="mb-3 pr-8"><SendTo small sheets={sheets} at={selUnit.sheet ?? ''} onSend={(to) => sendTo([selUnit.id], to)} /></div>{v2 && <Leftovers list={unusedComponents(fs)} onRemove={(l) => update((f) => syncComponents(f, f.components.filter((c) => !l.includes(c))))} />}{(
+            <div className="flex flex-col gap-3"><SendTo sheets={sheets} at={sheet} onSend={(to) => sendTo(group, to)} /></div>
+          ) : selUnit ? <>{sheets.length > 0 && <div className="mb-3"><SendTo small sheets={sheets} at={selUnit.sheet ?? ''} onSend={(to) => sendTo([selUnit.id], to)} /></div>}{v2 && <Leftovers list={unusedComponents(fs)} onRemove={(l) => update((f) => syncComponents(f, f.components.filter((c) => !l.includes(c))))} />}{(
             selUnit.type === 'feed' || selUnit.type === 'product' ? (
               <TerminalPanel
                 goal={v2 && selUnit.type === 'feed' ? <FlowGoal key={`${selUnit.id}g`} unit={selUnit} fs={doc} result={result} fmt={fmt} onGoal={(g) => setGoal(selUnit.id, g)} onAdjust={(g) => adjust(selUnit.id, g)} /> : undefined}
@@ -1075,8 +1072,28 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
               onDelete={removeSelected}
             />
           ) : null}
+          {panel.kind === 'item' && !selUnit && !selStream && <p className="text-sm leading-relaxed text-slate-400">Click a unit or a stream to see its inputs and results here.</p>}
+          </div>
+        </aside>
+        )}
+        {panel && side.near && <div aria-hidden="true" className="pointer-events-none fixed inset-y-0 right-0 z-40 w-[360px] border-l-2 border-[#93D419] bg-[#93D419]/10" />}
+
+      </div>
+      {guide !== null && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setGuide(null) }}>
+          <div role="dialog" aria-modal="true" aria-label="Equipment guide" onKeyDown={(e) => e.stopPropagation()} className="flex h-[min(860px,92vh)] w-[1040px] max-w-full flex-col overflow-hidden rounded-xl border border-[#2a3a5c] bg-[#0f1a2e] shadow-2xl shadow-black/50">
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1f2b45] pl-4 pr-2"><h2 className="text-base font-bold text-white">{guideTr ? 'Ekipman kılavuzu' : 'Equipment guide'}</h2><LangSwitch className="ml-auto mr-2" /><button type="button" aria-label="Close" onClick={() => setGuide(null)} className="flex h-8 w-8 items-center justify-center rounded-md text-lg text-slate-400 hover:bg-white/10 hover:text-white">×</button></div>
+            <EquipmentGuide key={guide} start={guide} onAdd={v2 ? useExample : undefined} whyNot={whyNot} />
+          </div>
         </div>
       )}
+      {circuit && <SxCircuitDialog
+        metals={fs.components.filter(isMetal)}
+        sources={[
+          ...fs.streams.filter((s) => s.from && phases[s.id] === 'aqueous' && (!s.to || unitById[s.to]?.type === 'product')).map((s) => ({ key: `${s.from!.unit}:${s.from!.port}`, unit: s.from!.unit, port: s.from!.port, label: `${s.name}, from ${unitById[s.from!.unit]?.name}`, flow: result.streams[s.id]?.flow, holds: fs.components.filter((c) => (result.streams[s.id]?.mass[c] ?? 0) > 0) })),
+          ...fs.units.flatMap((u) => (u.type === 'product' ? [] : UNIT_TYPES[u.type].outlets.flatMap((o, port) => (fs.streams.some((s) => s.from?.unit === u.id && s.from.port === port) || /organic|cake|vapour|gas|solids/i.test(o) ? [] : [{ key: `${u.id}:${port}`, unit: u.id, port, label: `${o}, from ${u.name}` }])))),
+        ]}
+        ownSheet={sheets.length > 0} onAdd={addCircuit} onClose={() => setCircuit(false)} />}
       <p className="border-t border-[#1f2b45] px-4 py-2 text-center text-xs text-slate-500 lg:hidden">The flowsheet editor needs a wider screen. Open this project on a laptop or desktop to edit it.</p>
     </div>
   )
@@ -1533,7 +1550,6 @@ function ProjectPanel({ components, onChange, info: info0, onInfo, dens, onDens 
   const lbl = 'mb-1 block text-[11px] font-semibold text-slate-400'
   return (
     <div className="flex flex-col gap-4">
-      <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Project settings</span>
       <details open className="rounded-lg border border-[#1f2b45] p-3">
         <summary className="cursor-pointer text-sm font-semibold text-white">Project details</summary>
         <div className="mt-3 grid grid-cols-2 gap-2.5">
