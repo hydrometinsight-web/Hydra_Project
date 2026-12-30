@@ -1,5 +1,6 @@
 // How streams are drawn in a flowsheet: the phase that gives each line its colour, a path that goes
 // around the equipment, and a small jump where two lines cross.
+import { SOLID_FEEDS } from './materials'
 import { UNIT_TYPES, type Flowsheet, type Phase, type Stream, type Unit, type UnitType } from './flowsheet'
 
 export const PHASES: Record<Phase, { label: string; color: string; css: string }> = {
@@ -20,7 +21,7 @@ const OUT: Partial<Record<UnitType, Phase[]>> = {
 const RANK: Phase[] = ['solid', 'organic', 'aqueous', 'gas']
 
 function feedPhase(name: string, equip?: string): Phase {
-  if (equip === 'ore_feed') return 'solid'
+  if (SOLID_FEEDS.includes(equip ?? '')) return 'solid'
   if (equip === 'gas_feed') return 'gas'
   if (/organic|solvent|extractant|diluent|kerosene/i.test(name)) return 'organic'
   if (equip === 'feed' || !equip) {

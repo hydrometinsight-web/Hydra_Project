@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import { MAX_COMPONENTS, UNIT_TYPES, type BalanceResult, type Feed, type Flowsheet, type Stream, type StreamResult, type Unit } from '@/lib/hydrocore/flowsheet'
 import { PHASES } from '@/lib/hydrocore/flowLines'
+import { MATERIALS, PACKS, SOLID_FEEDS, moistureOf, perDay, withMoisture, withPacks, type Material } from '@/lib/hydrocore/materials'
 import type { Phase } from '@/lib/hydrocore/flowsheet'
 import { anionFor, ionBalance, solidsPct, DENS, type Check } from '@/lib/hydrocore/balance'
 import { REAGENTS, acidOf, assumedOf, isAcid, isAnion, isMetal, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
@@ -288,6 +289,49 @@ export function AddComponent({ have, all, onAdd, label = '+ Add metal, reagent o
   )
 }
 
+/** What a solid feed is made of, how it is delivered and how wet it is. */
+export function FeedSupply({ unit, dens, num, onMaterial, onFeed, onPar }: { unit: Unit; dens: typeof DENS; num: Fmt['num']; onMaterial: (m: Material) => void; onFeed: (f: Feed) => void; onPar: (k: string, v?: number, feed?: Feed) => void }) {
+  const f = unit.feed ?? { flow: 0, conc: {} }, solid = SOLID_FEEDS.includes(unit.equip ?? ''), pack = PACKS[unit.equip ?? ''], size = unit.par?.pack ?? pack?.size
+  if (!solid && !pack) return null
+  const same = (x: Material) => { const g = Object.entries(f.grade ?? {}).filter(([, v]) => v > 0); return g.length === Object.keys(x.grade).length && g.every(([c, v]) => x.grade[c] === v) }
+  const now = MATERIALS.find(same), changed = !now && Object.values(f.grade ?? {}).some((v) => v > 0), groups = Array.from(new Set(MATERIALS.map((x) => x.group)))
+  const rate = pack?.unit === 'm³' ? f.flow : ((f.solids ?? 0) + f.flow * dens.aq) * 1000, n = pack ? perDay(rate, size) : 0, moist = f.solids ? moistureOf(f, dens.aq) : unit.par?.moist ?? 0
+  const row = (label: React.ReactNode, input: React.ReactNode) => <label className="grid grid-cols-[1fr_96px] items-center gap-3 text-xs text-slate-300"><span>{label}</span>{input}</label>
+  return (
+    <div className={`${box} flex flex-col gap-2.5`}>
+      {solid && (
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-200">Material
+          <select value={now?.id ?? ''} onChange={(e) => { const x = MATERIALS.find((q) => q.id === e.target.value); if (x) onMaterial(x) }} className="h-9 w-full rounded-md border border-[#1f2b45] bg-[#0b1220] px-2.5 text-sm font-normal text-white focus:border-[#93D419] focus:outline-none">
+            <option value="">{changed ? 'Your own composition' : 'Choose, or enter your own below'}</option>
+            {groups.map((g) => <optgroup key={g} label={g}>{MATERIALS.filter((x) => x.group === g).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</optgroup>)}
+          </select>
+          {now && <span className="text-[11px] font-normal leading-relaxed text-slate-400">Round starting values. Replace them below with your own analysis.</span>}
+        </label>
+      )}
+      {pack && <>
+        {row(<>{pack.many}<span className="text-slate-500"> used in 24 h</span></>, <Opt label={`${pack.many} used in 24 h`} value={n > 0 ? r6(n) : undefined} start={0} onChange={(v) => onFeed(withPacks(f.solids || pack.unit === 'm³' ? f : withMoisture({ ...f, solids: 1 }, moist, dens.aq), v ?? 0, size, pack.unit, dens.aq))} />)}
+        {row(<>One {pack.one}<span className="text-slate-500">, {pack.unit}{solid && ' as weighed'}</span></>, <Opt label={`Size of one ${pack.one}`} value={unit.par?.pack} start={pack.size} min={0.001} onChange={(v) => onPar('pack', v, n > 0 ? withPacks(f, n, v ?? pack.size, pack.unit, dens.aq) : undefined)} />)}
+      </>}
+      {solid && row(<>Moisture<span className="text-slate-500">, % of the wet weight</span></>, <Opt label="Moisture %" value={moist > 0 ? r6(moist) : undefined} start={0} max={95} onChange={(v) => { if (!f.solids) onPar('moist', v); else { const g = withMoisture(f, v ?? 0, dens.aq); onFeed(pack ? withPacks(g, n, size, 'kg', dens.aq) : g) } }} />)}
+      {solid && rate > 0 && <p className="text-[11px] leading-relaxed text-slate-400">{num(rate)} kg/h as delivered, {num((f.solids ?? 0) * 1000)} kg/h dry.</p>}
+    </div>
+  )
+}
+
+/** How many bags, drums, trucks or tankers a product fills in 24 hours. */
+export function ProductPacks({ unit, list, dens, num, onPar }: { unit: Unit; list: StreamResult[]; dens: typeof DENS; num: Fmt['num']; onPar: (k: string, v?: number) => void }) {
+  const pack = PACKS[unit.equip ?? '']
+  if (!pack) return null
+  const size = unit.par?.pack ?? pack.size, sum = (g: (p: NonNullable<StreamResult['ph']>) => number) => list.reduce((t, s) => t + (s.ph ? g(s.ph) : 0), 0)
+  const n = perDay(pack.unit === 'm³' ? sum((p) => p.aq + p.org) : sum((p) => p.sol + (p.aq * dens.aq + p.org * dens.org) * 1000), size)
+  return (
+    <div className={`${box} flex flex-col gap-2.5`}>
+      <div className="flex items-baseline justify-between text-xs text-slate-300"><span>{pack.many} filled in 24 h</span><span className="font-mono text-sm font-semibold text-white">{num(n)}</span></div>
+      <label className="grid grid-cols-[1fr_96px] items-center gap-3 text-xs text-slate-300"><span>One {pack.one}<span className="text-slate-500">, {pack.unit}</span></span><Opt label={`Size of one ${pack.one}`} value={unit.par?.pack} start={pack.size} min={0.001} onChange={(v) => onPar('pack', v)} /></label>
+    </div>
+  )
+}
+
 /** What a feed brings: liquid and solids, or a gas, with its own metals, reagents and ions. */
 export function FeedPhases({ feed: f, equip, components: all, fmt, onChange, onDrop }: { feed: Feed; equip?: string; components: string[]; fmt: Fmt; onChange: (f: Feed, add?: string) => void; onDrop: (c: string) => void }) {
   const gas = equip === 'gas_feed', { U } = fmt, [more, setMore] = useState(Object.values(f.addMass ?? {}).some((v) => v > 0)), [added, setAdded] = useState<string[]>([])
@@ -315,7 +359,7 @@ export function FeedPhases({ feed: f, equip, components: all, fmt, onChange, onD
   const org = f.liquid === 'org', cols = org ? 'grid-cols-[1fr_84px_24px]' : more ? 'grid-cols-[1fr_64px_64px_64px_24px]' : 'grid-cols-[1fr_78px_78px_24px]'
   return (
     <div className={`${box} flex flex-col gap-2.5`}>
-      {equip === 'reagent' ? (
+      {equip === 'reagent' || equip === 'feed_tanker' ? (
         <div>
           <div className="mb-1.5 text-[11px] text-slate-500">Usual strengths</div>
           <div className="flex flex-wrap gap-1.5">{REAGENTS.map((q) => { const on = f.conc[q.c] === q.gl; return <button key={q.label} type="button" aria-pressed={on} disabled={!all.includes(q.c) && all.length >= MAX_COMPONENTS} onClick={() => { setAdded([q.c]); onChange({ ...f, liquid: 'aq', conc: { ...Object.fromEntries(all.map((c) => [c, 0])), [q.c]: q.gl } }, all.includes(q.c) ? undefined : q.c) }} className={`h-7 rounded-full border px-2.5 text-xs disabled:opacity-40 ${on ? 'border-[#93D419] text-white' : 'border-[#1f2b45] text-slate-300 hover:bg-white/5'}`}>{q.label}</button> })}</div>
@@ -326,7 +370,7 @@ export function FeedPhases({ feed: f, equip, components: all, fmt, onChange, onD
         </div>
       )}
       {line('Liquid', U.flowUnit, r6(U.flowOut(f.flow)), (v) => onChange({ ...f, flow: U.flowIn(v) }))}
-      {!org && line('Dry solids', 't/h', f.solids ?? 0, (v) => onChange({ ...f, solids: v }))}
+      {!org && line('Dry solids', 't/h', r6(f.solids ?? 0), (v) => onChange({ ...f, solids: v }))}
       {temp}
       <div className="flex flex-col gap-2 border-t border-[#1f2b45] pt-2.5">
         <div className="text-xs font-semibold text-slate-200">Metals, reagents and ions</div>

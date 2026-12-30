@@ -35,7 +35,7 @@ const copper = () => build(['Cu', 'Fe', 'H2SO4'], [
 
 /** Lithium-ion black mass: sulfuric leach, impurity removal, Co-Mn extraction, mixed hydroxide and lithium carbonate. */
 const blackMass = () => build(['Ni', 'Co', 'Mn', 'Li', 'Cu', 'Al', 'H2SO4'], [
-  ['bm', 'ore_feed', 'Black mass', 20, 40, { solids: 1, grade: { Ni: 18, Co: 6, Mn: 6, Li: 3.7, Cu: 2, Al: 1.5 }, conc: {} }],
+  ['bm', 'feed_bigbag', 'Black mass', 20, 40, { solids: 1, grade: { Ni: 18, Co: 6, Mn: 6, Li: 3.7, Cu: 2, Al: 1.5 }, conc: {} }],
   ['acid', 'reagent', 'Sulfuric acid 98%', 20, 160, { flow: 0.7, conc: { H2SO4: 1800 } }],
   ['wat', 'water', 'Leach water', 20, 280, { flow: 7, conc: {} }],
   ['leach', 'agitated_leach', 'Reductive leach', 300, 140, { 'ext:Ni': 98, 'ext:Co': 98, 'ext:Mn': 97, 'ext:Li': 99, 'ext:Cu': 95, 'ext:Al': 90, gang: 0, tout: 70 }],
@@ -65,7 +65,7 @@ const blackMass = () => build(['Ni', 'Co', 'Mn', 'Li', 'Cu', 'Al', 'H2SO4'], [
 
 /** Silver from solar cells: chloride leach, filtration and cementation. */
 const solarSilver = () => build(['Ag', 'Al', 'HCl'], [
-  ['cells', 'ore_feed', 'Crushed cells', 20, 40, { solids: 0.1, grade: { Ag: 0.5, Al: 8 }, conc: {} }],
+  ['cells', 'feed_bigbag', 'Crushed cells', 20, 40, { solids: 0.1, grade: { Ag: 0.5, Al: 8 }, conc: {} }],
   ['hcl', 'reagent', 'HCl 37%', 20, 150, { flow: 0.12, conc: { HCl: 437 } }],
   ['ox', 'reagent', 'H2O2 30%', 20, 260, { flow: 0.03, conc: {} }],
   ['wat', 'water', 'Process water', 20, 370, { flow: 0.75, conc: {} }],

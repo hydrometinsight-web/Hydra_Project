@@ -13,6 +13,7 @@ import {
 } from '@/lib/hydrocore/flowsheet'
 import { PHASES, drawStreams, labelSpot, productEquip, routeStreams, streamPhases, type Box, type Pt, type Wire } from '@/lib/hydrocore/flowLines'
 import { DENS, recyclesOf } from '@/lib/hydrocore/balance'
+import { MATERIALS, PACKS, SOLID_FEEDS, moistureOf, perDay, withMoisture, withPacks, type Material } from '@/lib/hydrocore/materials'
 import { toolVersion } from '@/lib/hydrocore/tools'
 import HowTo from '../../help/HowTo'
 import EquipmentGuide, { openEquipment } from '../../help/EquipmentGuide'
@@ -25,7 +26,7 @@ import SxCircuitDialog from './SxCircuitDialog'
 import FromPh from './FromPh'
 import { sxCircuit, type SxPlan } from '@/lib/hydrocore/sxCircuit'
 import { isMetal } from '@/lib/hydrocore/unitPars'
-import { Checks, Compare, FlowGoal, FeedPhases, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
+import { Checks, Compare, FlowGoal, FeedPhases, FeedSupply, ProductPacks, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
 import { picture, printReport, workbook } from './report'
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges, unitPorts } from '@/lib/hydrocore/unitIcons'
 
@@ -852,7 +853,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                             const flow = u.type === 'feed' ? u.feed?.flow ?? 0 : fs.streams.filter((q) => q.to === u.id).reduce((t, q) => t + (result.streams[q.id]?.flow ?? 0), 0)
                             return <>
                               {names.map((n, k) => <text key={k} x={x} y={top + k * 13} fill="#fff" fontSize="12" fontWeight="600">{n}</text>)}
-                              <text x={x} y={top + names.length * 13 + 2} style={{ fill: `var(--io-${u.type})` }} fontWeight="600" fontSize="10.5" fontFamily="ui-monospace, monospace">{v2 && !result.converged && u.type === 'product' ? '—' : v2 ? amount(fs.streams.filter((q) => (u.type === 'feed' ? q.from?.unit === u.id : q.to === u.id)).flatMap((q) => result.streams[q.id] ?? [])) : `${num(U.flowOut(flow))} ${U.flowUnit}`} {u.type === 'feed' ? 'in' : 'out'}</text>
+                              <text x={x} y={top + names.length * 13 + 2} style={{ fill: `var(--io-${u.type})` }} fontWeight="600" fontSize="10.5" fontFamily="ui-monospace, monospace">{v2 && !result.converged && u.type === 'product' ? '—' : v2 && u.feed?.solids && !fs.streams.some((q) => q.from?.unit === u.id) ? (u.feed.solids < 0.1 ? `${num(u.feed.solids * 1000)} kg/h` : `${num(u.feed.solids)} t/h`) : v2 ? amount(fs.streams.filter((q) => (u.type === 'feed' ? q.from?.unit === u.id : q.to === u.id)).flatMap((q) => result.streams[q.id] ?? [])) : `${num(U.flowOut(flow))} ${U.flowUnit}`} {u.type === 'feed' ? 'in' : 'out'}</text>
                               <title>{u.name}</title>
                             </>
                           })()}
@@ -1033,6 +1034,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                 result={result.streams}
                 onFeed={(feed, add) => update((f) => { const g = add ? withComponent(f, add) : f; return { ...g, units: g.units.map((x) => (x.id === selUnit.id ? { ...x, feed: { ...feed, conc: { ...x.feed?.conc, ...feed.conc } } } : x)) } })}
                 onDrop={(c) => update((f) => dropFromFeed(f, selUnit.id, c))}
+                onMaterial={(m) => update((f) => withMaterial(f, selUnit.id, m, dens.aq))}
                 onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))}
                 onDelete={removeSelected}
               />
@@ -1095,7 +1097,7 @@ const HowToUse = ({ unit }: { unit: Unit }) => (unit.equip && EQUIPMENT.some((e)
 
 function EquipmentPalette({ onAdd, onCircuit }: { onAdd: (e: Equipment) => void; onCircuit?: () => void }) {
   const [q, setQ] = useState('')
-  const [open, setOpen] = useState<Record<string, boolean>>({ 'Inputs & outputs': true, Leaching: true, 'Solvent extraction': true })
+  const [open, setOpen] = useState<Record<string, boolean>>({ Inputs: true, Leaching: true, 'Solvent extraction': true })
   const term = q.trim().toLowerCase(), found = useMemo(() => new Set(searchGuide(term).map((e) => e.id)), [term])
   return (
     <aside className="hidden flex-col overflow-y-auto border-r border-[#1f2b45] lg:flex">
@@ -1185,6 +1187,23 @@ function dropFromFeed(f: Flowsheet, id: string, c: string): Flowsheet {
   const g: Flowsheet = { ...f, units: f.units.map((u) => (u.id === id && u.feed ? { ...u, feed: { ...u.feed, conc: { ...u.feed.conc, [c]: 0 }, addMass: off(u.feed.addMass), ...(u.feed.grade ? { grade: off(u.feed.grade) } : {}) } } : u)) }
   const has = (q?: Feed) => !!q && ((q.conc[c] ?? 0) > 0 || (q.grade?.[c] ?? 0) > 0 || (q.addMass?.[c] ?? 0) > 0)
   return g.units.some((u) => has(u.feed) || u.par?.[`hold:${c}`] !== undefined) || g.streams.some((x) => has(x.feed)) ? g : syncComponents(g, g.components.filter((x) => x !== c))
+}
+
+/** Fills a feed with a material: its grades, its usual moisture and, when the name was not chosen by the user, its name. */
+function withMaterial(f: Flowsheet, id: string, m: Material, rho: number): Flowsheet {
+  const old = f.units.find((u) => u.id === id)
+  if (!old) return f
+  let g = f
+  for (const [c, v] of Object.entries(old.feed?.grade ?? {})) if (v > 0 && !(c in m.grade)) g = dropFromFeed(g, id, c)
+  for (const c of Object.keys(m.grade)) g = withComponent(g, c)
+  const eq = EQUIPMENT.find((e) => e.id === old.equip), base = eq ? newUnitName(eq, []).replace(/ 1$/, '') : '', plain = old.name.replace(/ \d+$/, ''), auto = plain === base || MATERIALS.some((x) => x.name === plain || x.name === old.name)
+  let name = old.name
+  if (auto) { const used = new Set(f.units.filter((u) => u.id !== id).map((u) => u.name)); name = m.name; for (let n = 2; used.has(name); n++) name = `${m.name} ${n}` }
+  return { ...g, units: g.units.map((u) => {
+    if (u.id !== id) return u
+    const pack = PACKS[u.equip ?? ''], size = u.par?.pack ?? pack?.size, { moist: _, ...par } = u.par ?? {}, feed = { ...(u.feed ?? emptyFeed(g.components)), grade: Object.fromEntries(g.components.map((c) => [c, m.grade[c] ?? 0])) }
+    return { ...u, name, par: m.moist && !feed.solids ? { ...par, moist: m.moist } : par, feed: feed.solids ? (pack ? withPacks(withMoisture(feed, m.moist ?? 0, rho), perDay((feed.solids + feed.flow * rho) * 1000, size), size, 'kg', rho) : withMoisture(feed, m.moist ?? 0, rho)) : feed }
+  }) }
 }
 
 const field = 'h-9 w-full rounded-md border border-[#1f2b45] bg-[#0b1220] px-2.5 text-sm text-white focus:border-[#93D419] focus:outline-none'
@@ -1425,13 +1444,19 @@ function FeedFields({ feed: f, components, onChange }: { feed: Feed; components:
   )
 }
 
-function TerminalPanel({ goal, v2, dens, unit, components, streams, result, onFeed, onDrop, onChange, onDelete }: {
+function TerminalPanel({ goal, v2, dens, unit, components, streams, result, onFeed, onDrop, onMaterial, onChange, onDelete }: {
   goal?: React.ReactNode; v2: boolean; dens: typeof DENS
   unit: Unit; components: string[]; streams: Stream[]; result: Record<string, StreamResult>
-  onFeed: (f: Feed, add?: string) => void; onDrop: (c: string) => void
+  onFeed: (f: Feed, add?: string) => void; onDrop: (c: string) => void; onMaterial: (m: Material) => void
   onChange: (u: Unit) => void; onDelete: () => void
 }) {
   const isFeed = unit.type === 'feed'
+  const setPar = (k: string, v?: number, feed?: Feed) => { const { [k]: _, ...rest } = unit.par ?? {}; onChange({ ...unit, ...(feed ? { feed } : {}), par: v === undefined ? rest : { ...rest, [k]: v } }) }
+  /** A new tonnage of a moist solid brings its moisture along. */
+  const feedWith = (f: Feed, add?: string) => {
+    const was = unit.feed, wet = was?.solids ? moistureOf(was, dens.aq) : unit.par?.moist ?? 0
+    onFeed(wet > 0 && f.solids && f.solids !== was?.solids && f.flow === (was?.flow ?? 0) && SOLID_FEEDS.includes(unit.equip ?? '') && (was?.solids || !was?.flow) ? withMoisture(f, wet, dens.aq) : f, add)
+  }
   const inc = streams.filter((s) => s.to === unit.id)
   const flow = inc.reduce((t, s) => t + (result[s.id]?.flow ?? 0), 0)
   const mass = Object.fromEntries(components.map((c) => [c, inc.reduce((t, s) => t + (result[s.id]?.mass[c] ?? 0), 0)]))
@@ -1458,12 +1483,14 @@ function TerminalPanel({ goal, v2, dens, unit, components, streams, result, onFe
       {isFeed ? (
         <>
           <p className="text-xs leading-relaxed text-slate-500">A stream entering the plant. Drag from its outlet dot to the unit it feeds.</p>
-          {v2 ? <FeedPhases key={unit.id} feed={unit.feed ?? { flow: 0, conc: {} }} equip={unit.equip} components={components} fmt={{ num, U }} onChange={onFeed} onDrop={onDrop} /> : <FeedFields feed={unit.feed ?? { flow: 0, conc: {}, addMass: {} }} components={components} onChange={(feed) => onChange({ ...unit, feed })} />}
+          {v2 && <FeedSupply key={`${unit.id}s`} unit={unit} dens={dens} num={num} onMaterial={onMaterial} onFeed={onFeed} onPar={setPar} />}
+          {v2 ? <FeedPhases key={unit.id} feed={unit.feed ?? { flow: 0, conc: {} }} equip={unit.equip} components={components} fmt={{ num, U }} onChange={feedWith} onDrop={onDrop} /> : <FeedFields feed={unit.feed ?? { flow: 0, conc: {}, addMass: {} }} components={components} onChange={(feed) => onChange({ ...unit, feed })} />}
           {goal}
         </>
       ) : (
         <>
           <p className="text-xs leading-relaxed text-slate-500">Collects the streams leaving the plant here. Drag any outlet onto this block.</p>
+          {v2 && <ProductPacks key={`${unit.id}p`} unit={unit} list={inc.flatMap((x) => result[x.id] ?? [])} dens={dens} num={num} onPar={setPar} />}
           {v2 ? <StreamPhases title={`Total received, ${inc.length} stream${inc.length === 1 ? '' : 's'}`} list={inc.flatMap((x) => result[x.id] ?? [])} components={components} dens={dens} fmt={{ num, U }} /> : <div className="rounded-lg bg-[#111c33] p-3 font-mono text-xs">
             <div className="mb-2 font-sans text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total received · {inc.length} stream{inc.length === 1 ? '' : 's'}</div>
             <div className="flex justify-between py-0.5"><span className="text-slate-400">Flow</span><span>{num(U.flowOut(flow))} {U.flowUnit}</span></div>

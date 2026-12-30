@@ -64,20 +64,51 @@ const belt = (x0: number, y0: number, x1: number, y1: number) => P(`M${x0} ${y0}
 const wheel = (x: number, y = 104, r = 14) => C(x, y, r, 'dk') + C(x, y, r * 0.5, '#d9a514', 1) + C(x, y, r * 0.18, '#27323f', 0)
 const cyl = (x: number, c: string, h = 0) => R(x, 42 - h, 26, 74 + h, c, 9) + R(x, 66 - h, 26, 8, '#ffffff66', 0, 0) + R(x + 9, 32 - h, 8, 11, 'st', 1.5) + R(x + 5, 27 - h, 16, 6, 'cuv', 2)
 const arrow = (x: number, y: number) => P(`M${x} ${y - 5}H${x + 18}V${y - 12}L${x + 34} ${y}L${x + 18} ${y + 12}V${y + 5}H${x}Z`, 'lmv', 1.1)
+const PALLET = P('M30 104H130V110H30ZM34 110H46V116H34ZM74 110H86V116H74ZM114 110H126V116H114Z', 'cuv', 1)
+/** Filled big bag with its four loops; k is its size. */
+const sack = (x: number, y: number, w: number, h: number, tag: string) => P(`M${x + 5} ${y}Q${x + 1} ${y - 16} ${x + 10} ${y - 15}L${x + w * 0.24} ${y - 2}M${x + w - 5} ${y}Q${x + w - 1} ${y - 16} ${x + w - 10} ${y - 15}L${x + w * 0.76} ${y - 2}`, 'none', 3, '#2e6190') + P(`M${x} ${y + h}Q${x - 6} ${y + h * 0.5} ${x + 2} ${y}Q${x + w / 2} ${y - 7} ${x + w - 2} ${y}Q${x + w + 6} ${y + h * 0.5} ${x + w} ${y + h}Q${x + w / 2} ${y + h + 4} ${x} ${y + h}Z`, '#f3f1ea') + P(`M${x + w * 0.2} ${y}Q${x + w * 0.12} ${y + h / 2} ${x + w * 0.2} ${y + h}M${x + w * 0.8} ${y}Q${x + w * 0.88} ${y + h / 2} ${x + w * 0.8} ${y + h}`, 'none', 1.1, '#bdb8a8') + R(x + w * 0.3, y + h * 0.32, w * 0.4, h * 0.36, tag, 2.5, 1)
+const barrel = (x: number, y: number, c: string, w = 34, h = 46) => P(`M${x} ${y}H${x + w}V${y + h - 3}Q${x + w / 2} ${y + h + 5} ${x} ${y + h - 3}Z`, c) + P(`M${x} ${y + h * 0.36}Q${x + w / 2} ${y + h * 0.36 + 7} ${x + w} ${y + h * 0.36}M${x} ${y + h * 0.68}Q${x + w / 2} ${y + h * 0.68 + 7} ${x + w} ${y + h * 0.68}`, 'none', 1.6, '#ffffff88') + E(x + w / 2, y, w / 2, 5, 'stv') + E(x + w * 0.7, y, 3, 1.4, 'dk', 0.7)
+const tanker = (c: string) => R(10, 42, 98, 42, 'st', 19) + R(18, 58, 82, 9, c, 3, 0.8) + P('M34 43V83M84 43V83', 'none', 1.4, '#66758a') + R(50, 34, 18, 9, 'nvv', 2) + P('M20 34H50M20 34V42M34 34V42', 'none', 1.6, '#d9a514') + P('M112 54H136Q146 54 146 64V96H112Z', 'nvv') + P('M121 59H136Q140 59 140 65V73H121Z', '#bfe6f8', 1) + R(10, 86, 132, 9, 'dkv', 2) + R(141, 86, 8, 6, '#ffd766', 1.5, 1) + wheel(30, 104, 13) + wheel(60, 104, 13) + wheel(126, 104, 13) + P('M4 118H156', 'none', 2.4, LEG)
+const flip = (g: string) => `<g transform="matrix(-1 0 0 1 160 0)">${g}</g>`
+const container = (load: string) => load + P('M12 58H148L142 106H18Z', 'lmv') + P('M12 58H148', 'none', 6) + P('M12 58H148', 'none', 3.6, '#c9ec76') + P('M34 62L38 104M57 62L59 104M80 62V104M103 62L101 104M126 62L122 104', 'none', 2, '#4d760b') + R(20, 106, 120, 6, 'dkv', 1) + C(42, 113, 6, 'dk') + C(118, 113, 6, 'dk') + P('M4 120H156', 'none', 2.4, LEG)
 export const UNIT_ICONS: Record<string, string> = {
-  // ---- Inputs & outputs
+  // ---- Inputs and outputs
   // Pipe end on two supports, liquid visible through a sight glass
   feed: base(20, 120) + legs('M46 84V116M112 84V116', 6) + R(14, 60, 122, 26, 'stv', 2) + R(56, 65, 44, 16, GLASS, 3, 1) + R(57, 70, 42, 10, 'lqv', 2, 0) + R(28, 53, 8, 40, 'nvv', 1.5) + R(118, 53, 8, 40, 'nvv', 1.5) + arrow(60, 36),
   // Haul truck with ore
   ore_feed: rocks([[52, 40, 11], [72, 34, 12], [92, 40, 11], [38, 47, 7], [108, 47, 7], [62, 46, 9], [84, 47, 9]]) + P('M14 48H112L122 40H140L136 48L104 84H40Z', 'lmv') + P('M34 50L46 82M56 50L62 82M78 50L80 82M98 50L94 82', 'none', 1, '#4d760b') + P('M108 62H138Q146 62 146 72V96H104V84Z', 'nvv') + P('M118 66H136Q140 66 140 72V78H118Z', '#bfe6f8', 1) + R(24, 86, 118, 10, 'dkv', 2) + R(141, 88, 8, 6, '#ffd766', 1.5, 1) + wheel(44, 103, 17) + wheel(120, 103, 17) + P('M6 121H154', 'none', 2.4, LEG),
   // IBC tote and a dosing pump
   reagent: R(18, 108, 82, 8, 'cuv', 1) + base(14, 134) + R(22, 36, 74, 72, GLASS, 5) + P('M24 54H94V101Q94 106 89 106H29Q24 106 24 101Z', '#f4c95d', 0.8) + P('M34 36V108M46 36V108M59 36V108M72 36V108M84 36V108M22 52H96M22 70H96M22 88H96', 'none', 1.6, '#8996a4') + R(48, 27, 22, 9, 'nvv', 2) + P('M59 60L76 88H42Z', '#fdfdfd', 1.4) + P('M59 69V78M59 82.5V83.5', 'none', 2.6) + tube('M96 100H112') + C(124, 98, 12, 'nv') + C(124, 98, 5, 'st', 1) + motor(124, 86, 16, 14) + tube('M136 98H146V80'),
+  // Big bag hung in a frame, emptying into a hopper with a screw
+  feed_bigbag: base(12, 136) + legs('M24 116V14M136 116V14', 5) + R(16, 9, 128, 7, 'nvv', 1.5) + P('M56 16V26M104 16V26', 'none', 2.6, '#2e6190') + sack(52, 34, 56, 38, 'lmv') + P('M72 74H88L85 84H75Z', '#e2decf') + P('M46 82H114L93 104H67Z', 'st') + P('M46 82H114', 'none', 4) + P('M70 108H138', 'none', 11) + P('M70 108H138', 'none', 8.4, '#c3ccd5') + P('M76 104L82 112M88 104L94 112M100 104L106 112M112 104L118 112M124 104L130 112', 'none', 1.4, '#66758a') + R(56, 101, 14, 14, 'lm', 2),
+  // Drums on a pallet
+  feed_drum: base(20, 120) + PALLET + barrel(62, 24, 'gn') + barrel(38, 57, 'nv') + barrel(84, 57, 'nv'),
+  // Solar panels stacked on a pallet, one leaning on them
+  feed_pallet: base(14, 132) + P('M22 104H122V110H22ZM26 110H38V116H26ZM66 110H78V116H66ZM106 110H118V116H106Z', 'cuv', 1) + rep(5, (i) => R(26, 94 - i * 9, 92, 8, 'stv', 1, 1) + R(29, 96 - i * 9, 86, 3.6, 'nvv', 0.5, 0.6)) + P('M44 56V103M100 56V103', 'none', 2.2, '#d9a514') + P('M96 40L132 30L148 108L112 116Z', 'st') + P('M100 44L129 36L143 104L115 111Z', 'nv', 1) + P('M114.500 40L129 107.500M103 58L132 51M106 73L135 66M109 88L138 81M112 101L141 94', 'none', 1, '#a9cdec'),
+  // Open container with mixed scrap
+  feed_skip: container(P('M20 58L34 38L58 32L76 44L98 28L122 40L140 58Z', 'dk') + P('M40 56L46 30L72 36L66 58Z', 'nv') + P('M53 32L49 56M60 34L56 57M44 40L70 46M42 48L68 53', 'none', 0.9, '#a9cdec') + P('M84 56L92 34L112 40L104 58Z', '#2f8f4e') + P('M90 44L104 48M88 50L102 54', 'none', 1.6, '#f0c04a') + C(97, 41, 2, '#f0c04a', 0.6) + P('M22 56L30 46L42 50L38 58ZM114 56L122 46L134 52L130 58Z', 'cu') + P('M70 56Q74 40 82 48T88 58', 'none', 3, '#d27a40')),
+  // Tall silo with a filter on top and a screw below
+  feed_silo: base(20, 120) + legs('M52 74V116M96 74V116', 4.5) + R(48, 22, 52, 54, 'st', 2) + P('M48 22Q74 8 100 22Z', 'stv') + R(66, 4, 16, 12, 'nvv', 2) + P('M48 40H100M48 58H100', 'none', 1.2, '#66758a') + R(60, 32, 28, 20, 'lmv', 2, 1) + P('M48 76H100L82 98H66Z', 'st') + R(67, 97, 14, 8, 'dkv', 1) + P('M42 22V112M36 22V112' + rep(9, (i) => `M36 ${28 + i * 10}H42`), 'none', 1.4, '#d9a514') + P('M74 109H138', 'none', 10) + P('M74 109H138', 'none', 7.400, '#c3ccd5') + R(60, 103, 13, 12, 'lm', 2),
+  // Belt with broken solids, moving to the right
+  feed_belt: base(8, 144) + legs('M40 96V116M112 70V116', 5) + belt(18, 98, 138, 54) + rocks([[36, 82, 7], [52, 75, 8], [70, 69, 7], [86, 62, 8], [104, 56, 7], [120, 50, 7], [62, 65, 5], [96, 52, 5]]) + P('M140 58Q150 62 150 82', 'none', 2.4, '#857769') + rocks([[150, 92, 4], [146, 104, 5]]) + arrow(24, 34),
+  // Road tanker
+  feed_tanker: tanker('#f4c95d'),
   // Valve on a water pipe
   water: base(20, 120) + legs('M42 72V116', 7) + R(12, 48, 92, 24, 'stv', 3) + P('M100 48H116Q134 48 134 66V80H110V72H100Z', 'st') + R(106, 78, 32, 7, 'nvv', 1.5) + R(24, 42, 7, 36, 'nvv', 1.5) + R(62, 30, 8, 18, 'st', 1) + R(44, 22, 44, 9, 'lqv', 4) + P('M113 86H131L129 114H115Z', 'lq', 0.8) + P('M118 88V112M125 88V112', 'none', 1.2, '#bfe9fa') + E(122, 114, 24, 5, 'lqv', 1),
   // Gas cylinders on a manifold
   gas_feed: base(20, 120) + cyl(30, 'nv') + cyl(64, 'gn') + cyl(98, 'st') + tube('M43 26V16H136V30', '#d9a514') + P('M77 26V18M111 26V18', 'none', 3.4, '#8a6a10') + C(136, 36, 9, 'stv') + P('M136 36L140 31', 'none', 1.6, '#d9480f') + P('M26 88H128', 'none', 3, LEG),
   // Big bag on a pallet
   product: base(20, 120) + P('M30 104H130V110H30ZM34 110H46V116H34ZM74 110H86V116H74ZM114 110H126V116H114Z', 'cuv', 1) + P('M40 104Q34 72 42 44Q80 36 118 44Q126 72 120 104Q80 109 40 104Z', '#f3f1ea') + P('M42 44Q38 22 52 24L62 40M118 44Q122 22 108 24L98 40', 'none', 3.6, '#2e6190') + P('M56 42Q50 74 56 105M104 42Q110 74 104 105', 'none', 1.2, '#bdb8a8') + R(62, 60, 36, 26, 'lmv', 3, 1) + P('M71 73L78 80L90 66', 'none', 3.4, '#fdfdfd'),
+  // Two big bags ready to be collected
+  product_bigbag: base(8, 144) + P('M12 104H148V110H12ZM16 110H28V116H16ZM74 110H86V116H74ZM132 110H144V116H132Z', 'cuv', 1) + sack(18, 50, 56, 52, 'gnv') + sack(86, 50, 56, 52, 'gnv'),
+  // Stacked bars
+  product_ingot: base(16, 128) + [[24, 92], [62, 92], [100, 92], [43, 70], [81, 70], [62, 48]].map(([x, y], i) => P(`M${x} ${y + 22}L${x + 5} ${y}H${x + 31}L${x + 36} ${y + 22}Z`, i === 5 ? '#e9bd3d' : 'stv') + P(`M${x + 9} ${y + 5}H${x + 26}`, 'none', 1.6, i === 5 ? '#fbe7a4' : '#fdfdfd')).join(''),
+  // Container with sorted glass and frames
+  product_scrap: container(P('M20 58L36 40L54 46L70 30L88 44L106 34L124 44L140 58Z', '#cfeaf2') + P('M36 40L44 57M54 46L60 57M70 30L64 57M70 30L84 57M106 34L100 57M124 44L116 57', 'none', 1, '#7fb4c4') + P('M88 56L130 26M96 58L138 32', 'none', 6) + P('M88 56L130 26M96 58L138 32', 'none', 3.8, '#c3ccd5')),
+  // Tanker driving away
+  product_tanker: flip(tanker('#3fb0e0')),
+  // Tipper with loose bulk
+  product_truck: flip(P('M22 48Q40 28 62 34Q84 22 104 48Z', '#c9c4ba') + P('M44 40L52 38M68 34L78 34M84 42L92 42', 'none', 1.4, '#8f897d') + P('M12 48H114L106 86H24Z', 'stv') + P('M34 50L40 84M56 50L58 84M78 50V84M98 50L94 84', 'none', 1.4, '#66758a') + P('M116 56H138Q147 56 147 66V96H116Z', 'nvv') + P('M123 61H137Q141 61 141 67V75H123Z', '#bfe6f8', 1) + R(14, 87, 130, 8, 'dkv', 2) + R(143, 87, 7, 6, '#ffd766', 1.5, 1) + wheel(32, 104, 13) + wheel(62, 104, 13) + wheel(128, 104, 13) + P('M4 118H156', 'none', 2.4, LEG)),
   // Tailings dam: embankment, solids and water
   residue: P('M4 116L4 92L34 60H46L58 74Q96 70 150 84V116Z', 'rkv') + P('M46 60L58 74Q98 72 150 84V92Q98 82 52 80Z', 'slv', 1) + P('M84 78Q118 78 150 86V92Q116 86 84 78Z', 'lqv', 0.8) + P('M8 92H20M10 102H34M14 78H32', 'none', 1.4, '#c4b7a8') + tube('M8 88L34 54H56V64') + P('M56 66Q62 72 60 76', 'none', 4, '#a86d36') + P('M2 118H158', 'none', 3, LEG),
   // Outfall: pipe through a wall into water

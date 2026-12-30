@@ -56,7 +56,7 @@ export const UNIT_TYPES: Record<UnitType, UnitSpec> = {
 export type Equipment = { id: string; label: string; type: UnitType; category: string; desc: string }
 
 export const CATEGORIES = [
-  'Inputs & outputs', 'Storage & handling', 'Comminution', 'Classification', 'Flotation', 'Gravity & magnetic',
+  'Inputs', 'Outputs', 'Storage & handling', 'Comminution', 'Classification', 'Flotation', 'Gravity & magnetic',
   'Thermal treatment', 'Leaching', 'Solid-liquid separation', 'Filtration', 'Solvent extraction', 'Ion exchange',
   'Precipitation & crystallisation', 'Electrometallurgy', 'Water & membranes', 'Heat & gas', 'Mixing & splitting',
 ] as const
@@ -65,19 +65,31 @@ const E = (category: string, type: UnitType, list: [string, string, string][]): 
   list.map(([id, label, desc]) => ({ id, label, type, category, desc }))
 
 export const EQUIPMENT: Equipment[] = [
-  ...E('Inputs & outputs', 'feed', [
-    ['feed', 'Feed (input)', 'Any stream entering the plant: ore, solution or organic.'],
+  ...E('Inputs', 'feed', [
+    ['feed', 'Feed (input)', 'Any stream entering the plant by pipe: solution, slurry or organic.'],
     ['ore_feed', 'Run-of-mine ore', 'Ore as delivered from the mine, before crushing.'],
+    ['feed_bigbag', 'Big bags', 'Powder or granules in bags of about a tonne: black mass, solar cells, lime.'],
+    ['feed_drum', 'Drums', 'Small lots in steel or plastic drums: metal powder, catalyst, rich residues.'],
+    ['feed_pallet', 'Pallets', 'Whole pieces on pallets: solar panels, battery modules, anodes.'],
+    ['feed_skip', 'Container of scrap', 'Loose waste in a container: shredded panels, circuit boards, magnets, cable.'],
+    ['feed_silo', 'Silo', 'Dry bulk powder from a silo: black mass, lime, soda ash, dust.'],
+    ['feed_belt', 'Belt from another plant', 'Solids that arrive on a conveyor from a crusher, mill or shredding line.'],
+    ['feed_tanker', 'Road tanker', 'Liquid by road: acid, caustic, spent liquor or electrolyte.'],
     ['reagent', 'Reagent addition', 'Acid, base, oxidant, collector or flocculant dosing.'],
     ['water', 'Water / wash feed', 'Process water, wash water or make-up water.'],
     ['gas_feed', 'Gas / steam feed', 'Oxygen, air, SO2, H2S, ammonia or live steam.'],
   ]),
-  ...E('Inputs & outputs', 'product', [
+  ...E('Outputs', 'product', [
     ['product', 'Product (output)', 'A saleable product or a stream sent to the next plant.'],
+    ['product_bigbag', 'Product in big bags', 'Dry or moist solids sold in bags of about a tonne: salts, MHP, black mass.'],
     ['product_cathode', 'Metal / cathode', 'Cathode sheets, ingots or other metal in one piece.'],
+    ['product_ingot', 'Ingots / doré bars', 'Silver, gold, tin, lead or another metal cast in bars.'],
     ['product_crystal', 'Crystals / salt', 'Battery-grade sulfate, carbonate or another crystalline salt.'],
     ['product_powder', 'Powder / oxide', 'Metal powder, or an oxide such as a rare earth oxide.'],
     ['product_cake', 'Precipitate / cake', 'MHP, MSP, cement or another wet intermediate.'],
+    ['product_scrap', 'Sorted scrap / glass', 'Glass, aluminium frames, steel, copper or plastic sorted out of waste.'],
+    ['product_tanker', 'Liquid by tanker', 'Sulfate solution, recovered acid or another liquid that is sold.'],
+    ['product_truck', 'Loose bulk by truck', 'Gypsum, graphite, silicon or leach residue that leaves by truck.'],
     ['residue', 'Residue / tailings', 'Solids sent to the tailings storage facility.'],
     ['bleed_out', 'Bleed / effluent', 'Solution bled to control impurities, or treated effluent.'],
     ['offgas_out', 'Off-gas / vapour', 'Cleaned gas to the stack, or vapour lost to air.'],
@@ -258,7 +270,7 @@ export const EQUIPMENT: Equipment[] = [
 ]
 
 /** Name a new unit starts with, where the label of the equipment would not tell it apart. */
-const FIRST_NAME: Record<string, string> = { ms_extract: 'Extraction', column_extract: 'Extraction', centrifugal_contactor: 'Extraction', ms_scrub: 'Scrub', ms_strip: 'Strip' }
+const FIRST_NAME: Record<string, string> = { feed_belt: 'Belt feed', feed_skip: 'Scrap', product_bigbag: 'Big bags out', product_tanker: 'Tanker out', product_truck: 'Truck out', ms_extract: 'Extraction', column_extract: 'Extraction', centrifugal_contactor: 'Extraction', ms_scrub: 'Scrub', ms_strip: 'Strip' }
 export function newUnitName(eq: Equipment, units: { name: string }[]): string {
   const base = FIRST_NAME[eq.id] ?? eq.label.split(/[,(/]/)[0].trim(), used = new Set(units.map((u) => u.name))
   let n = 1
@@ -270,9 +282,13 @@ const ALSO: Partial<Record<UnitType, string>> = {
   sx_extract: 'sx loading organic extractant o/a stages', sx_scrub: 'sx washing wash organic', sx_strip: 'sx back extraction organic re-extraction', orgsep: 'organic entrainment recovery', storage: 'tank buffer organic inventory loop', splitter: 'split bleed divide',
   ew: 'ew cathode electrolysis', precip: 'precipitation hydroxide neutralization ph', leach: 'leaching reactor cstr', thickener: 'settler clarifier ccd', filter: 'press dewatering cake', evap: 'evaporation concentrate', crystal: 'crystallizer crystallization', mixer: 'mix tank pump box',
 }
+const ALSO_ID: Record<string, string> = {
+  feed_bigbag: 'bigbag fibc sack bag black mass solar cell waste powder feed', feed_drum: 'barrel powder feed', feed_pallet: 'solar panel module battery pack waste feed', feed_skip: 'skip solar panel waste e-waste circuit board pcb magnet scrap truck feed',
+  feed_silo: 'bin powder lime black mass dust feed', feed_belt: 'conveyor shredder feed', feed_tanker: 'truck acid caustic liquor feed', ore_feed: 'truck solids concentrate feed', product_bigbag: 'bigbag fibc sack bag', product_ingot: 'bar silver gold bullion dore', product_truck: 'residue gypsum graphite silicon waste', product_scrap: 'waste recycling container', product_tanker: 'truck solution acid',
+}
 /** Search words of an equipment; hyphens and case do not matter. */
 export const plainText = (t: string) => t.toLowerCase().replace(/[-–/,()]+/g, ' ').replace(/\s+/g, ' ').trim()
-export const findsEquipment = (e: Equipment, term: string) => { const hay = plainText(`${e.label} ${e.category} ${ALSO[e.type] ?? ''}`); const words = plainText(term).split(' '); return words.every((w) => (w.length < 2 && words.length > 1 ? ` ${hay} `.includes(` ${w} `) : hay.includes(w))) }
+export const findsEquipment = (e: Equipment, term: string) => { const hay = plainText(`${e.label} ${e.category} ${ALSO[e.type] ?? ''} ${ALSO_ID[e.id] ?? ''}`); const words = plainText(term).split(' '); return words.every((w) => (w.length < 2 && words.length > 1 ? ` ${hay} `.includes(` ${w} `) : hay.includes(w))) }
 
 export const equipmentLabel = (u: { type: UnitType; equip?: string }) =>
   EQUIPMENT.find((e) => e.id === u.equip)?.label ?? UNIT_TYPES[u.type].label
@@ -501,7 +517,7 @@ function solveSplits(fs: Flowsheet): BalanceResult {
       void sp
     })
   }
-  if (!streams.some((s) => !s.from) && !units.some((u) => u.type === 'feed')) warnings.push('There is no feed yet. Add a Feed block from Inputs & outputs.')
+  if (!streams.some((s) => !s.from) && !units.some((u) => u.type === 'feed')) warnings.push('There is no feed yet. Add a Feed block from Inputs.')
 
   const n = components.length
   const sweep = (x: number[]) => {

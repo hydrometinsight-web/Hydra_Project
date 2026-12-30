@@ -546,7 +546,7 @@ export function solvePhases(fs: Flowsheet): PhaseBalance {
     if (todo.length) checks.push({ unit: u.id, kind: 'todo', text: `${u.name}: ${todo.join('; ')}.`, ...(open.length && u.type !== 'feed' && into[u.id] ? { open: true } : {}) })
     if (fd && Object.values(fd.grade ?? {}).reduce((x, y) => x + y, 0) > 100) say(u.id, `${u.name}: the grades add up to more than 100%.`)
   }
-  if (!units.some((u) => u.type === 'feed') && !streams.some((x) => !x.from)) { const text = 'There is no feed yet. Add a Feed block from Inputs & outputs.'; warnings.push(text); checks.unshift({ kind: 'todo', text }) }
+  if (!units.some((u) => u.type === 'feed') && !streams.some((x) => !x.from)) { const text = 'There is no feed yet. Add a Feed block from Inputs.'; warnings.push(text); checks.unshift({ kind: 'todo', text }) }
   const active = list.filter((u) => into[u.id]), assumed = active.filter((u) => assumedOf(u, components).length).map((u) => u.id)
   for (const u of active) for (const w of Array.from(new Set(last[u.id].warn))) say(u.id, `${u.name} ${w}`)
   if (!res.ok) {
