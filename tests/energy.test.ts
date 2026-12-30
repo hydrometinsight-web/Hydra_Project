@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { expand, steam, tsat, water, psat } from '../lib/hydrocore/steam'
-import { EQUIPMENT, defaultSplits, solveBalance, type Feed, type Flowsheet, type Unit } from '../lib/hydrocore/flowsheet'
+import { EQUIPMENT, defaultSplits, solveBalance, unusedComponents, type Feed, type Flowsheet, type Unit } from '../lib/hydrocore/flowsheet'
 import { exampleFlowsheet } from '../lib/hydrocore/equipGuide'
 import { UNIT_ICONS, unitPorts } from '../lib/hydrocore/unitIcons'
 import { symbolFor } from '../lib/hydrocore/drawingAuto'
@@ -77,4 +77,12 @@ test('every piece of equipment has its own picture, ports for each outlet and a 
     assert.ok(p.out.length >= UNIT_TYPES[e.type].outlets.length, `${e.id}: ports`)
     assert.ok(SYM[symbolFor({ id: 'u', type: e.type, equip: e.id, name: 'u', x: 0, y: 0, splits: [] })], `${e.id}: symbol`)
   }
+})
+
+test('components that no feed brings are found, those held or made are not', () => {
+  const fs = plant(['Cu', 'Ni', 'Li', 'HCl', 'H2SO4'], [['f', 'feed_bigbag', { solids: 1, grade: { Cu: 1, Ni: 0 } }], ['r', 'reagent', { conc: { HCl: 440 } }], ['l', 'agitated_leach', { 'ext:Ni': 90 }]], ['f>l', 'r>l', 'l>'])
+  assert.deepEqual(unusedComponents(fs), ['Ni', 'Li', 'H2SO4'])
+  fs.units[2].par!['hold:H2SO4'] = 10
+  assert.deepEqual(unusedComponents(fs), ['Ni', 'Li'])
+  assert.deepEqual(unusedComponents(plant(['S', 'H2SO4', 'Ni'], [['a', 'acid_plant']], ['a.0>'])), ['Ni'])
 })

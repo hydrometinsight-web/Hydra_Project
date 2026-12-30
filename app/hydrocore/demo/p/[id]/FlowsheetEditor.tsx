@@ -10,6 +10,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import {
   MAX_UNITS, MAX_PLANT_SHEETS, MAX_COMPONENTS, MAX_EXTRA_INLETS, EXTRA_INLET, UNIT_TYPES, CATEGORIES, EQUIPMENT, equipmentLabel, newUnitName, findsEquipment, emptyFeed, defaultSplits, effectiveSplits, newId, solveBalance, upgradeFlowsheet, concOf,
   type Equipment, type Feed, type Flowsheet, type InletSpot, type Phase, type PlantSheet, type Stream, type StreamResult, type Unit,
+  unusedComponents,
 } from '@/lib/hydrocore/flowsheet'
 import { PHASES, drawStreams, labelSpot, productEquip, routeStreams, streamPhases, type Box, type Pt, type Wire } from '@/lib/hydrocore/flowLines'
 import { DENS, recyclesOf } from '@/lib/hydrocore/balance'
@@ -1021,10 +1022,10 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         >
           <button type="button" aria-label="Close" onClick={() => setPanel(null)} className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white">×</button>
           {panel.kind === 'project' ? (
-            <ProjectPanel components={fs.components} onChange={(components) => update((f) => syncComponents(f, components))} info={fs.info} onInfo={(info) => update((f) => ({ ...f, info }))} dens={v2 ? dens : undefined} onDens={(d) => update((f) => ({ ...f, dens: d }))} />
+            <>{v2 && <Leftovers list={unusedComponents(fs)} onRemove={(l) => update((f) => syncComponents(f, f.components.filter((c) => !l.includes(c))))} />}<ProjectPanel components={fs.components} onChange={(components) => update((f) => syncComponents(f, components))} info={fs.info} onInfo={(info) => update((f) => ({ ...f, info }))} dens={v2 ? dens : undefined} onDens={(d) => update((f) => ({ ...f, dens: d }))} /></>
           ) : panel.kind === 'group' ? (
             <div className="flex flex-col gap-3"><h2 className="text-sm font-bold text-white">{group.length} units selected</h2><SendTo sheets={sheets} at={sheet} onSend={(to) => sendTo(group, to)} /></div>
-          ) : selUnit ? <><div className="mb-3 pr-8"><SendTo small sheets={sheets} at={selUnit.sheet ?? ''} onSend={(to) => sendTo([selUnit.id], to)} /></div>{(
+          ) : selUnit ? <><div className="mb-3 pr-8"><SendTo small sheets={sheets} at={selUnit.sheet ?? ''} onSend={(to) => sendTo([selUnit.id], to)} /></div>{v2 && <Leftovers list={unusedComponents(fs)} onRemove={(l) => update((f) => syncComponents(f, f.components.filter((c) => !l.includes(c))))} />}{(
             selUnit.type === 'feed' || selUnit.type === 'product' ? (
               <TerminalPanel
                 goal={v2 && selUnit.type === 'feed' ? <FlowGoal key={`${selUnit.id}g`} unit={selUnit} fs={doc} result={result} fmt={fmt} onGoal={(g) => setGoal(selUnit.id, g)} onAdjust={(g) => adjust(selUnit.id, g)} /> : undefined}
@@ -1182,6 +1183,20 @@ function syncComponents(f: Flowsheet, components: string[]): Flowsheet {
 }
 
 const withComponent = (f: Flowsheet, c: string): Flowsheet => (f.components.includes(c) || f.components.length >= MAX_COMPONENTS ? f : syncComponents(f, [...f.components, c]))
+/** Metals and reagents that nothing brings any more, with a way to take them out of the flowsheet. */
+function Leftovers({ list, onRemove }: { list: string[]; onRemove: (l: string[]) => void }) {
+  if (!list.length) return null
+  return (
+    <section aria-label="Not in any feed" className="mb-3 rounded-lg border border-[#1f2b45] p-3">
+      <div className="flex items-center gap-2 text-xs font-semibold text-slate-200"><span className="flex-1">Not in any feed</span>{list.length > 1 && <button type="button" onClick={() => onRemove(list)} className="rounded border border-[#1f2b45] px-2 py-1 hover:bg-white/10">Remove all</button>}</div>
+      <p className="mt-1 text-[11px] leading-relaxed text-slate-500">Left over from an earlier feed. Remove what you do not need.</p>
+      <ul className="mt-2 flex flex-wrap gap-1.5">
+        {list.map((c) => <li key={c} className="flex items-center rounded-full border border-[#1f2b45] pl-2.5 text-xs text-slate-300">{c}<button type="button" aria-label={`Remove ${c} from the flowsheet`} onClick={() => onRemove([c])} className="h-6 w-6 rounded-full text-slate-400 hover:text-red-300">×</button></li>)}
+      </ul>
+    </section>
+  )
+}
+
 /** Takes a component out of a feed, and out of the flowsheet when no other feed or tank has it. */
 function dropFromFeed(f: Flowsheet, id: string, c: string): Flowsheet {
   const off = (m?: Record<string, number>) => (m ? { ...m, [c]: 0 } : m)

@@ -417,6 +417,13 @@ export type BalanceResult = {
   phases?: PhaseTotals
 }
 
+/** Components that no feed brings, no tank holds and no unit makes: left over from a feed that was changed or deleted. */
+export function unusedComponents(f: Flowsheet): string[] {
+  const has = (q: Feed | undefined, c: string) => !!q && ((q.conc[c] ?? 0) > 0 || (q.grade?.[c] ?? 0) > 0 || (q.addMass?.[c] ?? 0) > 0)
+  const acid = f.units.some((u) => u.type === 'acidplant')
+  return f.components.filter((c) => !(acid && /^(S|SO2|H2SO4)$/.test(c)) && !f.units.some((u) => has(u.feed, c) || u.par?.[`hold:${c}`] !== undefined) && !f.streams.some((s) => has(s.feed, c)))
+}
+
 export const emptyFlowsheet = (): Flowsheet => ({ v: 1, calc: 2, components: [], units: [], streams: [] })
 
 export const newId = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`
