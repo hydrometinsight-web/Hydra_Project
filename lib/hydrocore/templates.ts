@@ -85,7 +85,7 @@ const solarSilver = () => build(['Ag', 'Al', 'HCl'], [
 
 /** Nickel ore leached with acid from sulfur; the steam of the acid plant makes power first and heats the leach after. */
 const acidPower = () => build(['Ni', 'S', 'H2SO4'], [
-  ['s', 'feed_silo', 'Sulfur', 20, 130, { solids: 4.7, flow: 0, grade: { S: 99.5 } }],
+  ['s', 'feed_silo', 'Sulfur', 20, 130, { solids: 4.7, flow: 0, sg: 2.07, grade: { S: 99.5 } }],
   ['ap', 'acid_plant', 'Acid plant', 320, 130, { conv: 99.7, str: 98, st: 1.2, ts: 400, kwt: 50 }],
   ['tg', 'offgas_out', 'Tail gas', 620, 10],
   ['tb', 'steam_turbine', 'Turbine', 620, 130, { p1: 40, p2: 4, eis: 78, gen: 95 }],

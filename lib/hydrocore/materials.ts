@@ -1,10 +1,12 @@
 // What a plant is fed with and how it arrives or leaves. The compositions are round starting values for a first balance, to be replaced by the user's own analysis.
 import type { Feed } from './flowsheet'
 
-export type Material = { id: string; group: string; label: string; name: string; grade: Record<string, number>; moist?: number }
+export type Material = { id: string; group: string; label: string; name: string; grade: Record<string, number>; moist?: number; sg?: number }
 const m = (group: string, list: [id: string, label: string, name: string, grade: Record<string, number>, moist?: number][]): Material[] => list.map(([id, label, name, grade, moist]) => ({ id, group, label, name, grade, ...(moist ? { moist } : {}) }))
 
 /** Grades in % of the dry solids; what is not listed, such as graphite, glass or silicon, counts as the rest of the solids. */
+/** t/m³ of the dry solids, estimated from the usual minerals; the rest uses the value of the project. */
+const SG: Record<string, number> = { bm622: 3.1, bm811: 3.2, bmlfp: 3, cells: 2.4, panel: 2.2, ndfeb: 7.5, cuox: 2.7, cucon: 4.2, spod: 3.1, znp: 7.1, fep: 7.9, alp: 2.7 }
 export const MATERIALS: Material[] = [
   ...m('Batteries', [
     ['bm622', 'Black mass, NMC 622', 'Black mass NMC 622', { Ni: 18, Co: 6, Mn: 6, Li: 3.7, Cu: 2, Al: 1.5 }],
@@ -32,7 +34,7 @@ export const MATERIALS: Material[] = [
     ['fep', 'Iron powder', 'Iron powder', { Fe: 98 }],
     ['alp', 'Aluminium powder', 'Aluminium powder', { Al: 99 }],
   ]),
-]
+].map((x) => (SG[x.id] ? { ...x, sg: SG[x.id] } : x))
 
 /** Kinds of feed that bring solids. */
 export const SOLID_FEEDS = ['ore_feed', 'feed_bigbag', 'feed_drum', 'feed_pallet', 'feed_skip', 'feed_silo', 'feed_belt']

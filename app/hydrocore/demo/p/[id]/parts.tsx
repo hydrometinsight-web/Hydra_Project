@@ -6,7 +6,7 @@ import { MAX_COMPONENTS, UNIT_TYPES, type BalanceResult, type Feed, type Flowshe
 import { PHASES } from '@/lib/hydrocore/flowLines'
 import { MATERIALS, PACKS, SOLID_FEEDS, moistureOf, perDay, withMoisture, withPacks, type Material } from '@/lib/hydrocore/materials'
 import type { Phase } from '@/lib/hydrocore/flowsheet'
-import { anionFor, ionBalance, solidsPct, DENS, type Check } from '@/lib/hydrocore/balance'
+import { anionFor, ionBalance, pulp, solidsPct, DENS, type Check } from '@/lib/hydrocore/balance'
 import { REAGENTS, acidOf, assumedOf, isAcid, isAnion, isMetal, parKey, parsOf, parValue, type Par } from '@/lib/hydrocore/unitPars'
 import { freeAcid, goalStreams, strengthOf, type Adjusted } from '@/lib/hydrocore/goals'
 import { acidAt, pHOf } from '@/lib/hydrocore/blockPh'
@@ -19,6 +19,7 @@ const cell = 'h-8 w-full rounded-md border bg-[#0b1220] px-2 text-right font-mon
 const box = 'rounded-lg border border-[#1f2b45] p-3'
 /** One decimal, for temperatures and percentages. */
 const d1 = (v: number) => String(Math.round(v * 10) / 10)
+const d2 = (v: number) => (Math.round(v * 100) / 100).toFixed(2)
 const r6 = (v: number) => Number(v.toPrecision(6))
 
 /** Number box that can be empty: then the grey starting value counts, or nothing for an optional setting. */
@@ -239,6 +240,7 @@ export function StreamPhases({ list, components, dens, fmt, title }: { list: Str
       {(aq > 0 || (!org && !sol && !gas && !vap)) && <Row a="Aqueous" b={`${num(U.flowOut(aq))} ${U.flowUnit}`} />}
       {org > 0 && <Row a="Organic" b={`${num(U.flowOut(org))} ${U.flowUnit}`} />}
       {sol > 0 && <Row a="Dry solids" b={`${sol < 100 ? `${num(sol)} kg/h` : `${num(sol / 1000)} t/h`}${one && (aq || org) ? ` · ${d1(solidsPct(one, dens))}% w/w` : ''}`} />}
+      {sol > 0 && (() => { const V = p.reduce((a, x) => { const q = pulp(x, dens), w = x.sol > 0 && q.solid > 0 ? x.sol / 1000 / q.solid : 0; return { s: a.s + w, v: a.v + q.vol, m: a.m + q.vol * q.sg } }, { s: 0, v: 0, m: 0 }); return <><Row a="Volume of solids" b={`${num(V.s)} m³/h · SG ${num(sol / 1000 / V.s)}`} />{aq + org > 0 && <Row a="Pulp" b={`${num(U.flowOut(V.v))} ${U.flowUnit} · SG ${num(V.m / V.v)}`} />}</> })()}
       {gas > 0 && <Row a="Dry gas" b={`${num(gas)} kg/h`} />}
       {vap > 0 && <Row a="Water vapour" b={`${num(vap)} kg/h`} />}
       {one && <Row a="Temperature" b={`${d1(one.T)} °C`} />}
@@ -342,7 +344,7 @@ export function ProductPacks({ unit, list, dens, num, onPar }: { unit: Unit; lis
 }
 
 /** What a feed brings: liquid and solids, or a gas, with its own metals, reagents and ions. */
-export function FeedPhases({ feed: f, equip, components: all, fmt, onChange, onDrop }: { feed: Feed; equip?: string; components: string[]; fmt: Fmt; onChange: (f: Feed, add?: string) => void; onDrop: (c: string) => void }) {
+export function FeedPhases({ sol, feed: f, equip, components: all, fmt, onChange, onDrop }: { sol: number; feed: Feed; equip?: string; components: string[]; fmt: Fmt; onChange: (f: Feed, add?: string) => void; onDrop: (c: string) => void }) {
   const gas = equip === 'gas_feed', { U } = fmt, [more, setMore] = useState(Object.values(f.addMass ?? {}).some((v) => v > 0)), [added, setAdded] = useState<string[]>([])
   // Only what this feed brings; the others are one click away
   const components = all.filter((c) => (f.conc[c] ?? 0) > 0 || (f.grade?.[c] ?? 0) > 0 || (f.addMass?.[c] ?? 0) > 0 || added.includes(c))
@@ -380,6 +382,10 @@ export function FeedPhases({ feed: f, equip, components: all, fmt, onChange, onD
       )}
       {line('Liquid', U.flowUnit, r6(U.flowOut(f.flow)), (v) => onChange({ ...f, flow: U.flowIn(v) }))}
       {!org && line('Dry solids', 't/h', r6(f.solids ?? 0), (v) => onChange({ ...f, solids: v }))}
+      {!org && equip !== 'water' && ((f.solids ?? 0) > 0 || SOLID_FEEDS.includes(equip ?? '')) && <>
+        <label className="grid grid-cols-[1fr_96px] items-center gap-3 text-xs text-slate-300"><span>SG of the dry solids<span className="text-slate-500">, t/m³</span></span><Opt label="SG of the dry solids" value={f.sg} start={sol} min={0.1} max={25} onChange={(v) => onChange({ ...f, sg: v })} /></label>
+        {(f.solids ?? 0) > 0 && (() => { const s = f.solids!, vs = s / (f.sg ?? sol); return <p className="text-[11px] leading-relaxed text-slate-400">Solids {fmt.num(vs)} m³/h{f.flow > 0 && <>, with the liquid {fmt.num(vs + f.flow)} m³/h of pulp</>}.</p> })()}
+      </>}
       {temp}
       <div className="flex flex-col gap-2 border-t border-[#1f2b45] pt-2.5">
         <div className="text-xs font-semibold text-slate-200">Metals, reagents and ions</div>
@@ -414,7 +420,7 @@ export function PhaseTable({ only, fs, result, phases, dens, fmt, selected, onSe
     <table className="w-full min-w-[860px] font-mono text-xs">
       <thead><tr className="border-b border-[#1f2b45] text-left text-slate-500">
         <th className="w-8 px-2 py-1.5 font-semibold">#</th><th className="px-2 py-1.5 font-semibold">Stream</th><th className="px-2 py-1.5 font-semibold">From → To</th>
-        <th className={th}>Aqueous {U.flowUnit}</th>{has.org && <th className={th}>Organic {U.flowUnit}</th>}{has.sol && <><th className={th}>Solids t/h</th><th className={th}>% solids</th></>}{has.gas && <th className={th}>Gas, steam kg/h</th>}<th className={th}>°C</th>
+        <th className={th}>Aqueous {U.flowUnit}</th>{has.org && <th className={th}>Organic {U.flowUnit}</th>}{has.sol && <><th className={th}>Solids t/h</th><th className={th}>% solids</th><th className={th} title="Density of the dry solids, t/m³">Solids SG</th><th className={th} title="Liquid and solids together">Pulp {U.flowUnit}</th><th className={th} title="Density of liquid and solids together, t/m³">Pulp SG</th></>}{has.gas && <th className={th}>Gas, steam kg/h</th>}<th className={th}>°C</th>
         {fs.components.map((c) => <th key={c} className={th}>{c} g/L · {U.massUnit}</th>)}
       </tr></thead>
       <tbody>
@@ -428,7 +434,7 @@ export function PhaseTable({ only, fs, result, phases, dens, fmt, selected, onSe
               <td className="whitespace-nowrap px-2 py-1.5 text-white"><span title={PHASES[phases[s.id]].label} className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-[-1px]" style={{ background: PHASES[phases[s.id]].css }} />{s.name}{open && <span title="Leaves a unit with a starting value that is not confirmed" className="ml-1.5 text-amber-300">≈</span>}</td>
               <td className="whitespace-nowrap px-2 py-1.5 text-slate-400">{s.from ? nameOf(s.from.unit) : 'outside'} → {s.to ? nameOf(s.to) : 'outside'}</td>
               <td className="px-2 py-1.5 text-right">{v(U.flowOut(p.aq))}</td>{has.org && <td className="px-2 py-1.5 text-right">{v(U.flowOut(p.org))}</td>}
-              {has.sol && <><td className="px-2 py-1.5 text-right">{v(p.sol / 1000)}</td><td className="px-2 py-1.5 text-right">{p.sol > 0 ? (ok ? d1(solidsPct(p, dens)) : '—') : ''}</td></>}
+              {has.sol && <><td className="px-2 py-1.5 text-right">{v(p.sol / 1000)}</td><td className="px-2 py-1.5 text-right">{p.sol > 0 ? (ok ? d1(solidsPct(p, dens)) : '—') : ''}</td>{(() => { const q = pulp(p, dens); return [p.sol > 0 ? d2(q.solid) : '', q.vol > 0 ? num(U.flowOut(q.vol)) : '', p.sol > 0 ? d2(q.sg) : ''].map((t, k) => <td key={`q${k}`} className="px-2 py-1.5 text-right">{ok || !t ? t : '—'}</td>) })()}</>}
               {has.gas && <td className="px-2 py-1.5 text-right">{v(p.gas + p.vap)}</td>}
               <td className="px-2 py-1.5 text-right">{ok && (liq || p.sol || p.gas || p.vap) ? d1(p.T) : ''}</td>
               {fs.components.map((c, k) => <td key={c} className="whitespace-nowrap px-2 py-1.5 text-right">{!ok ? '—' : r.mass[c] === 0 ? '' : `${liq > 0 ? num((p.m.aq[k] + p.m.org[k]) / liq) : '–'} · ${num(U.massOut(r.mass[c]))}`}</td>)}
@@ -439,6 +445,7 @@ export function PhaseTable({ only, fs, result, phases, dens, fmt, selected, onSe
           <td className="px-2 py-1.5 font-semibold" colSpan={3}>In / out of the plant</td>
           <td className="px-2 py-1.5 text-right" colSpan={1 + (has.org ? 1 : 0)}>{ok ? `${num(U.flowOut(result.totals.inFlow))} / ${num(U.flowOut(result.totals.outFlow))}` : '—'}</td>
           {has.sol && <td className="px-2 py-1.5 text-right" colSpan={2} title="Solids that enter / leave. The difference dissolves, stays in a heap, or forms in a unit.">{ok && result.phases ? `${num(result.phases.solids.in / 1000)} / ${num(result.phases.solids.out / 1000)}` : '—'}</td>}
+          {has.sol && <><td /><td className="px-2 py-1.5 text-right" title="Liquid and solids that enter / leave. The liquid closes; the volume of solids changes when they dissolve or form.">{ok && result.phases ? `${num(U.flowOut(result.totals.inFlow + result.phases.solids.vin))} / ${num(U.flowOut(result.totals.outFlow + result.phases.solids.vout))}` : '—'}</td><td /></>}
           {has.gas && <td />}<td />
           {fs.components.map((c) => <td key={c} className="whitespace-nowrap px-2 py-1.5 text-right" title="Includes what is used, formed, or stays in a unit">{ok ? `${num(U.massOut(result.totals.inMass[c]))} / ${num(U.massOut(result.totals.outMass[c]))}` : '—'}</td>)}
         </tr>

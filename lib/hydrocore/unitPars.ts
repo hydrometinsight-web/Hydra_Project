@@ -108,6 +108,9 @@ const TSTEAM = (d?: number): Par => ({ k: 'ts', label: 'Steam temperature', unit
 /** Settings of a unit, in the order they are shown. */
 export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
   const e = u.equip ?? '', cement = CEMENT.test(e)
+  const SG = (label: string, hint: string): Par => ({ k: 'sg', label, unit: 't/m³', min: 0.1, max: 25, hint })
+  const SGOUT = SG('SG of the solids that leave', 'Dry density of the residue, precipitate or calcine. Leave empty to keep that of the feed, with the project value for solids that form.')
+  const SGC = SG('SG of the solids in the first outlet', 'Dry density. The other outlet gets the rest of the volume. Leave empty for the density of the feed in both.')
   const by: Partial<Record<UnitType, Par[]>> = {
     storage: [
       { k: 'circ', label: 'Aqueous leaving, held at', unit: 'flow', hint: 'For a closed loop, such as an electrolyte circuit: the tank adds or bleeds liquor to keep this flow. Leave empty for an ordinary tank.' },
@@ -165,6 +168,8 @@ export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
     orgsep: [pct('eff', 'Organic taken out', 95, { ask: true })],
     crud: [MOIST(40, 'Moisture of the solids')],
   }
+  if (/^(conc|magsep)$/.test(u.type)) return [...by[u.type]!, SGC]
+  if (/^(leach|cil|precip|crystal|thermal)$/.test(u.type)) return [...by[u.type]!, SGOUT]
   if (by[u.type]) return by[u.type]!
   if (e === 'pump' || e === 'blower') return [{ k: 'kw', label: 'Power drawn', unit: 'kW', max: 1e5, hint: 'Leave empty to leave it out of the power total.' }]
   return /^(heater|heat_exchanger|autoclave)$/.test(e) || (u.type === 'pass' && e !== 'pump' && e !== 'blower') ? [TOUT()] : []

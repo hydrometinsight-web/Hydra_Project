@@ -1,6 +1,6 @@
 // Excel workbook and printable report of a mass balance.
 import { equipmentLabel, type BalanceResult, type Flowsheet } from '@/lib/hydrocore/flowsheet'
-import { DENS, solidsPct } from '@/lib/hydrocore/balance'
+import { DENS, pulp, solidsPct } from '@/lib/hydrocore/balance'
 import { isAcid, parKey, parsOf, parValue } from '@/lib/hydrocore/unitPars'
 import { toXlsx, type SheetData } from '@/lib/hydrocore/xlsx'
 import type { Fmt } from './parts'
@@ -14,10 +14,10 @@ function tables(fs: Flowsheet, r: BalanceResult): SheetData[] {
   const x = (v: number): Cell => (ok ? sig(v) : '')
   const streams: SheetData = {
     name: 'Streams',
-    head: ['No.', 'Stream', 'From', 'To', 'Aqueous, m³/h', 'Organic, m³/h', 'Dry solids, t/h', 'Solids, % w/w', 'Dry gas, kg/h', 'Water vapour, kg/h', 'Temperature, °C', ...fs.components.flatMap((c) => [`${c}, g/L in liquid`, `${c}, % of solids`, `${c}, kg/h`])],
+    head: ['No.', 'Stream', 'From', 'To', 'Aqueous, m³/h', 'Organic, m³/h', 'Dry solids, t/h', 'Solids, % w/w', 'Solids SG, t/m³', 'Pulp, m³/h', 'Pulp SG, t/m³', 'Dry gas, kg/h', 'Water vapour, kg/h', 'Temperature, °C', ...fs.components.flatMap((c) => [`${c}, g/L in liquid`, `${c}, % of solids`, `${c}, kg/h`])],
     rows: fs.streams.map((s, i) => {
       const q = r.streams[s.id], p = q.ph!, liq = p.aq + p.org
-      return [i + 1, s.name, name(s.from?.unit), name(s.to), x(p.aq), x(p.org), x(p.sol / 1000), x(p.sol ? solidsPct(p, d) : 0), x(p.gas), x(p.vap), x(p.T), ...fs.components.flatMap((c, k) => [x(liq ? (p.m.aq[k] + p.m.org[k]) / liq : 0), x(p.sol ? (100 * p.m.sol[k]) / p.sol : 0), x(q.mass[c])])]
+      return [i + 1, s.name, name(s.from?.unit), name(s.to), x(p.aq), x(p.org), x(p.sol / 1000), x(p.sol ? solidsPct(p, d) : 0), x(p.sol ? pulp(p, d).solid : 0), x(pulp(p, d).vol), x(p.sol ? pulp(p, d).sg : 0), x(p.gas), x(p.vap), x(p.T), ...fs.components.flatMap((c, k) => [x(liq ? (p.m.aq[k] + p.m.org[k]) / liq : 0), x(p.sol ? (100 * p.m.sol[k]) / p.sol : 0), x(q.mass[c])])]
     }),
   }
   const set: SheetData = {
@@ -52,7 +52,7 @@ function tables(fs: Flowsheet, r: BalanceResult): SheetData[] {
 }
 const NOTES = [
   'Steady state with ideal mixing in every unit. Conversions are given by the user; there is no chemical equilibrium.',
-  'Volumes do not change when something dissolves. Each phase has one density.',
+  'Volumes do not change when something dissolves. The liquid has one density; the solids of each feed can have their own.',
   'In and out of a component include what is used or formed in reactions, what stays in a heap, and make-up in tanks.',
   'Solids in and out differ by what dissolves, what forms, and what stays in a heap.',
   'Heat follows from flows, temperatures and evaporation. Heat of reaction and heat losses are not included.',

@@ -9,7 +9,8 @@ import { streamPhases } from './flowLines'
 import { expand, tsat } from './steam'
 
 /** aq, org: m³/h. sol, gas (dry), vap (water vapour): kg/h. T: °C. Components in kg/h, by phase. */
-export type Phases = { aq: number; org: number; sol: number; gas: number; vap: number; T: number; m: { aq: number[]; org: number[]; sol: number[]; gas: number[] } }
+/** sv: m³/h of the dry solids, worked out after the balance has closed. */
+export type Phases = { sv?: number; aq: number; org: number; sol: number; gas: number; vap: number; T: number; m: { aq: number[]; org: number[]; sol: number[]; gas: number[] } }
 export type UnitInfo = {
   duty?: number // kW of heat to add; below zero, to take away
   power?: number // kW of electricity; below zero, made
@@ -22,7 +23,7 @@ export type UnitInfo = {
   makeup?: { aq: number; org: number; m: Record<string, number> } // added by a tank that holds its flow; below zero, bled
   held?: { sol: number; m: Record<string, number> } // kg/h that stays, such as leached ore in a heap
 }
-export type PhaseTotals = { water: { in: number; out: number }; solids: { in: number; out: number; dissolved: number; formed: number; held: number }; heat: number; power: number; made: number; fuel: number }
+export type PhaseTotals = { water: { in: number; out: number }; solids: { in: number; out: number; dissolved: number; formed: number; held: number; vin: number; vout: number }; heat: number; power: number; made: number; fuel: number }
 
 type K = 'aq' | 'org' | 'sol' | 'gas'
 const PH: K[] = ['aq', 'org', 'sol', 'gas']
@@ -68,6 +69,13 @@ export function anionFor(conc: Record<string, number>, components: string[], ani
   return one > 0 ? Math.max(0, components.reduce((a, c) => a + (c === anion ? 0 : (conc[c] ?? 0) * eqPerKg(c)), 0) / one) : 0
 }
 
+/** Volume in m³/h and density in t/m³ of liquid and solids together. */
+export function pulp(s: Phases, d = DENS): { vol: number; sg: number; solid: number } {
+  const sv = s.sv ?? s.sol / 1000 / d.sol, vol = s.aq + s.org + sv
+  return { vol, sg: vol > 0 ? (s.aq * d.aq + s.org * d.org + s.sol / 1000) / vol : 0, solid: sv > 0 ? s.sol / 1000 / sv : 0 }
+}
+/** t/m³ of metals, for cathodes and ingots. */
+const METAL: Record<string, number> = { Cu: 8.96, Ni: 8.91, Co: 8.86, Zn: 7.13, Ag: 10.49, Au: 19.3, Pb: 11.34, Sn: 7.29, Mn: 7.3, Fe: 7.87, Al: 2.7, Cd: 8.65, Pd: 12.02, Pt: 21.45, In: 7.31, Sb: 6.69, Bi: 9.78, Cr: 7.19 }
 export const solidsPct = (s: Phases, d = DENS) => { const w = s.sol + s.aq * d.aq * 1000 + s.org * d.org * 1000; return w > 0 ? (100 * s.sol) / w : 0 }
 
 export function feedPhases(f: Feed, components: string[], liquid: 'aq' | 'org'): Phases {
@@ -653,6 +661,27 @@ export function solvePhases(fs: Flowsheet): PhaseBalance {
     if (fd && Object.values(fd.grade ?? {}).reduce((x, y) => x + y, 0) > 100) say(u.id, `${u.name}: the grades add up to more than 100%.`)
   }
   if (!units.some((u) => u.type === 'feed') && !streams.some((x) => !x.from)) { const text = 'There is no feed yet. Add a Feed block from Inputs.'; warnings.push(text); checks.unshift({ kind: 'todo', text }) }
+  // Volume of the solids, unit by unit; recycles repeat until it settles
+  const sv = streams.map((s, j) => { const f = s.from ? by[s.from.unit]?.feed : s.feed; return cur[j].sol / 1000 / ((f && f.sg) || d.sol) })
+  const room = new Set<string>()
+  for (let k = 0; k < 500 && res.ok; k++) {
+    let far = 0
+    for (const u of list) {
+      const inn = into[u.id] ?? [], M = inn.reduce((a, j) => a + cur[j].sol, 0) / 1000, V = inn.reduce((a, j) => a + sv[j], 0), v0 = M > 0 ? V / M : 1 / d.sol, sg = parsOf(u).some((q) => q.k === 'sg') ? u.par?.sg : undefined, outs = last[u.id].out, Mo = outs.reduce((a, s) => a + s.sol, 0) / 1000
+      const plate = u.type === 'smelt' ? 0 : u.type === 'ew' || u.type === 'er' ? 1 : -1, sep = u.type === 'conc' || u.type === 'magsep', formed = sep ? 0 : Math.max(0, Mo - M)
+      const own = sg ? 1 / sg : Mo > 0 ? ((Mo - formed) * v0 + formed / d.sol) / Mo : v0
+      outs.forEach((s, p) => {
+        const m = s.sol / 1000
+        let v = own
+        if (p === plate) { const w = s.m.sol.reduce((a, x) => a + x, 0); v = w > 0 ? s.m.sol.reduce((a, x, i) => a + x / (METAL[components[i].trim()] ?? 8), 0) / w : own } else if (plate >= 0) v = u.type === 'smelt' ? v0 : 1 / d.sol
+        else if (sep && sg && p === 1 && m > 0) { v = (V - outs[0].sol / 1000 / sg) / m; if (v < 1 / 25) { room.add(u.id); v = v0 } else room.delete(u.id) }
+        for (const j of from[u.id]?.[p] ?? []) { const x = (cur[j].sol / 1000) * v; far = Math.max(far, Math.abs(x - sv[j]) / Math.max(1e-9, x)); sv[j] = x }
+      })
+    }
+    if (far < 1e-10) break
+  }
+  streams.forEach((_, j) => { cur[j].sv = sv[j] })
+  for (const id of Array.from(room)) say(id, `${by[id].name}: the SG of the first outlet takes more volume or leaves less than fits the feed. Check it, or the SG of the feed.`)
   const active = list.filter((u) => into[u.id]), assumed = active.filter((u) => assumedOf(u, components).length).map((u) => u.id)
   for (const u of active) for (const w of Array.from(new Set(last[u.id].warn))) say(u.id, `${u.name} ${w}`)
   if (!res.ok) {
@@ -668,7 +697,7 @@ export function solvePhases(fs: Flowsheet): PhaseBalance {
     it: res.it, ok: res.ok, ph: Object.fromEntries(streams.map((s, j) => [s.id, cur[j]])), units: info, warnings, checks, assumed,
     totals: {
       inMass: rec(e.inn.m.aq), outMass: rec(e.o.m.aq), inFlow: e.flowIn, outFlow: e.flowOut, water: { in: e.flowIn, out: e.flowOut },
-      solids: { in: e.inn.sol, out: e.o.sol, held, ...change },
+      solids: { in: e.inn.sol, out: e.o.sol, held, ...change, vin: streams.reduce((a, s, j) => a + (!s.from || by[s.from.unit]?.type === 'feed' ? sv[j] : 0), 0), vout: streams.reduce((a, s, j) => a + (!s.to || by[s.to]?.type === 'product' ? sv[j] : 0), 0) },
       heat: list.reduce((a, u) => a + Math.max(0, info[u.id].duty ?? 0), 0), power: list.reduce((a, u) => a + Math.max(0, info[u.id].power ?? 0), 0), made: list.reduce((a, u) => a + Math.max(0, -(info[u.id].power ?? 0)), 0), fuel: list.reduce((a, u) => a + (info[u.id].fuel ?? 0), 0),
     },
   }

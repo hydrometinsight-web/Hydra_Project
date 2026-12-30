@@ -1217,7 +1217,7 @@ function withMaterial(f: Flowsheet, id: string, m: Material, rho: number): Flows
   if (auto) { const used = new Set(f.units.filter((u) => u.id !== id).map((u) => u.name)); name = m.name; for (let n = 2; used.has(name); n++) name = `${m.name} ${n}` }
   return { ...g, units: g.units.map((u) => {
     if (u.id !== id) return u
-    const pack = PACKS[u.equip ?? ''], size = u.par?.pack ?? pack?.size, { moist: _, ...par } = u.par ?? {}, feed = { ...(u.feed ?? emptyFeed(g.components)), grade: Object.fromEntries(g.components.map((c) => [c, m.grade[c] ?? 0])) }
+    const pack = PACKS[u.equip ?? ''], size = u.par?.pack ?? pack?.size, { moist: _, ...par } = u.par ?? {}, feed = { ...(u.feed ?? emptyFeed(g.components)), sg: m.sg, grade: Object.fromEntries(g.components.map((c) => [c, m.grade[c] ?? 0])) }
     return { ...u, name, par: m.moist && !feed.solids ? { ...par, moist: m.moist } : par, feed: feed.solids ? (pack ? withPacks(withMoisture(feed, m.moist ?? 0, rho), perDay((feed.solids + feed.flow * rho) * 1000, size), size, 'kg', rho) : withMoisture(feed, m.moist ?? 0, rho)) : feed }
   }) }
 }
@@ -1500,7 +1500,7 @@ function TerminalPanel({ goal, v2, dens, unit, components, streams, result, onFe
         <>
           <p className="text-xs leading-relaxed text-slate-500">A stream entering the plant. Drag from its outlet dot to the unit it feeds.</p>
           {v2 && <FeedSupply key={`${unit.id}s`} unit={unit} dens={dens} num={num} onMaterial={onMaterial} onFeed={onFeed} onPar={setPar} />}
-          {v2 ? <FeedPhases key={unit.id} feed={unit.feed ?? { flow: 0, conc: {} }} equip={unit.equip} components={components} fmt={{ num, U }} onChange={feedWith} onDrop={onDrop} /> : <FeedFields feed={unit.feed ?? { flow: 0, conc: {}, addMass: {} }} components={components} onChange={(feed) => onChange({ ...unit, feed })} />}
+          {v2 ? <FeedPhases key={unit.id} sol={dens.sol} feed={unit.feed ?? { flow: 0, conc: {} }} equip={unit.equip} components={components} fmt={{ num, U }} onChange={feedWith} onDrop={onDrop} /> : <FeedFields feed={unit.feed ?? { flow: 0, conc: {}, addMass: {} }} components={components} onChange={(feed) => onChange({ ...unit, feed })} />}
           {goal}
         </>
       ) : (
