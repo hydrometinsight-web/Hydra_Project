@@ -13,13 +13,14 @@ export type HcSettings = {
   decimalSep: '.' | ','
   theme: 'dark' | 'light'
   gridDots: boolean
+  home: 'plant' | 'cards' // which home page opens
   defaultCommodity: string
   defaultHours: number
 }
 
 export const DEFAULT_SETTINGS: HcSettings = {
   name: '', company: '', role: '', email: '',
-  units: 'metric', decimals: 3, decimalSep: '.', theme: 'dark', gridDots: true,
+  units: 'metric', decimals: 3, decimalSep: '.', theme: 'dark', gridDots: true, home: 'plant',
   defaultCommodity: '', defaultHours: 8000,
 }
 
@@ -39,6 +40,7 @@ export function sanitizeSettings(raw: unknown): HcSettings {
     decimalSep: r.decimalSep === ',' ? ',' : '.',
     theme: r.theme === 'light' ? 'light' : 'dark',
     gridDots: r.gridDots !== false,
+    home: r.home === 'cards' ? 'cards' : 'plant',
     defaultCommodity: COMMODITIES.some((c) => c.id === r.defaultCommodity) ? (r.defaultCommodity as string) : '',
     defaultHours: Number.isFinite(hrs) && hrs > 0 ? Math.min(Math.round(hrs), 8784) : 8000,
   }

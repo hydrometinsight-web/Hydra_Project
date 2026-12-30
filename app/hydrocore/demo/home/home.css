@@ -1,0 +1,44 @@
+/* Plant home of HydroCore: one full-window scene, the last work on the left and every tool in the dock. Dark theme = dusk, light theme = day. */
+@font-face { font-family: 'Figtree HC'; font-display: swap; font-weight: 300 900; src: url(/hydrocore/home/figtree-latin-ext-wght-normal.woff2) format('woff2'); unicode-range: U+D, U+20, U+A0, U+100-113, U+116-127, U+12A-12B, U+12E-130, U+132-137, U+139-13E, U+141-148, U+14A-14D, U+150-151, U+154-161, U+164-165, U+16A-17E, U+1CD-1CE, U+218-21B, U+237, U+2C7, U+2DD, U+300-301, U+303-304, U+308, U+1E80-1E85, U+1E9E, U+1EF2-1EF3, U+2020, U+20B9; }
+@font-face { font-family: 'Figtree HC'; font-display: swap; font-weight: 300 900; src: url(/hydrocore/home/figtree-latin-wght-normal.woff2) format('woff2'); unicode-range: U+D, U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+.hp { --ink: #fff; --soft: #d5d6e4; --bar: #1d1a2c; --panel: rgba(22, 21, 38, .93); --card: rgba(22, 21, 38, .86); --on: #33324f; --stage: #ffc46b; --btn: #fff; --btn-ink: #1d1a2c; --shade: 24, 22, 40; --focus: #ffc46b; font-family: 'Figtree HC', Inter, system-ui, sans-serif; color: var(--ink); background: #1a1a2b; }
+.hp.hc-light { --ink: #14202e; --soft: #3c4b5e; --bar: #14202e; --panel: rgba(250, 251, 253, .95); --card: rgba(250, 251, 253, .93); --on: #dde6f1; --stage: #8a4b06; --btn: #14202e; --btn-ink: #fff; --shade: 240, 236, 230; --focus: #14202e; background: #e8ebf0; color: var(--ink); }
+.hp-scene a, .hp-go > button { color: inherit; }
+.hp-scene a:focus-visible, .hp-go > button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.hp-scene { position: relative; display: flex; flex-direction: column; min-height: max(100vh, 600px); overflow: hidden; }
+.hp-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 62% 40%; }
+.hp-shade { position: absolute; inset: 0; background: radial-gradient(ellipse 34vw 46vh at 5vw 46vh, rgba(var(--shade), .88) 35%, rgba(var(--shade), 0)); }
+.hp-bar { position: relative; display: flex; align-items: center; gap: 12px; padding: 18px clamp(24px, 2.5vw, 60px); color: var(--bar); font-size: 16px; font-weight: 600; }
+.hp-bar .hp-name { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 22px 0 6px; border-radius: 16px 26px 26px 16px; background: var(--card); color: var(--ink); font-size: 20px; font-weight: 750; letter-spacing: -.2px; }
+.hp-bar nav { margin-left: auto; display: flex; align-items: center; gap: clamp(18px, 1.6vw, 34px); height: 52px; padding: 0 6px 0 24px; border-radius: 26px; background: var(--card); color: var(--ink); }
+.hp-bar nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
+.hp-bar .hp-me { display: flex; width: 40px; height: 40px; align-items: center; justify-content: center; border-radius: 50%; background: var(--btn); color: var(--btn-ink); font-size: 14px; font-weight: 700; }
+.hp-main { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: clamp(16px, 3vh, 40px); width: min(30vw, 480px); min-width: 340px; padding: 8px 0 clamp(14px, 3vh, 40px); margin-left: clamp(24px, 2.5vw, 60px); }
+.hp-main h1 { font-size: clamp(30px, 2.6vw, 60px); line-height: 1.06; font-weight: 750; letter-spacing: -.025em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hp-main .hp-sub { margin-top: 10px; font-size: clamp(15px, .9vw, 20px); color: var(--soft); }
+.hp-go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: clamp(14px, 2.2vh, 26px); }
+.hp-go > a, .hp-go > button { font-size: clamp(15px, .85vw, 19px); font-weight: 700; }
+.hp-go .hp-btn { display: inline-flex; align-items: center; height: clamp(44px, 2.5vw, 58px); padding: 0 clamp(20px, 1.3vw, 30px); border-radius: 12px; background: var(--btn); color: var(--btn-ink); }
+.hp-go .hp-btn:hover { opacity: .9; }
+.hp-go .hp-alt { min-height: 44px; }
+.hp-go .hp-alt:hover { text-decoration: underline; text-underline-offset: 5px; }
+.hp-recent { display: grid; gap: 10px; width: min(100%, 390px); }
+.hp-recent a { display: flex; align-items: center; gap: 14px; padding: 9px 16px 9px 12px; border-radius: 14px; background: var(--card); }
+.hp-recent a:hover, .hp-dock a:hover { background: var(--on); }
+.hp-recent img { width: 62px; height: 42px; object-fit: contain; flex: none; }
+.hp-recent b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15.5px; font-weight: 650; }
+.hp-recent small { font-size: 13.5px; color: var(--soft); }
+.hp-dock { position: relative; display: flex; gap: clamp(6px, .9vw, 22px); margin: 0 clamp(14px, 1.7vw, 40px) clamp(14px, 1.4vw, 28px); padding: 12px clamp(8px, 1vw, 24px); border-radius: 22px; background: var(--panel); }
+.hp-dock section { min-width: 0; }
+.hp-dock h2 { padding-left: 8px; font-size: clamp(13px, .78vw, 18px); font-weight: 650; color: var(--stage); white-space: nowrap; }
+.hp-dock ul { display: flex; margin-top: 4px; }
+.hp-dock li { flex: 1; min-width: 0; }
+.hp-dock a { display: block; height: 100%; padding: 6px 3px 8px; border-radius: 12px; text-align: center; }
+.hp-dock img { width: 100%; height: clamp(46px, 4.4vw, 104px); object-fit: contain; }
+.hp-dock b { display: block; margin-top: 6px; font-size: clamp(12px, .77vw, 18px); font-weight: 650; line-height: 1.18; }
+.hp-next { padding: clamp(28px, 3vw, 56px) clamp(24px, 2.5vw, 60px) clamp(36px, 4vw, 72px); }
+.hp-next > h2 { font-size: 24px; font-weight: 750; letter-spacing: -.01em; }
+.hp-next > p { margin: 6px 0 20px; color: var(--soft); font-size: 16px; }
+.hp-next > p a { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-height: 760px) { .hp-dock img { height: clamp(34px, 6.4vh, 48px); } .hp-recent li:nth-child(3) { display: none; } .hp-bar { padding-top: 12px; padding-bottom: 8px; } }
+@media (max-width: 1240px) { .hp-dock { gap: 2px; padding: 10px 6px; } .hp-dock a { padding: 6px 1px 8px; } .hp-dock b { font-size: 11px; letter-spacing: -.02em; } }

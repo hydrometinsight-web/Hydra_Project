@@ -152,6 +152,24 @@ export default function SettingsForm({ initial, label, projectCount }: { initial
         </label>
       </Card>
 
+      <Card title="Home page" desc="Both have the same tools. You can switch back at any time.">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {([['plant', 'Plant', 'One picture of a plant with your last work and every tool on it'], ['cards', 'Cards', 'Left menu and a card with a description for each tool']] as const).map(([v, t, d]) => (
+            <label key={v} className={`cursor-pointer overflow-hidden rounded-xl border ${s.home === v ? 'border-[#93D419] bg-[#93D419]/5' : 'border-[#1f2b45] hover:bg-white/5'}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/hydrocore/home/preview-${v}-${s.theme}.webp`} alt="" width={640} height={347} className="h-auto w-full" />
+              <span className="flex gap-3 p-3">
+                <input type="radio" name="st-home" checked={s.home === v} onChange={() => set('home', v)} className="mt-1 accent-[#93D419]" />
+                <span>
+                  <span className="block text-sm font-semibold text-white">{t}</span>
+                  <span className="block text-xs text-slate-400">{d}</span>
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </Card>
+
       <Card title="New project defaults" desc="Pre-filled in the New project dialog. You can still change them per project.">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>

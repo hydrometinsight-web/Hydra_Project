@@ -8,6 +8,8 @@ import { Logo, Badge } from './ui'
 import ToolCards from './ToolCards'
 import ExampleButton from './ExampleButton'
 import AppShell from './AppShell'
+import PlantHome from './home/PlantHome'
+import { sanitizeSettings } from '@/lib/hydrocore/settings'
 import { TOOLS } from '@/lib/hydrocore/tools'
 import { prisma } from '@/lib/prisma'
 
@@ -204,7 +206,12 @@ export default async function HydroCoreDemoPage() {
       ...calcs.map((c) => ({ id: c.id, name: c.name, kind: TOOLS.find((t) => t.slug === c.tool)?.title ?? 'Calculation', href: `/hydrocore/demo/c/${c.id}`, at: c.updatedAt })),
     ]
       .sort((a, b) => b.at.getTime() - a.at.getTime())
-      .slice(0, 3)
+      .slice(0, 4)
+    const settings = sanitizeSettings(invite.settings)
+    if (settings.home === 'plant') {
+      const slug = (r: Recent) => (r.kind === 'Flowsheet' ? 'mass-balance' : r.kind === 'PFD' || r.kind === 'P&ID' ? 'pfd-pid' : TOOLS.find((t) => t.title === r.kind)?.slug ?? 'mass-balance')
+      return <PlantHome settings={settings} label={invite.label} votes={votes} recent={recent.map((r) => ({ id: r.id, name: r.name, kind: r.kind, slug: slug(r), href: r.href, when: ago(r.at) }))} />
+    }
     return (
       <AppShell label={invite.label} projects={projects}>
         <main className="mx-auto flex min-h-screen w-full max-w-none flex-col 2xl:px-14 gap-9 px-4 py-10 sm:px-6 lg:px-10">
@@ -215,7 +222,7 @@ export default async function HydroCoreDemoPage() {
               Mass balance is the core of HydroCore. The calculators below work on their own today and will plug into the same flowsheet.
             </p>
           </div>
-          <RecentWork items={recent} />
+          <RecentWork items={recent.slice(0, 3)} />
           <ToolCards votes={votes} />
           <section className="mt-auto rounded-2xl border border-[#1f2b45] bg-[#111c33] p-5 sm:p-6">
             <h2 className="text-base font-bold">Help shape HydroCore</h2>

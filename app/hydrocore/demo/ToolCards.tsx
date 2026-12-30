@@ -60,7 +60,7 @@ function Mini({ slug }: { slug: string }) {
   }
 }
 
-type Votes = Record<string, { count: number; voted: boolean }>
+export type Votes = Record<string, { count: number; voted: boolean }>
 
 const byslug = (slug: string) => TOOLS.find((t) => t.slug === slug)!
 const FLOW_SIDE = ['pfd-pid']
@@ -113,7 +113,7 @@ function MassBalanceCard() {
   )
 }
 
-function PlannedCard({ t, vote }: { t: (typeof TOOLS)[number]; vote?: { count: number; voted: boolean } }) {
+export function PlannedCard({ t, vote }: { t: (typeof TOOLS)[number]; vote?: { count: number; voted: boolean } }) {
   return (
     <div className="flex flex-col overflow-hidden rounded-2xl border border-dashed border-[#2a3a5c] bg-[#111c33]/60">
       <div className="bg-[#0b1220] px-3 pt-2 opacity-70">
@@ -168,7 +168,7 @@ export default function ToolCards({ votes = {} }: { votes?: Votes }) {
 }
 
 // One card for the whole reference library; opens the library page.
-function LibraryCard() {
+export function LibraryCard() {
   const live = LIBRARY.filter((l) => l.status === 'available')
   const items = live.reduce((a, l) => a + (Number(l.count) || 0), 0)
   const tiles = [['Cu', 29], ['Ni', 28], ['Co', 27], ['Li', 3], ['Nd', 60], ['U', 92]] as const
