@@ -11,12 +11,16 @@
 .hc-boot-bub:nth-of-type(2) { animation-delay: 1.5s; }
 .hc-boot-bub:nth-of-type(3) { animation-delay: 2.1s; }
 .hc-boot-shine { animation: hc-boot-shine 2.8s .7s ease-in-out infinite; }
-/* Between pages of the app: a small mark, held back a moment so quick pages do not flash */
+/* Between pages of the app, in the colours of the theme: a thin line at once, and the small mark only when it takes longer, so quick pages do not flash */
+.hc-wait-page { background: var(--hc-bg, #0b1220); }
+.hc-wait-menu { border-right: 1px solid var(--hc-line, #1f2b45); }
+.hc-wait-line { position: fixed; inset: 0 0 auto; height: 3px; z-index: 60; background: linear-gradient(90deg, #38bdf8, var(--hc-go, #93d419)); transform-origin: 0 50%; animation: hc-wait-go 9s both cubic-bezier(.08, .8, .2, 1); }
 .hc-wait .hc-boot-mark { width: 88px; animation: none; }
-.hc-wait .hc-boot-level { animation-duration: .9s, 2.6s; animation-delay: 0s, .9s; }
-.hc-wait-in { animation: hc-boot-show .25s .15s both; }
+.hc-wait .hc-boot-level { animation-duration: .9s, 2.6s; animation-delay: .35s, 1.25s; }
+.hc-wait-in { animation: hc-boot-show .25s .35s both; }
 @keyframes hc-boot-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes hc-boot-show { from { opacity: 0; } }
+@keyframes hc-wait-go { from { transform: scaleX(0); } to { transform: scaleX(.94); } }
 @keyframes hc-boot-wave { to { transform: translateX(240px); } }
 @keyframes hc-boot-in { from { opacity: 0; transform: scale(.82); } }
 @keyframes hc-boot-shine { from { transform: skewX(-18deg) translateX(0); } 55%, to { transform: skewX(-18deg) translateX(960px); } }

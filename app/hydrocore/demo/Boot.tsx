@@ -7,9 +7,9 @@ import './boot.css'
 
 // True once a HydroCore page has been open in this window. Only ever set in the browser.
 let opened = false
-// Menu width and theme of the page being left, kept while the next one loads
-let shell = { menu: 0, light: false }
-export const rememberShell = (menu: number, light: boolean) => { shell = { menu, light } }
+// Menu width of the page being left, kept while the next one loads. The theme comes from the document, so every page has it right.
+let shell = { menu: 0 }
+export const rememberShell = (menu: number) => { shell = { menu } }
 
 /** Remembers that the app is open, so moving between pages does not replay the opening screen, and the theme of the page for the next start. */
 export function BootDone() {
@@ -70,8 +70,9 @@ export default function Boot() {
     </div>
   )
   return (
-    <div data-hc-root role="status" aria-label="Loading" className={`hc-wait flex min-h-screen bg-[#0b1220] ${app.light ? 'hc-light' : ''}`}>
-      {app.menu > 0 && <div className="hidden shrink-0 border-r border-[#1f2b45] lg:block" style={{ width: app.menu }} />}
+    <div role="status" aria-label="Loading" className="hc-wait hc-wait-page flex min-h-screen">
+      <div className="hc-wait-line" aria-hidden="true" />
+      {app.menu > 0 && <div className="hc-wait-menu hidden shrink-0 lg:block" style={{ width: app.menu }} />}
       <div className="hc-wait-in flex flex-1 items-center justify-center"><Mark id="hc-wait-clip" /></div>
     </div>
   )
