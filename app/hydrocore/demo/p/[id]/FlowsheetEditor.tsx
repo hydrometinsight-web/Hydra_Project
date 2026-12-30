@@ -744,7 +744,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
       )}
       {comparing && upgraded && <Compare streams={fs.streams} components={fs.components} before={result} after={solveBalance(upgraded)} fmt={fmt} onClose={() => setComparing(false)} onSwitch={() => { update(() => upgraded); setComparing(false) }} />}
 
-      <div className={`grid min-h-0 flex-1 grid-cols-1 ${panel && side.docked ? 'lg:grid-cols-[250px_minmax(0,1fr)_360px]' : 'lg:grid-cols-[250px_1fr]'}`}>
+      <div className={`grid min-h-0 flex-1 grid-cols-1 ${panel && side.docked ? 'lg:grid-cols-[250px_minmax(0,1fr)_var(--side)]' : 'lg:grid-cols-[250px_1fr]'}`} style={{ '--side': `${side.w}px` } as React.CSSProperties}>
         {/* Palette */}
         <EquipmentPalette onAdd={addUnit} onCircuit={v2 ? () => setCircuit(true) : undefined} />
 
@@ -1030,10 +1030,11 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
         {panel && (
         <aside
           aria-label={panel.kind === 'project' ? 'Project settings' : panel.kind === 'group' ? 'Selected units' : 'Properties'}
-          className={`fixed z-50 flex w-[360px] flex-col bg-[#0f1a2e] ${side.docked ? 'inset-y-0 right-0 border-l border-[#1f2b45] lg:static lg:z-auto lg:min-h-0 lg:w-auto' : 'rounded-xl border border-[#2a3a5c] shadow-2xl shadow-black/50'}`}
+          className={`fixed z-50 flex w-[var(--side)] max-w-full flex-col bg-[#0f1a2e] ${side.docked ? 'inset-y-0 right-0 border-l border-[#1f2b45] lg:relative lg:z-auto lg:min-h-0 lg:w-auto' : 'rounded-xl border border-[#2a3a5c] shadow-2xl shadow-black/50'}`}
           style={side.docked ? undefined : { left: side.x, top: side.y, maxHeight: `min(780px, calc(100vh - ${side.y + 12}px))` }}
           onContextMenu={(e) => e.preventDefault()}
         >
+          <div {...side.edgeGrip} role="separator" aria-orientation="vertical" aria-label="Width of the panel" aria-valuenow={side.w} tabIndex={0} title="Drag to change the width. Double-click for the usual width." className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none hover:bg-[#93D419]/50 focus-visible:bg-[#93D419]/50 focus-visible:outline-none" />
           <div {...side.grip} title="Drag to move. Drop it at the right edge to dock it." className={`flex h-11 shrink-0 touch-none select-none items-center gap-1 border-b border-[#1f2b45] pl-4 pr-2 ${side.moving ? 'cursor-grabbing' : 'cursor-grab'}`}>
             <h2 className="min-w-0 flex-1 truncate text-sm font-bold text-white">{panel.kind === 'project' ? 'Project settings' : panel.kind === 'group' ? `${group.length} units selected` : selUnit?.name ?? selStream?.name ?? 'Properties'}</h2>
             <button type="button" onClick={side.toggle} aria-label={side.docked ? 'Float the panel' : 'Dock the panel to the right'} title={side.docked ? 'Float' : 'Dock to the right'} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white">
@@ -1041,7 +1042,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
             </button>
             <button type="button" aria-label="Close" title="Close (Esc)" onClick={() => setPanel(null)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-lg text-slate-400 hover:bg-white/10 hover:text-white">×</button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4" style={{ scrollbarColor: '#1f2b45 #0f1a2e', scrollbarWidth: 'thin' }}>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 [container-type:inline-size]" style={{ scrollbarColor: '#1f2b45 #0f1a2e', scrollbarWidth: 'thin' }}>
           {panel.kind === 'project' ? (
             <>{v2 && <Leftovers list={unusedComponents(fs)} onRemove={(l) => update((f) => syncComponents(f, f.components.filter((c) => !l.includes(c))))} />}<ProjectPanel components={fs.components} onChange={(components) => update((f) => syncComponents(f, components))} info={fs.info} onInfo={(info) => update((f) => ({ ...f, info }))} dens={v2 ? dens : undefined} onDens={(d) => update((f) => ({ ...f, dens: d }))} /></>
           ) : panel.kind === 'group' ? (
@@ -1096,7 +1097,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
           </div>
         </aside>
         )}
-        {panel && side.near && <div aria-hidden="true" className="pointer-events-none fixed inset-y-0 right-0 z-40 w-[360px] border-l-2 border-[#93D419] bg-[#93D419]/10" />}
+        {panel && side.near && <div aria-hidden="true" className="pointer-events-none fixed inset-y-0 right-0 z-40 w-[var(--side)] border-l-2 border-[#93D419] bg-[#93D419]/10" />}
 
       </div>
       {guide !== null && (
@@ -1415,7 +1416,7 @@ function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onPlace, o
       {picture && cur && (
         <figure className="flex flex-col gap-1.5">
           <figcaption className="text-xs text-slate-400">{canPlace ? <>Click where <b className="font-semibold text-slate-200">{cur.src?.type === 'feed' ? cur.src.name : cur.s.name}</b> should enter.</> : `All ${MAX_EXTRA_INLETS} added points are in use. Pick one of the points shown.`}</figcaption>
-          <svg viewBox="-8 -4 176 132" onClick={place} role="img" aria-label="Connection points on the equipment" className="w-full cursor-crosshair rounded-md border border-[#1f2b45] bg-[#0b1220]">
+          <svg viewBox="-8 -4 176 132" onClick={place} role="img" aria-label="Connection points on the equipment" className="mx-auto block w-full max-w-[360px] cursor-crosshair rounded-md border border-[#1f2b45] bg-[#0b1220]">
             <g data-picture dangerouslySetInnerHTML={{ __html: picture }} />
             {placedInlets(unit).map((q) => {
               const here = coming.filter((c) => at[c.s.id] === q.n), mine = here.includes(cur), who = mine ? cur : here[0]

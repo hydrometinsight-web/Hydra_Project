@@ -60,6 +60,26 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd, leach, de
       <Opt label={p.label} value={toUi(p, unit.par?.[p.k])} start={toUi(p, parValue({ par: undefined }, p))} min={p.min} max={p.max} open={isOpen(p)} onChange={(v) => set(p.k, fromUi(p, v))} />
     </label>
   )
+  const fields = (p: Par) => {
+        const could = components.filter((c) => !p.only || p.only(c)), brief = unit.type === 'leach' && p.k !== 'rx' && !every, list = brief ? could.filter((c) => inSolids(c) && !(p.k === 'h2' && isNoble(c) && !unit.par?.[parKey(p, c)])) : could, off = could.filter((c) => !list.includes(c))
+        return (
+          <fieldset key={p.k} className={box}>
+            <legend className="px-1 text-xs font-semibold text-slate-200">{p.label}, {unitOf(p)}{stages > 1 ? ' in each stage' : ''}</legend>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+              {list.map((c) => (
+                <label key={c} className="grid grid-cols-[1fr_64px] items-center gap-1.5 text-xs text-slate-300"><span className="truncate" title={c}>{c}</span>
+                  <Opt label={`${p.label} ${c}`} value={unit.par?.[parKey(p, c)]} start={typeof p.d === 'function' ? p.d(c, components.indexOf(c)) : p.d} min={p.min} max={p.max} open={isOpen(p, c)} onChange={(v) => set(parKey(p, c), v)} />
+                </label>
+              ))}
+            </div>
+            {list.length === 0 && <p className="text-[11px] leading-relaxed text-slate-500">No metals yet. Add them in a feed: right-click it.</p>}
+            {off.length > 0 && p.k === 'ext' && <p className="mt-2 text-[11px] text-slate-500">Not in the solids: {off.join(', ')}. <button type="button" onClick={() => setEvery(true)} className="underline hover:text-white">Show</button></p>}
+            {p.hint && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{p.hint}</p>}
+            {p.k === 'hold' && <div className="mt-2"><AddComponent have={components} all={components} label="+ Hold another component, such as an acid" onAdd={onAdd} /></div>}
+          </fieldset>
+        )
+      }
+  const group = (title: string, ks: string[]) => <fieldset className={`${box} flex flex-col gap-2.5`}><legend className="px-1 text-xs font-semibold text-slate-200">{title}</legend>{one.filter((p) => ks.includes(p.k)).map(line)}</fieldset>
   if (!pars.length) return <p className="text-xs leading-relaxed text-slate-500">{UNIT_TYPES[unit.type].hint} It mixes what enters and has nothing to set.</p>
   return (
     <section aria-label="Settings" className="flex flex-col gap-3">
@@ -71,29 +91,13 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd, leach, de
         </div>
       )}
       {sx && <div className={box}>{line(pars[0])}</div>}
-      {design}
-      {many.map((p) => {
-        const could = components.filter((c) => !p.only || p.only(c)), brief = unit.type === 'leach' && p.k !== 'rx' && !every, list = brief ? could.filter((c) => inSolids(c) && !(p.k === 'h2' && isNoble(c) && !unit.par?.[parKey(p, c)])) : could, off = could.filter((c) => !list.includes(c))
-        return (
-          <fieldset key={p.k} className={box}>
-            <legend className="px-1 text-xs font-semibold text-slate-200">{p.label}, {unitOf(p)}{stages > 1 ? ' in each stage' : ''}</legend>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-              {list.map((c) => (
-                <label key={c} className="grid grid-cols-[1fr_72px] items-center gap-2 text-xs text-slate-300"><span className="truncate" title={c}>{c}</span>
-                  <Opt label={`${p.label} ${c}`} value={unit.par?.[parKey(p, c)]} start={typeof p.d === 'function' ? p.d(c, components.indexOf(c)) : p.d} min={p.min} max={p.max} open={isOpen(p, c)} onChange={(v) => set(parKey(p, c), v)} />
-                </label>
-              ))}
-            </div>
-            {list.length === 0 && <p className="text-[11px] leading-relaxed text-slate-500">No metals yet. Add them in a feed: right-click it.</p>}
-            {off.length > 0 && p.k === 'ext' && <p className="mt-2 text-[11px] text-slate-500">Not in the solids: {off.join(', ')}. <button type="button" onClick={() => setEvery(true)} className="underline hover:text-white">Show</button></p>}
-            {p.hint && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{p.hint}</p>}
-            {p.k === 'hold' && <div className="mt-2"><AddComponent have={components} all={components} label="+ Hold another component, such as an acid" onAdd={onAdd} /></div>}
-          </fieldset>
-        )
-      })}
-      {tank ? ([['Acid and gangue', ['hx', 'gang', 'gs', 'loss']], ['Temperature and density', ['tout', 'sg', 'rl']], ['Tank size', ['tau', 'nt', 'fill']]] as const).map(([title, ks]) => (
-        <fieldset key={title} className={`${box} flex flex-col gap-2.5`}><legend className="px-1 text-xs font-semibold text-slate-200">{title}</legend>{one.filter((p) => (ks as readonly string[]).includes(p.k)).map(line)}</fieldset>
-      )) : one.length > 0 && (
+      {tank ? (
+        <div className="grid items-start gap-3 [@container(min-width:500px)]:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-3">{design}{group('Temperature and density', ['tout', 'sg', 'rl'])}</div>
+          <div className="flex min-w-0 flex-col gap-3">{many.map(fields)}{group('Acid and gangue', ['hx', 'gang', 'gs', 'loss'])}{group('Tank size', ['tau', 'nt', 'fill'])}</div>
+        </div>
+      ) : many.map(fields)}
+      {!tank && one.length > 0 && (
         <div className={`${box} flex flex-col gap-2.5`}>
           {one.filter((p) => !(sx && p.k === 'n')).map(line)}
         </div>
@@ -235,7 +239,7 @@ export function UnitResults({ unit, result, components, fmt, fs }: { unit: Unit;
   }
   const table = i.sx && <SxSummary unit={unit} sx={i.sx} components={components} num={num} />
   if (!rows.length) return table ?? null
-  return <>{table}<div aria-label="Results" className="rounded-lg bg-[#111c33] p-3 font-mono text-xs"><div className="mb-1.5 font-sans text-xs font-semibold text-slate-300">Results</div>{rows.map(([a, b]) => <Row key={a} a={a} b={b} />)}</div></>
+  return <>{table}<div aria-label="Results" className="rounded-lg bg-[#111c33] p-3 font-mono text-xs"><div className="mb-1.5 font-sans text-xs font-semibold text-slate-300">Results</div><div className="grid gap-x-8 [@container(min-width:500px)]:grid-cols-2">{rows.map(([a, b]) => <Row key={a} a={a} b={b} />)}</div></div></>
 }
 
 /** Heat, fuel and electricity of the whole plant, in one line. */
