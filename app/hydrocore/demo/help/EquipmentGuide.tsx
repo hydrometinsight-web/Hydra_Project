@@ -7,6 +7,7 @@ import { PHASES, drawStreams, labelSpot, routeStreams, streamPhases, type Box, t
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges, unitPorts } from '@/lib/hydrocore/unitIcons'
 import { parKey, parsOf } from '@/lib/hydrocore/unitPars'
 import { openDoc } from '@/lib/hydrocore/tabs'
+import { fieldHelp } from '@/lib/hydrocore/fieldHelp'
 import { useLang } from './lang'
 
 const K = 0.94, UW = 150, UH = 72, TW = 150
@@ -80,7 +81,7 @@ const btn = 'h-9 rounded-md px-3.5 text-[13px] font-semibold disabled:opacity-50
 /** Search, list and page of each piece of equipment. onAdd: puts the example in the open flowsheet; it says why not when that is not possible. */
 export default function EquipmentGuide({ start = '', compact, onAdd, whyNot }: { start?: string; compact?: boolean; onAdd?: (id: string) => void; whyNot?: (id: string) => string }) {
   const [q, setQ] = useState(''), [id, setId] = useState(start), [busy, setBusy] = useState(false), [err, setErr] = useState('')
-  const tr = useTr(), t = (en: string, x: string) => (tr ? x : en)
+  const tr = useTr(), lang = useLang(), t = (en: string, x: string) => (tr ? x : en)
   const found = useMemo(() => { const a = searchGuide(q); if (!tr || !q.trim()) return a; const ids = tr.searchTr(q); return [...a, ...EQUIPMENT.filter((e) => ids.includes(e.id) && !a.includes(e))] }, [q, tr]), eq = EQUIPMENT.find((e) => e.id === id), own = eq && exampleOwner(eq.id), fs = useMemo(() => (own ? exampleFlowsheet(own) : null), [own])
   const pick = (x: string) => { setId(x); setErr('') }
   async function open() {
@@ -122,6 +123,13 @@ export default function EquipmentGuide({ start = '', compact, onAdd, whyNot }: {
             </div>
             {err && <p role="alert" className="mt-2 text-red-300">{err}</p>}
           </section>
+          {fieldHelp(eq, lang).length > 0 && (
+            <section aria-label={t('What each input means', 'Girdiler ne anlama geliyor')}><h4 className={h}>{t('What each input means', 'Girdiler ne anlama geliyor')}</h4>
+              <dl className="divide-y divide-[#1f2b45] rounded-lg border border-[#1f2b45]">{fieldHelp(eq, lang).map((x) => (
+                <div key={x.k} className="px-3.5 py-3"><dt lang="en" className="font-semibold text-white">{x.label}</dt><dd className="mt-0.5"><p className="text-slate-200">{x.s}</p><p className="mt-1">{x.d}</p>{x.ex && <p className="mt-1.5 border-l-2 border-[#93D419] pl-2.5"><b className="font-semibold text-slate-200">{t('Example:', 'Örnek:')}</b> {x.ex}</p>}</dd></div>
+              ))}</dl>
+            </section>
+          )}
           {!isTag(main) && <section><h4 className={h}>{t('Settings in the example', 'Örnekteki ayarlar')}</h4><Settings none={t('Nothing. It has no settings.', 'Yok. Bu ünitenin ayarı bulunmuyor.')} unit={main} components={fs.components} /></section>}
           <section><h4 className={h}>{t('What comes out', 'Çıkan sonuç')}</h4><Streams fs={fs} unit={main.id} /></section>
           <section className="rounded-lg bg-[#111c33] p-3.5"><h4 className={h}>{t('Good to know', 'Bilmekte fayda var')}</h4><p>{tr?.GUIDE_TR[eq.id]?.tip ?? EQUIP_GUIDE[eq.id].tip}</p></section>
