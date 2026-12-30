@@ -159,6 +159,7 @@ export function StreamTable({ w, h, cols, fs, result, fmt }: Dim & { cols: { no:
     { label: 'Stream name', val: (s) => s.name.slice(0, 11) },
     { label: `Flow, ${fmt.flowUnit}`, val: (s) => fmt.num(fmt.flowOut(res.streams[s.id]?.flow ?? 0)) },
     ...(Object.values(res.streams).some((r) => r.ph && r.ph.sol > 0) ? [{ label: 'Dry solids, t/h', val: (s: Flowsheet['streams'][number]) => fmt.num((res.streams[s.id]?.ph?.sol ?? 0) / 1000) }] : []),
+    ...(Object.values(res.streams).some((r) => r.ph && r.ph.gas + r.ph.vap > 0) ? [{ label: 'Gas and steam, kg/h', val: (s: Flowsheet['streams'][number]) => { const p = res.streams[s.id]?.ph; return fmt.num(p ? p.gas + p.vap : 0) } }] : []),
     ...fsx.components.map((c) => ({ label: `${c}, ${fmt.massUnit}`, val: (s: Flowsheet['streams'][number]) => fmt.num(fmt.massOut(res.streams[s.id]?.mass[c] ?? 0)) })),
     ...fsx.components.map((c) => ({ label: `${c}, g/L`, val: (s: Flowsheet['streams'][number]) => { const r = res.streams[s.id]; return r && r.flow > 0 ? fmt.num(concOf(r, c)) : '–' } })),
   ]

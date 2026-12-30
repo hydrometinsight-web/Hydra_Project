@@ -7,6 +7,9 @@ import { SYM, FRAME, TB_H, dId, docFrom, type DrawingDoc, emptyDrawing, nextTag,
 export function symbolFor(u: Unit): string {
   const e = u.equip || ''
   const own: Record<string, string> = {
+    feeder: 'so_feeder', bagging: 'bin', hammer_mill: 'crusher', grizzly: 'screen', air_classifier: 'cyclone', eddy_current: 'magsep', electrostatic: 'magsep', isr: 'lx_isr', reagent_tank: 'rg_makeup', lime_slaker: 'rg_slaker', floc_plant: 'rg_floc', paste_thickener: 'sp_thickener_paste', tsf: 'pond', belt_press: 'belt_filter',
+    acid_retardation: 'ix_column', diffusion_dialysis: 'ix_ed', merrill_crowe: 'px_cementation', cathode_stripping: 'ew_stripper', demin: 'ix_column', daf: 'sp_daf', wet_esp: 'rg_scrubber', gas_cyclone: 'cyclone', esp: 'sp_dust',
+    steam_boiler: 'ut_boiler', electric_boiler: 'ut_boiler', waste_heat_boiler: 'ut_whb', steam_turbine: 'ut_turbine', acid_plant: 'ut_acid', oxygen_plant: 'ut_oxygen',
     heap_leach: 'lx_heap', vat_leach: 'lx_vat', ix_carousel: 'ix_carousel', cementation: 'px_cementation', coalescer: 'sx_coalescer', jaw_crusher: 'so_jaw', cone_crusher: 'so_cone', gyratory_crusher: 'so_cone',
     hpgr: 'so_hpgr', regrind_mill: 'so_stirred', roaster: 'so_fluid_bed', candle_filter: 'sp_leaf', polish_filter: 'sp_sand', drum_filter: 'drum_filter',
     pump: 'pump', scrubber_drum: 'mill', shredder: 'crusher', impact_crusher: 'crusher', spiral_classifier: 'sp_classifier', sieve_bend: 'screen', acid_bake: 'lx_acid_bake', spray_dryer: 'so_spray', h2_furnace: 'kiln', smelt_furnace: 'ew_molten',
@@ -41,6 +44,8 @@ export function symbolFor(u: Unit): string {
 /** Ports of a symbol for a unit: where its streams enter, and one port per outlet in the order of the flowsheet. */
 type Wire = { in: number[]; out: number[] }
 const WIRE: Record<string, Wire> = {
+  so_feeder: { in: [0], out: [1] }, lx_isr: { in: [0], out: [1] }, rg_makeup: { in: [1, 0], out: [2] }, rg_slaker: { in: [1, 0], out: [2] }, rg_floc: { in: [1, 0], out: [2] }, sp_thickener_paste: { in: [0], out: [1, 2] }, ew_stripper: { in: [0], out: [1] }, sp_daf: { in: [0], out: [1, 2] },
+  ut_boiler: { in: [0], out: [1, 2] }, ut_whb: { in: [0, 1], out: [2, 3, 4] }, ut_turbine: { in: [0], out: [1] }, ut_acid: { in: [0, 4], out: [1, 2, 3] }, ut_oxygen: { in: [0], out: [1, 2] },
   cyclone: { in: [0], out: [1, 2] }, sp_classifier: { in: [0], out: [1, 2] }, screen: { in: [0], out: [2, 1] }, flotation: { in: [0], out: [1, 2] }, sp_spiral: { in: [0], out: [1, 2] }, sp_table: { in: [0], out: [1, 2] }, magsep: { in: [0], out: [1, 2] },
   so_fluid_bed: { in: [0, 2], out: [3, 1] }, kiln: { in: [0], out: [1, 2] }, lx_acid_bake: { in: [0], out: [1, 2] }, so_spray: { in: [0, 1], out: [3, 2] }, ew_molten: { in: [0], out: [2, 1] },
   lx_bio: { in: [0, 2], out: [1] }, lx_agglomerator: { in: [0, 2], out: [1] }, lx_flash: { in: [0], out: [2, 1] }, thickener: { in: [0], out: [1, 2] },
@@ -54,6 +59,7 @@ function wireOf(sym: string, u: Unit | undefined): Wire | undefined {
   // Aqueous comes first in extraction, the loaded organic in scrubbing and stripping
   if (sym === 'mixer_settler') return { in: u?.type === 'sx_extract' ? [1, 0] : [0, 1], out: [2, 3] }
   if (sym === 'tank_agitated') return { in: [0], out: u?.type === 'cil' ? [1, 3] : [1, 2] }
+  if (sym === 'ix_ed' && u?.type === 'acidrec') return { in: [0, 1], out: [3, 2] }
   if (sym === 'hx') return { in: [0], out: u?.type === 'condense' ? [3, 1] : [1] }
   return WIRE[sym]
 }

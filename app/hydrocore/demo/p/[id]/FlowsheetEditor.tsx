@@ -26,7 +26,7 @@ import SxCircuitDialog from './SxCircuitDialog'
 import FromPh from './FromPh'
 import { sxCircuit, type SxPlan } from '@/lib/hydrocore/sxCircuit'
 import { isMetal } from '@/lib/hydrocore/unitPars'
-import { Checks, Compare, FlowGoal, FeedPhases, FeedSupply, ProductPacks, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, type Fmt } from './parts'
+import { Checks, Compare, FlowGoal, FeedPhases, FeedSupply, ProductPacks, Opt, PhaseTable, Recycles, StreamPhases, UnitResults, UnitSettings, Utilities, type Fmt } from './parts'
 import { picture, printReport, workbook } from './report'
 import { UNIT_ICON_DEFS, unitIcon, unitIconEdges, unitPorts } from '@/lib/hydrocore/unitIcons'
 
@@ -933,6 +933,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                   {t === 'table' ? 'Stream table' : t === 'loops' ? `Recycles (${recycles.length})` : checks ? `Checks (${checks.length})` : `Warnings (${result.warnings.length})`}
                 </button>
               ))}
+              {v2 && result.converged && <Utilities t={result.phases} num={fmt.num} />}
               {onSheet && tab !== 'loops' && <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} className="accent-[#93D419]" />This sheet only</label>}
             </div>
             {tab === 'loops' && v2 ? (

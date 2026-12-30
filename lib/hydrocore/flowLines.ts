@@ -17,6 +17,7 @@ const OUT: Partial<Record<UnitType, Phase[]>> = {
   precip: ['aqueous', 'solid'], crystal: ['aqueous', 'solid'], ew: ['aqueous', 'solid'], evap: ['aqueous', 'gas'], membrane: ['aqueous', 'aqueous'], ed: ['aqueous', 'aqueous', 'aqueous'],
   gasclean: ['gas', 'aqueous'], dust: ['gas', 'solid'], condense: ['aqueous', 'gas'], flash: ['solid', 'gas'], smelt: ['solid', 'solid'], orgsep: ['aqueous', 'organic'],
   crud: ['organic', 'aqueous', 'solid'], adsorb: ['aqueous', 'solid'], cil: ['solid', 'solid'], elute: ['aqueous', 'solid'], er: ['aqueous', 'solid', 'solid'],
+  acidrec: ['aqueous', 'aqueous'], boiler: ['gas', 'aqueous'], whb: ['gas', 'aqueous', 'gas'], turbine: ['gas'], acidplant: ['aqueous', 'gas', 'gas'], asu: ['gas', 'gas'],
 }
 const RANK: Phase[] = ['solid', 'organic', 'aqueous', 'gas']
 
@@ -46,7 +47,7 @@ export function streamPhases(fs: Flowsheet): Record<string, Phase> {
       return (out[s.id] = f?.gas !== undefined ? 'gas' : f?.liquid === 'org' ? 'organic' : f?.solids ? 'solid' : f?.liquid === 'aq' && f.flow > 0 ? 'aqueous' : feedPhase(u.name, u.equip))
     }
     // Heaps and vats keep their solids; the solution runs off
-    if (u.equip === 'heap_leach' || u.equip === 'vat_leach') return (out[s.id] = 'aqueous')
+    if (/^(heap_leach|vat_leach|isr)$/.test(u.equip ?? '')) return (out[s.id] = 'aqueous')
     const fixed = OUT[u.type]?.[s.from!.port]
     if (fixed) return (out[s.id] = fixed)
     if (busy.has(u.id)) return undefined // a recycle: decided by the other streams that enter

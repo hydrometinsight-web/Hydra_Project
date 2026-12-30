@@ -206,7 +206,8 @@ export function UnitResults({ unit, result, components, fmt }: { unit: Unit; res
   const small = (v: number) => Math.abs(v) < 1e-6
   const rows: [string, string][] = []
   if (i.duty !== undefined) rows.push([i.duty >= 0 ? 'Heat to add' : 'Heat to remove', `${num(Math.abs(i.duty))} kW`])
-  if (i.power) rows.push(['Electric power', `${num(i.power)} kW`])
+  if (i.power) rows.push([i.power > 0 ? 'Electric power' : 'Electricity made', `${num(Math.abs(i.power))} kW`])
+  i.more?.forEach(([a, v, m]) => rows.push([a, `${num(v)} ${m}`]))
   components.forEach((c) => { const u = i.used[c] ?? 0; if (!small(u)) rows.push([u > 0 ? `${c} used` : `${c} formed`, `${num(U.massOut(Math.abs(u)))} ${U.massUnit}`]) })
   if (i.h2) rows.push(['Hydrogen formed', `${num((i.h2 / 2.016) * 22.414)} Nm³/h`])
   if (i.held?.sol) rows.push(['Solids that stay', `${num(i.held.sol / 1000)} t/h`])
@@ -217,6 +218,14 @@ export function UnitResults({ unit, result, components, fmt }: { unit: Unit; res
   const table = i.sx && <SxSummary unit={unit} sx={i.sx} components={components} num={num} />
   if (!rows.length) return table ?? null
   return <>{table}<div aria-label="Results" className="rounded-lg bg-[#111c33] p-3 font-mono text-xs"><div className="mb-1.5 font-sans text-xs font-semibold text-slate-300">Results</div>{rows.map(([a, b]) => <Row key={a} a={a} b={b} />)}</div></>
+}
+
+/** Heat, fuel and electricity of the whole plant, in one line. */
+export function Utilities({ t, num }: { t: BalanceResult['phases']; num: Fmt['num'] }) {
+  if (!t) return null
+  const list = ([['Heat to add', t.heat], ['Fuel', t.fuel], ['Power used', t.power], ['Power made', t.made]] as const).filter(([, v]) => v >= 0.5)
+  if (!list.length) return null
+  return <div aria-label="Heat and power of the plant" className="flex flex-wrap items-center gap-x-4 pb-1.5 font-mono text-xs text-slate-400">{list.map(([a, v]) => <span key={a}><span className="font-sans">{a}</span> <b className="font-semibold text-slate-200">{num(v)} kW</b></span>)}</div>
 }
 
 /** One stream, or the sum of a few, by phase. */

@@ -4,21 +4,25 @@
 // Assumptions, also written in the guide: ideal mixing; volumes do not change when something dissolves;
 // one density for each phase; conversions are given, there is no chemical equilibrium and no heat of reaction.
 import { UNIT_TYPES, type Feed, type Flowsheet, type Stream, type Unit } from './flowsheet'
-import { acidOf, acidPerKg, assumedOf, eqPerKg, isAcid, isAnion, isMetal, isReagent, eqPerKgAcid, BASES, saltOf, parsOf, parValue } from './unitPars'
+import { acidOf, acidPerKg, assumedOf, eqPerKg, isAcid, isAnion, isMetal, isReagent, eqPerKgAcid, BASES, CEMENT, saltOf, parsOf, parValue } from './unitPars'
 import { streamPhases } from './flowLines'
+import { expand, tsat } from './steam'
 
 /** aq, org: m³/h. sol, gas (dry), vap (water vapour): kg/h. T: °C. Components in kg/h, by phase. */
 export type Phases = { aq: number; org: number; sol: number; gas: number; vap: number; T: number; m: { aq: number[]; org: number[]; sol: number[]; gas: number[] } }
 export type UnitInfo = {
   duty?: number // kW of heat to add; below zero, to take away
-  power?: number // kW of electricity
+  power?: number // kW of electricity; below zero, made
+  fuel?: number // kW of heat in the fuel
+  more?: [string, number, string][] // other results: name, value, unit
+  vol?: number // m³/h of water that the unit draws by itself, less what goes into its products
   used: Record<string, number> // kg/h consumed; below zero, formed
   sx?: { n: number; oa: number; aqIn: number[]; aqOut: number[]; orgIn: number[]; orgOut: number[] } // g/L by component
   h2?: number // kg/h of hydrogen formed by metal and acid; not part of the streams
   makeup?: { aq: number; org: number; m: Record<string, number> } // added by a tank that holds its flow; below zero, bled
   held?: { sol: number; m: Record<string, number> } // kg/h that stays, such as leached ore in a heap
 }
-export type PhaseTotals = { water: { in: number; out: number }; solids: { in: number; out: number; dissolved: number; formed: number; held: number }; heat: number; power: number }
+export type PhaseTotals = { water: { in: number; out: number }; solids: { in: number; out: number; dissolved: number; formed: number; held: number }; heat: number; power: number; made: number; fuel: number }
 
 type K = 'aq' | 'org' | 'sol' | 'gas'
 const PH: K[] = ['aq', 'org', 'sol', 'gas']
@@ -84,6 +88,10 @@ export function feedPhases(f: Feed, components: string[], liquid: 'aq' | 'org'):
   return s
 }
 
+/** t/m³ of sulfuric acid at 25 °C, by weight fraction. */
+const RHO: [number, number][] = [[0, 0.997], [0.1, 1.064], [0.2, 1.137], [0.3, 1.215], [0.4, 1.299], [0.5, 1.391], [0.6, 1.494], [0.7, 1.606], [0.8, 1.722], [0.9, 1.809], [0.95, 1.829], [0.98, 1.831], [1, 1.827]]
+const acidDensity = (s: number) => { const i = Math.max(1, RHO.findIndex(([x]) => x >= s)), [a, p] = RHO[i - 1], [b, q] = RHO[i]; return p + ((q - p) * (s - a)) / (b - a) }
+
 type Out = { out: Phases[]; info: UnitInfo; warn: string[] }
 
 function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, whole = false): Out {
@@ -129,6 +137,19 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, wh
   const wet = (s: Phases, to: Phases, pct: number) => { const need = pct > 0 ? (to.sol * (100 - pct)) / pct / (d.aq * 1000) : 0; take(s, 'aq', s.aq > 0 ? need / s.aq : 0, to); if (to.sol > 0 && need > s.aq + to.aq + 1e-9) warn.push('has too little liquor for the % solids that is set.') }
   const r = all
   neutral(r)
+  // Live steam condenses in a liquor until it boils
+  const more = (a: string, b: number, c: string) => { (info.more ??= []).push([a, b, c]) }
+  if (r.vap > 0 && r.aq > 0 && (/^(storage|leach|cil|precip|mixer|pass)$/.test(u.type) && u.equip !== 'blower')) {
+    const top = v('tout') ?? (u.equip === 'autoclave' ? 270 : u.equip === 'deaerator' ? 130 : 100), H = heat(r, d), Tl = r.T
+    // x kg/h condense: they give their latent heat to everything, and count as water from then on
+    const after = (x: number) => { const s = { ...r, vap: r.vap - x, aq: r.aq + x / (d.aq * 1000) }; return T0 + (H - s.vap * LATENT) / heatCap(s, d) }
+    let x = r.vap
+    if (after(x) > top && v('tout') === undefined) { let a = 0, b = x; for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (after(m) > top) b = m; else a = m } x = a }
+    if (Tl < top) { r.T = after(x); r.vap -= x; r.aq += x / (d.aq * 1000); more('Steam condensed', x, 'kg/h') }
+  }
+  const Tmix = r.T
+  let own = false // the unit has set the temperature of each outlet
+  const drive = (kg: number) => { const k = v('kwt'); if (k && kg > 0) info.power = (kg / 1000) * k }
 
   switch (u.type) {
     case 'splitter': { const g = f('sh'); for (const k of PH) take(r, k, g, out[0]); out[0].vap = r.vap * g; r.vap *= 1 - g; out[1] = r; break }
@@ -192,7 +213,7 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, wh
         c1.sol = carb; r.sol -= carb
         for (let i = 0; i < n; i++) { const x = r.m.aq[i] * f('tr', i); r.m.aq[i] -= x; c1.m.sol[i] += x; c1.sol += x }
         out[0] = r
-      } else if (u.equip === 'heap_leach' || u.equip === 'vat_leach') {
+      } else if (/^(heap_leach|vat_leach|isr)$/.test(u.equip ?? '')) {
         info.held = { sol: r.sol, m: Object.fromEntries(components.map((c, i) => [c, r.m.sol[i]])) }
         r.sol = 0; r.m.sol.fill(0); out[0] = r
       } else out[0] = r
@@ -272,7 +293,7 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, wh
       }
       break
     }
-    case 'ix': { const e = out[0], ve = f('ve'); e.aq = r.aq * ve; r.aq -= e.aq; for (let i = 0; i < n; i++) { const x = r.m.aq[i] * f('tr', i); e.m.aq[i] = x; r.m.aq[i] -= x } out[1] = r; break }
+    case 'ix': case 'acidrec': { const e = out[0], ve = f('ve'); e.aq = r.aq * ve; r.aq -= e.aq; for (let i = 0; i < n; i++) { const x = r.m.aq[i] * f('tr', i); e.m.aq[i] = x; r.m.aq[i] -= x } out[1] = r; break }
     case 'precip': {
       let formed = 0, ac = 0, gone = 0
       const dep = Array(n).fill(0) as number[]
@@ -284,7 +305,7 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, wh
       }
       if (ac > 0) needAcid(r, ac); else formAcid(r, -ac)
       neutral(r) // the alkali that is dosed takes up the acid that the hydroxides form
-      if (u.equip === 'cementation') {
+      if (CEMENT.test(u.equip ?? '')) {
         // The powder gives its charge to what is deposited, and to the acid it meets
         const work = components.map((c, i) => (isMetal(c) ? f('cm', i) : 0)), main = work.indexOf(Math.max(...work)), all0 = work.reduce((a, b) => a + b, 0)
         if (all0 > 0) {
@@ -367,15 +388,99 @@ function run(u: Unit, inlets: Phases[], components: string[], d: typeof DENS, wh
     }
     case 'orgsep': { take(r, 'org', f('eff'), out[1]); out[0] = r; break }
     case 'crud': { take(r, 'org', 1, out[0]); take(r, 'sol', 1, out[2]); wet(r, out[2], 100 - v('moist')!); out[1] = r; break }
-    default: out[0] = r
+    case 'size_red': drive(r.sol); out[0] = r; break
+    case 'boiler': case 'whb': {
+      own = true
+      const gases = u.type === 'whb' ? inlets.filter((s) => s.aq <= 1e-12 && s.org <= 1e-12) : [], g = mix(gases, n, d), w = mix(inlets.filter((s) => !gases.includes(s)), n, d)
+      const [st, bl] = out, p = v('p')!, Ts = tsat(p), T = Math.max(Ts, v('ts') ?? Ts), W = w.aq * d.aq * 1000, bd = f('bd')
+      const hw = heat(w, d), hv = LATENT + CP.vap * (T - T0), hl = CP.aq * (Ts - T0), max = W * (1 - bd)
+      let make = max
+      if (u.type === 'whb') {
+        const tg = v('tg')!, Q = heatCap(g, d) * Math.max(0, g.T - tg), could = (x: number) => (Q - x * hl + (W ? (hw * x) / W : 0)) / (hv - hl), want = could(W)
+        make = Math.min(max, Math.max(0, want))
+        const used = make * hv + (W - make) * hl - hw, cp = heatCap(g, d), one = W ? hw / W : 0, fits = Q / ((1 - bd) * hv + bd * hl - one)
+        if (!g.gas && !g.vap) warn.push('receives no hot gas.')
+        g.T -= cp > 0 && W ? Math.min(Math.max(0, used), Math.max(Q, 0) || Infinity) / cp : 0
+        if (Q > 0) more('Feed water that fits the heat', fits, 'kg/h')
+        if (Q > 0 && W > 0 && want > max * 1.02) warn.push(`could make more steam: the gas leaves at ${Math.round(g.T)} °C. Give it ${Math.round(fits)} kg/h of feed water.`)
+        else if (Q > 0 && W > fits * 1.02) warn.push(`receives more water than the gas can boil, so much of it leaves as blowdown. Give it ${Math.round(fits)} kg/h.`)
+        more('Heat taken from the gas', used / 3600, 'kW')
+        out[2] = g
+      } else {
+        const Q = (make * hv + (W - make) * hl - hw) / 3600 // kW
+        more('Heat to the steam', Q, 'kW')
+        if (u.equip === 'electric_boiler') info.power = Q / f('eff')
+        else { info.fuel = Q / f('eff'); more('Heat of the fuel', info.fuel, 'kW'); more('Fuel', (info.fuel * 3.6) / v('lhv')!, 'kg/h') }
+      }
+      if (T > Ts + 0.5 || v('ts') === undefined) more('Boils at', Ts, '°C')
+      if (v('ts') !== undefined && v('ts')! < Ts - 0.5) warn.push(`cannot make steam of ${v('ts')} °C at ${p} bar: water boils at ${Math.round(Ts)} °C there.`)
+      st.vap = w.vap + make; st.gas = w.gas; st.m.gas = w.m.gas; w.m.gas = Array(n).fill(0); w.vap = 0; w.gas = 0; st.T = T
+      w.aq = Math.max(0, W - make) / (d.aq * 1000); w.T = Ts
+      Object.assign(bl, w)
+      break
+    }
+    case 'turbine': {
+      own = true
+      const wet = r.aq * d.aq * 1000, m = r.vap + wet, p1 = v('p1')!, p2 = v('p2')!, Ts = tsat(p1)
+      if (m > 0) {
+        if (r.T < Ts - 1 && r.vap > 0) warn.push(`receives steam of ${Math.round(r.T)} °C, but steam of ${p1} bar is at least ${Math.round(Ts)} °C. Correct the pressure or the steam temperature.`)
+        if (p2 >= p1) warn.push('has an exhaust pressure that is not below its inlet pressure, so it makes no power.')
+        const e = expand(p1, r.T, r.vap / m, p2, f('eis'))
+        info.power = -(m * e.w * f('gen')) / 3600
+        more('Steam used per kWh', e.w > 0 ? 3600 / (e.w * f('gen')) : 0, 'kg/kWh')
+        r.vap = m * e.x; r.aq = (m * (1 - e.x)) / (d.aq * 1000); r.T = e.T
+        if (e.x < 1) more('Moisture of the exhaust', 100 * (1 - e.x), '%')
+        if (e.x < 0.87) warn.push(`has ${Math.round(100 * (1 - e.x))}% water in its exhaust, which wears the last blades; 12% is a usual limit. Raise the steam temperature or the exhaust pressure.`)
+      }
+      out[0] = r
+      break
+    }
+    case 'acidplant': {
+      own = true
+      const [ac, st, tail] = out, iS = components.findIndex((c) => c.trim() === 'S'), iO = components.findIndex((c) => c.trim() === 'SO2'), iA = components.indexOf('H2SO4'), cv = f('conv')
+      let made = 0, o2 = 0
+      if (iA < 0 || (iS < 0 && iO < 0)) warn.push('needs H2SO4, and S or SO2, in the list of components.')
+      else {
+        const burnt = iS >= 0 ? r.m.sol[iS] : 0, s = burnt + (iS >= 0 ? r.m.gas[iS] : 0), so2 = iO >= 0 ? r.m.gas[iO] : 0
+        if (iS >= 0) { r.sol = Math.max(0, r.sol - burnt); r.m.sol[iS] = 0; r.m.gas[iS] = s * (1 - cv); use(iS, s * cv) }
+        if (iO >= 0) { r.m.gas[iO] = so2 * (1 - cv); use(iO, so2 * cv) }
+        made = cv * ((s * 98.079) / 32.06 + (so2 * 98.079) / 64.064)
+        o2 = cv * ((s * 47.997) / 32.06 + (so2 * 15.999) / 64.064) + burnt * (1 - cv) * 0.998
+        const air = r.gas > 0 ? 0 : (o2 / 0.2314) * 1.3 // it draws its own air when no gas is connected
+        r.gas = Math.max(0, r.gas + air + burnt - o2 - (s * cv + so2 * cv))
+        if (made > 0) {
+          r.m.aq[iA] += made; use(iA, -made)
+          const A = r.m.aq[iA], rx = (made * 18.015) / 98.079, W = r.aq * d.aq * 1000, need = rx + A * (1 / f('str') - 1), sg = W > need ? A / (A + W - rx) : f('str')
+          const V = A / sg / acidDensity(sg) / 1000, steam = made * v('st')!
+          info.vol = V - r.aq + steam / (d.aq * 1000); r.aq = V; st.vap = steam
+          more('Acid made, as 100%', made, 'kg/h'); more('Acid strength', 100 * sg, '%'); more('Process water it draws', Math.max(0, need - W), 'kg/h'); more('Boiler feed water it draws', steam, 'kg/h'); more('Air for it, 30% extra', (o2 / 0.2314) * 1.3, 'kg/h')
+          drive(made)
+          if (W > need * 1.05) warn.push(`receives more water than ${Math.round(100 * f('str'))}% acid takes, so the acid is ${Math.round(100 * sg)}%. Give it ${Math.round(need)} kg/h or less.`)
+        } else warn.push('receives no sulfur or SO2.')
+      }
+      tail.gas = r.gas; tail.vap = r.vap; tail.m.gas = r.m.gas; r.gas = 0; r.vap = 0; r.m.gas = Array(n).fill(0)
+      Object.assign(ac, r); ac.T = 40; tail.T = 75; st.T = v('ts') ?? 400
+      break
+    }
+    case 'asu': {
+      const [ox] = out, i2 = components.findIndex((c) => c.trim() === 'O2'), x = Math.min(r.gas, i2 >= 0 && r.m.gas[i2] > 0 ? r.m.gas[i2] * f('rec') : r.gas * 0.2314 * f('rec')), q = Math.min(r.gas, x / f('pur'))
+      if (i2 >= 0 && r.m.gas[i2] > 0) { r.m.gas[i2] -= x; ox.m.gas[i2] = x }
+      ox.gas = q; r.gas -= q; out[1] = r
+      more('Oxygen, as 100%', x, 'kg/h'); drive(x)
+      if (!r.gas && !q) warn.push('receives no air. Connect a gas feed.')
+      break
+    }
+    default: { const k = v('kw'); if (k) info.power = k; out[0] = r }
   }
 
   // Heat: all outlets leave at one temperature, set by the user or following from what enters
+  if (own) return { out, info, warn }
   const tout = v('tout'), tank = info.makeup
   const cp = out.reduce((a, s) => a + heatCap(s, d), 0) + (info.held ? info.held.sol * CP.sol : 0), lat = out.reduce((a, s) => a + s.vap * LATENT, 0)
-  const T = tout !== undefined ? tout : tank ? mix(inlets, n, d).T : cp > 1e-9 ? T0 + (Hin - lat) / cp : T0
+  const T = tout !== undefined ? tout : tank ? Tmix : cp > 1e-9 ? T0 + (Hin - lat) / cp : T0
   out.forEach((s) => { s.T = Math.max(-50, T) })
   if (tout !== undefined && cp > 1e-9) info.duty = (cp * (T - T0) + lat - Hin) / 3600
+  if (info.duty && info.duty > 1 && T <= 140) more('Same heat as steam of 5 bar', (info.duty * 3600) / 2108, 'kg/h')
   if (tout === undefined && T < 0 && cp > 1e-9 && inlets.length) warn.push('would freeze: more water evaporates than its heat allows. Set an outlet temperature or evaporate less.')
   return { out, info, warn }
 }
@@ -500,6 +605,7 @@ export function solvePhases(fs: Flowsheet): PhaseBalance {
       const { used, held, makeup } = last[u.id].info
       components.forEach((c, i) => { o.m.aq[i] += (used[c] ?? 0) + (held?.m[c] ?? 0); inn.m.aq[i] += makeup?.m[c] ?? 0 })
       if (makeup) flowIn += makeup.aq + makeup.org
+      flowIn += last[u.id].info.vol ?? 0
     }
     return { inn, o, flowIn, flowOut }
   }
@@ -563,7 +669,7 @@ export function solvePhases(fs: Flowsheet): PhaseBalance {
     totals: {
       inMass: rec(e.inn.m.aq), outMass: rec(e.o.m.aq), inFlow: e.flowIn, outFlow: e.flowOut, water: { in: e.flowIn, out: e.flowOut },
       solids: { in: e.inn.sol, out: e.o.sol, held, ...change },
-      heat: list.reduce((a, u) => a + Math.max(0, info[u.id].duty ?? 0), 0), power: list.reduce((a, u) => a + (info[u.id].power ?? 0), 0),
+      heat: list.reduce((a, u) => a + Math.max(0, info[u.id].duty ?? 0), 0), power: list.reduce((a, u) => a + Math.max(0, info[u.id].power ?? 0), 0), made: list.reduce((a, u) => a + Math.max(0, -(info[u.id].power ?? 0)), 0), fuel: list.reduce((a, u) => a + (info[u.id].fuel ?? 0), 0),
     },
   }
 }

@@ -99,9 +99,15 @@ export const BASES: Record<string, { z: number; M: number; ion: string; m: numbe
   'Ca(OH)2': { z: 2, M: 74.093, ion: 'Ca', m: 40.078 }, CaO: { z: 2, M: 56.077, ion: 'Ca', m: 40.078 }, CaCO3: { z: 2, M: 100.087, ion: 'Ca', m: 40.078 }, MgO: { z: 2, M: 40.304, ion: 'Mg', m: 24.305 },
 }
 
+/** Units in which a metal powder does the work. */
+export const CEMENT = /^(cementation|merrill_crowe)$/
+const BAR = (k: string, label: string, d: number, max = 150): Par => ({ k, label, unit: 'bar abs', d, min: 0.03, max, ask: true })
+const BLOW = pct('bd', 'Blowdown', 3, { max: 50, hint: 'Of the feed water. It takes the salts out.' })
+const TSTEAM = (d?: number): Par => ({ k: 'ts', label: 'Steam temperature', unit: '°C', max: 600, ...(d === undefined ? {} : { d }), hint: 'Leave empty for saturated steam.' })
+
 /** Settings of a unit, in the order they are shown. */
 export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
-  const e = u.equip ?? ''
+  const e = u.equip ?? '', cement = CEMENT.test(e)
   const by: Partial<Record<UnitType, Par[]>> = {
     storage: [
       { k: 'circ', label: 'Aqueous leaving, held at', unit: 'flow', hint: 'For a closed loop, such as an electrolyte circuit: the tank adds or bleeds liquor to keep this flow. Leave empty for an ordinary tank.' },
@@ -109,14 +115,15 @@ export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
       { k: 'hold', label: 'Held concentration', unit: 'g/L', per: true, hint: 'The tank adds or bleeds this component to keep the figure. Leave empty for the metals you want to follow.' },
     ],
     splitter: [pct('sh', 'Share to outlet A', 50, { ask: true })],
-    conc: [pct('pull', 'Mass pull to concentrate', 10, { ask: true }), each('rec', 'Recovery to concentrate', metal(85), { only: isMetal }), pct('s0', 'Solids in the concentrate', 30, { min: 1, hint: 'By weight.' })],
+    size_red: [{ k: 'kwt', label: 'Power', unit: 'kWh/t', max: 200, hint: 'Per tonne of dry solids. Often 0.3 to 1 for a crusher and 8 to 20 for a ball mill. Leave empty to leave it out.' }],
+    conc: [pct('pull', 'Mass pull to concentrate', 10, { ask: true }), each('rec', 'Recovery to concentrate', metal(85), { only: isMetal }), pct('s0', 'Solids in the concentrate', /^(air_classifier|eddy_current|electrostatic)$/.test(e) ? 100 : 30, { min: 1, hint: 'By weight.' })],
     magsep: [pct('pull', 'Mass pull to magnetics', 20, { ask: true }), each('rec', 'Recovery to magnetics', metal(85), { only: isMetal }), pct('s0', 'Solids in the magnetics', 60, { min: 1, hint: 'By weight.' })],
-    thermal: [pct('dry', 'Water removed', 100), pct('loi', 'Loss on ignition, of the solids', 0, { ask: !/dryer/.test(e) }), each('gas', 'Lost to the off-gas', () => 0, { ask: false }), TOUT(/dryer/.test(e) ? 110 : e === 'acid_bake' ? 250 : e === 'h2_furnace' ? 800 : 700)],
+    thermal: [pct('dry', 'Water removed', 100), pct('loi', 'Loss on ignition, of the solids', 0, { ask: !/dryer|carbon_kiln/.test(e) }), each('gas', 'Lost to the off-gas', () => 0, { ask: false }), TOUT(/dryer/.test(e) ? 110 : e === 'acid_bake' ? 250 : e === 'h2_furnace' ? 800 : e === 'pyrolysis' ? 550 : 700)],
     leach: [each('ext', 'Extraction from the solids', metal(90), { only: notAcid }), HX,
       each('h2', 'Dissolves with hydrogen', () => 0, { ask: false, only: isMetal, hint: 'Of what dissolves, the share that is metal and makes H2 with the acid, such as Al, Zn or Fe. Used to work out the hydrogen; the acid is counted anyway.' }),
       each('rx', 'Reagent used up', () => 0, { ask: false, only: isReagent, hint: 'For example H2O2 that oxidises or breaks down here. The rest goes on with the liquor.' }),
       { k: 'gang', label: 'Acid used by gangue', unit: 'kg/t', d: 0, max: 2000, hint: 'Per tonne of dry solids.' }, pct('gs', 'Of the gangue acid, anion left in the solids', 0, { hint: 'For example as gypsum or jarosite. The rest dissolves with gangue metals.' }), pct('loss', 'Other solids dissolved', 0, { hint: 'Gangue that dissolves with the metals, as a share of the solids.' }), TOUT()],
-    thickener: [pct('s1', 'Solids in the underflow', e === 'clarifier' ? 25 : 50, { ask: true, min: 1, max: 85, hint: 'By weight.' }), pct('fs', 'Solids lost to the overflow', 0), { k: 'n', label: 'Thickeners in series', unit: '', d: e === 'ccd' ? 4 : 1, min: 1, max: 12, ask: e === 'ccd', hint: 'With more than one, streams without solids are the wash and enter at the last one.' }, pct('mix', 'Mixing efficiency', 100, { min: 1, hint: 'Share of the underflow liquor that mixes with the wash in each thickener.' })],
+    thickener: [pct('s1', 'Solids in the underflow', e === 'clarifier' ? 25 : e === 'paste_thickener' ? 65 : e === 'tsf' ? 75 : 50, { ask: true, min: 1, max: 85, hint: 'By weight.' }), pct('fs', 'Solids lost to the overflow', 0), { k: 'n', label: 'Thickeners in series', unit: '', d: e === 'ccd' ? 4 : 1, min: 1, max: 12, ask: e === 'ccd', hint: 'With more than one, streams without solids are the wash and enter at the last one.' }, pct('mix', 'Mixing efficiency', 100, { min: 1, hint: 'Share of the underflow liquor that mixes with the wash in each thickener.' })],
     filter: [MOIST(e === 'candle_filter' || e === 'polish_filter' ? 50 : 20), pct('wash', 'Wash displacement', 80, { hint: 'Share of the mother liquor in the cake that the wash replaces. Streams without solids count as the wash; with more than one, the strongest is used first and the cleanest last.' }), CAKE_LOSS],
     cyclone: [pct('s2', 'Solids to the underflow', 70, { ask: true }), pct('s1', 'Solids in the underflow', 65, { min: 1, max: 95, hint: 'By weight.' })],
     screen: [pct('s2', 'Solids to the oversize', 30, { ask: true }), pct('s1', 'Solids in the oversize', 90, { min: 1, max: 100, hint: 'By weight.' })],
@@ -124,16 +131,22 @@ export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
     sx_scrub: [STAGES, each('tr', 'Scrubbed out of the organic', metal(10)), HX, ...SX_MORE],
     sx_strip: [STAGES, each('tr', 'Stripped to the aqueous', metal(95)), HX, ...SX_MORE],
     ix: [pct('ve', 'Volume to the eluate', 10, { ask: true, hint: 'Of all liquor that enters, eluant included.' }), each('tr', 'Recovered in the eluate', metal(95))],
+    acidrec: [pct('ve', 'Volume to the acid', 50, { ask: true, hint: 'Of all liquor that enters, water included.' }), each('tr', 'To the recovered acid', (c) => (isAcid(c) ? 90 : isMetal(c) || isAnion(c) ? 5 : 0))],
+    boiler: [BAR('p', 'Steam pressure', 10), TSTEAM(), BLOW, pct('eff', 'Boiler efficiency', e === 'electric_boiler' ? 99 : 88, { min: 1 }), ...(e === 'electric_boiler' ? [] : [{ k: 'lhv', label: 'Heating value of the fuel', unit: 'MJ/kg', d: 48, min: 1, max: 125, hint: 'Lower heating value: natural gas about 48, fuel oil 40, coal 25, wood chips 10.' }])],
+    whb: [{ k: 'tg', label: 'Gas leaves at', unit: '°C', d: 250, min: 60, max: 1000, ask: true, hint: 'Stay above the acid dew point, about 200 °C for gas with SO3.' }, BAR('p', 'Steam pressure', 40), TSTEAM(), BLOW],
+    turbine: [BAR('p1', 'Steam pressure at the inlet', 40), BAR('p2', 'Exhaust pressure', 4, 60), pct('eis', 'Isentropic efficiency', 78, { min: 1, hint: 'Small turbines 60 to 75%, large ones 80 to 88%.' }), pct('gen', 'Generator and gearbox', 95, { min: 1 })],
+    acidplant: [pct('conv', 'Conversion of SO2', 99.7, { ask: true, hint: 'About 98% for single and 99.7% or more for double absorption.' }), pct('str', 'Acid strength', 98, { min: 50, max: 99 }), { k: 'st', label: 'Steam made', unit: 't/t acid', d: 1.2, max: 3, ask: true, hint: 'About 1.1 to 1.3 from sulfur; much less from cold, washed roaster gas.' }, TSTEAM(400), { k: 'kwt', label: 'Power', unit: 'kWh/t acid', d: 50, max: 500 }],
+    asu: [pct('rec', 'Oxygen recovered', 50, { ask: true, hint: 'About 50% for VPSA and 95% or more for a cryogenic plant.' }), pct('pur', 'Oxygen purity', 93, { min: 30, ask: true, hint: 'By weight. VPSA gives about 93%, cryogenic 95 to 99.5%.' }), { k: 'kwt', label: 'Power', unit: 'kWh/t O2', d: 400, max: 5000 }],
     adsorb: [each('tr', 'Loaded onto the carbon', metal(95)), MOIST(30, 'Moisture of the loaded carbon')],
     cil: [each('ext', 'Extraction from the solids', metal(90), { only: notAcid }), each('tr', 'Loaded onto the carbon', metal(98)), { k: 'carb', label: 'Carbon taken out', unit: 'kg/h', d: 100, ask: true, hint: 'Dry; it has to enter with a feed.' }],
     elute: [each('tr', 'Eluted', metal(95)), MOIST(30, 'Moisture of the stripped solids')],
     precip: [
-      ...(e === 'cementation' ? [
+      ...(cement ? [
         each('cm', 'Work done by the powder', () => 0, { ask: false, only: isMetal, hint: 'Share of the deposition that each metal powder does, for example Al 100. The powder enters as solids and dissolves by its charge. Leave at 0 to leave the powder out.' }),
         pct('hs', 'Free acid used up by the powder', 0, { hint: 'It dissolves more powder and makes hydrogen.' }),
       ] : []),
       each('pr', e === 'neutralisation' ? 'Neutralised or precipitated' : 'Precipitated', e === 'neutralisation' ? (c) => (isAcid(c) || anionName(c) === 'SO4' ? 95 : 0) : metal(95)),
-      { k: 'kf', label: 'Solids formed', unit: 'kg/kg', d: e === 'neutralisation' ? 1.76 : e === 'cementation' ? 1 : 1.6, max: 50, ask: true, hint: e === 'neutralisation' ? 'Per kg of what reacts; gypsum from H2SO4 gives 1.76.' : 'Dry precipitate per kg of metal, for example 1.58 for Ni(OH)2.' },
+      { k: 'kf', label: 'Solids formed', unit: 'kg/kg', d: e === 'neutralisation' ? 1.76 : cement ? 1 : 1.6, max: 50, ask: true, hint: e === 'neutralisation' ? 'Per kg of what reacts; gypsum from H2SO4 gives 1.76.' : 'Dry precipitate per kg of metal, for example 1.58 for Ni(OH)2.' },
       { k: 'ac', label: 'Acid used, or formed when negative', unit: 'kg/kg', d: 0, min: -50, max: 50, hint: 'Per kg of metal precipitated.' },
       pct('s1', 'Solids in the precipitate stream', 30, { min: 1, max: 95, hint: 'By weight. Not used when only the precipitate outlet is connected: then all leaves as one slurry, as from a tank.' }),
       TOUT(),
@@ -153,6 +166,7 @@ export function parsOf(u: Pick<Unit, 'type' | 'equip'>): Par[] {
     crud: [MOIST(40, 'Moisture of the solids')],
   }
   if (by[u.type]) return by[u.type]!
+  if (e === 'pump' || e === 'blower') return [{ k: 'kw', label: 'Power drawn', unit: 'kW', max: 1e5, hint: 'Leave empty to leave it out of the power total.' }]
   return /^(heater|heat_exchanger|autoclave)$/.test(e) || (u.type === 'pass' && e !== 'pump' && e !== 'blower') ? [TOUT()] : []
 }
 

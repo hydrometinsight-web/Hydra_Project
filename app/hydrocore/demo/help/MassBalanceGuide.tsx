@@ -7,7 +7,7 @@ import { DENS } from '@/lib/hydrocore/balance'
 
 // Factors come from the tool itself, so the text agrees with the figures it gives.
 const f = (m: string) => acidPerKg(m, 'H2SO4').toFixed(2)
-const TOC = [['start', 'Quick start'], ['equipment', 'Equipment and examples'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['sx', 'Solvent extraction circuits'], ['dosing', 'Acid and alkali dosing'], ['sheets', 'Sheets for a large plant'], ['ions', 'Ions: sulfate, chloride'], ['loops', 'Recycles and closed loops'], ['heat', 'Temperature and heat'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
+const TOC = [['start', 'Quick start'], ['equipment', 'Equipment and examples'], ['feeds', 'Feeds'], ['settings', 'Unit settings'], ['reactions', 'Reactions and acid'], ['sx', 'Solvent extraction circuits'], ['dosing', 'Acid and alkali dosing'], ['sheets', 'Sheets for a large plant'], ['ions', 'Ions: sulfate, chloride'], ['loops', 'Recycles and closed loops'], ['heat', 'Temperature and heat'], ['energy', 'Steam, power and acid'], ['results', 'Results'], ['reports', 'Reports'], ['old', 'Older flowsheets'], ['messages', 'Messages'], ['keys', 'Shortcuts'], ['limits', 'Limits']]
 
 export default function MassBalanceGuide() {
   return (
@@ -131,11 +131,17 @@ export default function MassBalanceGuide() {
         <p>Specific heats: water 4.18, organic 2.0, solids 0.9, gas 1.0, steam 1.9 kJ/kg K; heat of evaporation 2,442 kJ/kg at 25 °C.</p>
       </Sec>
 
+      <Sec id="energy" title="Steam, power and acid">
+        <p>Connect live steam to a tank and it condenses there until the liquor boils. A <B>steam boiler</B> works out its fuel, a <B>waste-heat boiler</B> uses hot gas, and a <B>steam turbine</B> works out the electricity it makes and the state of its exhaust.</p>
+        <p>A <B>sulfuric acid plant</B> turns sulfur or SO2 into acid and steam. The line above the stream table adds up heat, fuel, power used and power made for the whole plant.</p>
+        <p>Turbine work follows IAPWS-IF97 steam tables. Streams carry steam with one specific heat, so their heat can differ from the tables by up to about 3%.</p>
+      </Sec>
+
       <Sec id="results" title="Results">
         <Dl rows={[
           ['Stream table', 'A column for each phase that is present, then g/L in the liquid and kg/h in all phases for every component. ≈ marks a stream from a unit with unconfirmed values.'],
           ['In / out of the plant', 'Includes what is used or formed, what stays in a heap, and make-up of tanks, so both sides agree for every component. Solids are shown without that correction.'],
-          ['Unit results', 'Right-click a unit: heat, power, acid used or formed, make-up.'],
+          ['Unit results', 'Right-click a unit: heat, power, fuel, acid used or formed, make-up.'],
           ['Line colours', 'Aqueous blue, organic orange, solids and slurry brown, gas grey and dashed. You can change one in the settings of a stream; the balance does not depend on it.'],
         ]} />
       </Sec>

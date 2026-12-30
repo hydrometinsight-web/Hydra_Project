@@ -45,7 +45,7 @@ function Mini({ fs, main }: { fs: Flowsheet; main: string }) {
 
 /** Streams of the example: flows, and each component in g/L or % of the solids. */
 function Streams({ fs, unit }: { fs: Flowsheet; unit: string }) {
-  const r = useMemo(() => solveBalance(fs), [fs]), info = r.units?.[unit], extra = [...(info?.duty && Math.abs(info.duty) >= 1 ? [`${info.duty > 0 ? 'Heat to add' : 'Heat to take away'}: ${n3(Math.abs(info.duty))} kW.`] : []), ...(info?.power ? [`Power: ${n3(info.power)} kW.`] : [])], ph = fs.streams.map((s) => r.streams[s.id].ph!), th = 'px-2 py-1 text-right font-semibold', td = 'whitespace-nowrap px-2 py-1 text-right'
+  const r = useMemo(() => solveBalance(fs), [fs]), info = r.units?.[unit], extra = [...(info?.duty && Math.abs(info.duty) >= 1 ? [`${info.duty > 0 ? 'Heat to add' : 'Heat to take away'}: ${n3(Math.abs(info.duty))} kW.`] : []), ...(info?.power ? [`${info.power > 0 ? 'Power' : 'Electricity made'}: ${n3(Math.abs(info.power))} kW.`] : []), ...(info?.more ?? []).map(([a, v, m]) => `${a}: ${n3(v)} ${m}.`)], ph = fs.streams.map((s) => r.streams[s.id].ph!), th = 'px-2 py-1 text-right font-semibold', td = 'whitespace-nowrap px-2 py-1 text-right'
   const cols = ([['Aqueous m³/h', (p) => p.aq], ['Organic m³/h', (p) => p.org], ['Solids kg/h', (p) => p.sol], ['Gas kg/h', (p) => p.gas + p.vap]] as [string, (p: (typeof ph)[number]) => number][]).filter(([, f]) => ph.some((p) => f(p) > 1e-9)), comps = fs.components.map((c, i) => ({ c, i })).filter(({ i }) => ph.some((p) => p.m.aq[i] + p.m.org[i] + p.m.sol[i] > 1e-9))
   return (
     <div className="overflow-x-auto">{extra.length > 0 && <p className="mb-1.5">{extra.join(' ')}</p>}<table className="w-full font-mono text-[11.5px]">

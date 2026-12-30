@@ -83,8 +83,28 @@ const solarSilver = () => build(['Ag', 'Al', 'HCl'], [
   ['Spent solution', 'cem.0', 'fl'], ['Silver slurry', 'cem.1', 'f2'], ['Filtrate', 'f2.0', 'fl'], ['Silver', 'f2.1', 'ag'], ['Spent liquor', 'fl', 'bl'],
 ])
 
+/** Nickel ore leached with acid from sulfur; the steam of the acid plant makes power first and heats the leach after. */
+const acidPower = () => build(['Ni', 'S', 'H2SO4'], [
+  ['s', 'feed_silo', 'Sulfur', 20, 130, { solids: 4.7, flow: 0, grade: { S: 99.5 } }],
+  ['ap', 'acid_plant', 'Acid plant', 320, 130, { conv: 99.7, str: 98, st: 1.2, ts: 400, kwt: 50 }],
+  ['tg', 'offgas_out', 'Tail gas', 620, 10],
+  ['tb', 'steam_turbine', 'Turbine', 620, 130, { p1: 40, p2: 4, eis: 78, gen: 95 }],
+  ['ore', 'ore_feed', 'Nickel ore', 20, 340, { solids: 100, flow: 15, grade: { Ni: 1.2 } }],
+  ['w', 'water', 'Mill water', 20, 470, { flow: 135 }],
+  ['ml', 'ball_mill', 'Ball mill', 320, 370, { kwt: 12 }],
+  ['l', 'agitated_leach', 'Leaching', 900, 310, { 'ext:Ni': 88, 'ext:S': 0, gang: 110 }],
+  ['ww', 'water', 'Wash water', 900, 490, { flow: 60 }],
+  ['f', 'belt_filter', 'Residue filter', 1180, 330, { moist: 25, wash: 85 }],
+  ['pl', 'product', 'Nickel liquor', 1470, 260],
+  ['rs', 'residue', 'Leach residue', 1470, 440],
+], [
+  ['Sulfur', 's', 'ap'], ['Acid', 'ap.0', 'l'], ['Live steam', 'ap.1', 'tb'], ['Tail gas', 'ap.2', 'tg'], ['Exhaust steam', 'tb', 'l'], ['Ore', 'ore', 'ml'], ['Mill water', 'w', 'ml'], ['Ore slurry', 'ml', 'l'],
+  ['Leach slurry', 'l', 'f'], ['Wash', 'ww', 'f'], ['Nickel liquor', 'f.0', 'pl'], ['Residue', 'f.1', 'rs'],
+])
+
 export const TEMPLATES: { id: string; title: string; name: string; text: string; make: () => Flowsheet }[] = [
   { id: 'example', title: 'Copper heap leach, SX and EW', name: 'Example · Cu heap leach + SX/EW', text: 'Ore to cathode, with closed raffinate, organic and electrolyte loops.', make: copper },
   { id: 'black-mass', title: 'Li-ion black mass', name: 'Example · Li-ion black mass', text: 'Leach, impurity removal, Co-Mn extraction, nickel hydroxide and lithium carbonate.', make: blackMass },
   { id: 'solar-silver', title: 'Silver from solar cells', name: 'Example · Ag from solar cells', text: 'Chloride leach, filtration and cementation of silver.', make: solarSilver },
+  { id: 'acid-power', title: 'Nickel leach with acid plant and power', name: 'Example · Ni leach + acid plant + power', text: 'Sulfur to acid, steam to electricity, and the exhaust steam heats the leach.', make: acidPower },
 ]

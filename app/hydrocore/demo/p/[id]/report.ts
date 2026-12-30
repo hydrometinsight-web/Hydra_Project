@@ -35,7 +35,8 @@ function tables(fs: Flowsheet, r: BalanceResult): SheetData[] {
       if (!i) return []
       const out: Cell[][] = [], add = (t: string, v: number, m: string) => { if (Math.abs(v) > 1e-6) out.push([u.name, t, sig(v), m]) }
       if (i.duty !== undefined) add('Heat to add (below zero: remove)', i.duty, 'kW')
-      add('Electric power', i.power ?? 0, 'kW')
+      add('Electric power (below zero: made)', i.power ?? 0, 'kW')
+      i.more?.forEach(([a, v, m]) => add(a, v, m))
       if (i.h2) add('Hydrogen formed', i.h2, 'kg/h')
       Object.entries(i.used).forEach(([c, v]) => add(`${c} used (below zero: formed)`, v, 'kg/h'))
       add('Solids that stay', (i.held?.sol ?? 0) / 1000, 't/h')
@@ -45,7 +46,7 @@ function tables(fs: Flowsheet, r: BalanceResult): SheetData[] {
   }
   const t = r.totals, sum: SheetData = {
     name: 'Balance', head: ['Balance over the plant', 'In', 'Out', 'Unit of measure'],
-    rows: [['Volume', x(t.inFlow), x(t.outFlow), 'm³/h'], ...fs.components.map((c): Cell[] => [c, x(t.inMass[c]), x(t.outMass[c]), 'kg/h']), ...(r.phases ? [['Dry solids', x(r.phases.solids.in / 1000), x(r.phases.solids.out / 1000), 't/h'], ['Heat to add, sum of units', x(r.phases.heat), '', 'kW'], ['Electric power', x(r.phases.power), '', 'kW']] as Cell[][] : [])],
+    rows: [['Volume', x(t.inFlow), x(t.outFlow), 'm³/h'], ...fs.components.map((c): Cell[] => [c, x(t.inMass[c]), x(t.outMass[c]), 'kg/h']), ...(r.phases ? [['Dry solids', x(r.phases.solids.in / 1000), x(r.phases.solids.out / 1000), 't/h'], ['Heat to add, sum of units', x(r.phases.heat), '', 'kW'], ['Electric power', x(r.phases.power), x(r.phases.made), 'kW'], ['Heat of fuel', x(r.phases.fuel), '', 'kW']] as Cell[][] : [])],
   }
   return [sum, streams, res, set]
 }
