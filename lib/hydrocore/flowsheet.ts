@@ -1,5 +1,6 @@
 import { sanitizeInfo, type ProjectInfo } from './projectInfo'
 import { acidOf, saltOf } from './unitPars'
+import { cleanNote, type StreamNote } from './streamNote'
 import type { AimAs, Aims } from './leachDesign'
 import { settle, solvePhases, type Phases, type PhaseTotals, type UnitInfo, type Check } from './balance'
 // HydroCore flowsheet model and steady-state mass balance.
@@ -396,6 +397,7 @@ export type Stream = {
   feed?: Feed
   inlet?: number // connection point it enters at; left out, it is chosen by phase
   phase?: Phase // set by the user; left out, it is worked out from the unit the stream leaves
+  note?: StreamNote // figures shown next to the line
 }
 
 /** A part of the plant with a drawing of its own. */
@@ -540,11 +542,13 @@ export function sanitizeFlowsheet(raw: unknown): Flowsheet {
     const from = f && typeof f.unit === 'string' && ids.has(f.unit) ? { unit: f.unit, port: Math.max(0, Math.floor(Number(f.port) || 0)) } : null
     const to = typeof s.to === 'string' && ids.has(s.to) ? s.to : null
     if (!from && !to) return []
+    const note = cleanNote(s.note, components)
     return [{
       id: str(s.id, 40) || newId('s'), name: str(s.name, 60, 'Stream'), from, to,
       ...(from ? {} : { feed: cleanFeed(s.feed, components) }),
       ...(to && Number.isInteger(s.inlet) && (s.inlet as number) >= 0 && (s.inlet as number) < EXTRA_INLET + MAX_EXTRA_INLETS ? { inlet: s.inlet as number } : {}),
       ...(PHASE_IDS.includes(s.phase as Phase) ? { phase: s.phase as Phase } : {}),
+      ...(note ? { note } : {}),
     }]
   })
   const info = sanitizeInfo(r.info)

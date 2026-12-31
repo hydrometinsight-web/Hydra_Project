@@ -26,6 +26,8 @@ import Overview from './Overview'
 import { OVERVIEW, WHOLE, addSheet, backFrom, moveToSheet, removeSheet, sheetView, viewOf } from '@/lib/hydrocore/sheets'
 import { adjustFlows, offGoal } from '@/lib/hydrocore/goals'
 import { AIM_KINDS, aimStates, heldBy, holdAfter, isLeachTank, type Aim, type AimKind, type Aims } from '@/lib/hydrocore/leachDesign'
+import { noteRows, noteSpot, type Rect, type StreamNote } from '@/lib/hydrocore/streamNote'
+import { StreamNotePanel } from './StreamNotePanel'
 import { HeldFlow, LeachDesign, type NewFeed } from './LeachPanel'
 import SxCircuitDialog from './SxCircuitDialog'
 import FromPh from './FromPh'
@@ -56,6 +58,7 @@ type Sel = { kind: 'unit' | 'stream'; id: string } | null
 type Drag =
   | { kind: 'move'; id: string; dx: number; dy: number; moved: boolean }
   | { kind: 'connect'; unit: string; port: number; x: number; y: number }
+  | { kind: 'note'; id: string; dx: number; dy: number }
   | null
 
 // Number format and display units come from the user's settings; set at the top of each editor render.
@@ -287,6 +290,26 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     return { paths, ends, spots, d: drawStreams(Object.fromEntries(Object.entries(paths).map(([k, p]) => [k, [ends[k][0], ...p.slice(1, -1), ...(tails[k] ?? [ends[k][1]])]]))) }
   }, [vs.units, vs.streams, phases, pictures, moving]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The boxes with figures next to the lines; those without a place of their own look for room
+  const notes = useMemo(() => {
+    const solid: Rect[] = vs.units.map((u) => ({ x: u.x - 4, y: u.y - (isTag(u) ? 0 : 22), w: widthOf(u) + 8, h: UH + (isTag(u) ? 6 : 58) })), paths = Object.values(lines.paths)
+    const list = vs.streams.flatMap((s) => {
+      const spot = lines.spots[s.id], rows = s.note && spot ? noteRows(s.note, v2 && !result.converged ? undefined : result.streams[s.id]?.ph, fs.components, dens, fmt) : []
+      if (!rows.length) return []
+      const a = Math.max(...rows.map((r) => (r[1] ? r[0].length : 0))), w = Math.ceil(Math.max(...rows.map((r) => (r[1] ? a + 2 + r[1].length : r[0].length))) * 6.35) + 14, h = rows.length * 14 + 9
+      return [{ s, spot, rows, w, h, own: s.note!.at }]
+    })
+    // Numbers of the lines, and boxes that were placed by hand, are in the way of the others
+    Object.values(lines.spots).forEach((q) => solid.push({ x: q.x, y: q.y - 9, w: 32, h: 18 }))
+    list.forEach((n) => { if (n.own) solid.push({ x: n.spot.x + n.own[0], y: n.spot.y + n.own[1], w: n.w, h: n.h }) })
+    return list.map((n) => {
+      const [dx, dy] = n.own ?? noteSpot(n.spot, n.w, n.h, solid, paths), x = n.spot.x + dx, y = n.spot.y + dy
+      if (!n.own) solid.push({ x: x - 3, y: y - 3, w: n.w + 6, h: n.h + 6 })
+      return { id: n.s.id, name: n.s.name, rows: n.rows, w: n.w, h: n.h, x, y, spot: n.spot }
+    })
+  }, [vs.units, vs.streams, lines, result, fs.components, fs.dens, settings]) // eslint-disable-line react-hooks/exhaustive-deps
+  const setNote = (id: string, note: StreamNote | undefined) => update((f) => ({ ...f, streams: f.streams.map((s) => { if (s.id !== id) return s; const { note: _, ...rest } = s; return note ? { ...rest, note } : rest }) }))
+
   const file = useDocument({ type: 'p', id, name, list: '/hydrocore/demo/tools/mass-balance', body: () => ({ name, data: doc }), content: () => ({ data: doc }) })
   const seen = useRef({ doc, name }), { touch } = file
   useEffect(() => {
@@ -311,7 +334,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     const h = hist.current
     if (h.last === doc) return
     const el = document.activeElement, typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
-    const key = drag?.kind === 'move' ? `drag ${dragNo.current}` : typing ? el : null, now = Date.now()
+    const key = drag?.kind === 'move' || drag?.kind === 'note' ? `drag ${dragNo.current}` : typing ? el : null, now = Date.now()
     if (!(key && key === h.key && (!typing || now - h.at < 1500))) h.past = [...h.past.slice(1 - HISTORY), h.last]
     h.last = doc; h.key = key; h.at = now; h.future = []
     redraw((n) => n + 1)
@@ -645,6 +668,9 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
       if (!at || (at.x === x && at.y === y)) return
       setFs((f) => ({ ...f, units: group.length ? shift(f.units, group, x - at.x, y - at.y) : f.units.map((u) => (u.id === drag.id ? { ...u, x, y } : u)) }))
       if (!drag.moved) setDrag({ ...drag, moved: true })
+    } else if (drag.kind === 'note') {
+      const at: [number, number] = [Math.round((p.x - drag.dx) / 2) * 2, Math.round((p.y - drag.dy) / 2) * 2]
+      setFs((f) => ({ ...f, streams: f.streams.map((s) => (s.id === drag.id && s.note && (s.note.at?.[0] !== at[0] || s.note.at?.[1] !== at[1]) ? { ...s, note: { ...s.note, at } } : s)) }))
     } else setDrag({ ...drag, x: p.x, y: p.y })
   }
 
@@ -705,8 +731,8 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
       await new Promise((ok) => setTimeout(ok, 120))
       const svg = root.querySelector<SVGSVGElement>(p.id === OVERVIEW ? 'svg[data-overview]' : 'svg[aria-label="Flowsheet canvas"]'), u = sheetView(doc, p.id).fs.units
       if (!svg) continue
-      const x0 = Math.min(...u.map((q) => q.x)) - 20, y0 = Math.min(...u.map((q) => q.y)) - 40
-      pics.push({ title: p.name, html: picture(svg, root), view: p.id === OVERVIEW ? svg.getAttribute('viewBox')!.split(' ').map(Number) : [x0, y0, Math.max(...u.map((q) => q.x + widthOf(q))) + 40 - x0, Math.max(...u.map((q) => q.y + UH)) + 80 - y0] })
+      const box = Array.from(svg.querySelectorAll('[data-note] rect')).map((r) => ['x', 'y', 'width', 'height'].map((k) => Number(r.getAttribute(k)))), x0 = Math.min(...u.map((q) => q.x), ...box.map((b) => b[0])) - 20, y0 = Math.min(...u.map((q) => q.y - 20), ...box.map((b) => b[1])) - 20
+      pics.push({ title: p.name, html: picture(svg, root), view: p.id === OVERVIEW ? svg.getAttribute('viewBox')!.split(' ').map(Number) : [x0, y0, Math.max(...u.map((q) => q.x + widthOf(q)), ...box.map((b) => b[0] + b[2])) + 40 - x0, Math.max(...u.map((q) => q.y + UH + 60), ...box.map((b) => b[1] + b[3])) + 20 - y0] })
     }
     setSheet(back)
     printReport({ w, fs: doc, result, name, version: toolVersion('mass-balance'), fmt, pics })
@@ -948,6 +974,28 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
                 )
               })}
 
+              {/* Figures next to the lines */}
+              {notes.map((n) => {
+                const css = PHASES[phases[n.id]].css, on = sel?.kind === 'stream' && sel.id === n.id, px = n.spot.x + 17, py = n.spot.y
+                // A thin line leads to the number of the stream once the box stands away from it
+                const ex = Math.max(n.x, Math.min(px, n.x + n.w)), ey = Math.max(n.y, Math.min(py, n.y + n.h)), far = Math.hypot(ex - px, ey - py) > 26
+                return (
+                  <g key={`note${n.id}`} data-note={n.id} role="group" aria-label={`Figures of ${n.name}`} className="cursor-move"
+                    onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); const p = toSvg(e); dragNo.current++; selStreamId(n.id); setDrag({ kind: 'note', id: n.id, dx: p.x - (n.x - n.spot.x), dy: p.y - (n.y - n.spot.y) }) }}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(null); selStreamId(n.id); openPanel() }}
+                    onDoubleClick={() => { selStreamId(n.id); openPanel() }}>
+                    {far && <path d={`M${px} ${py}L${ex} ${ey}`} style={{ stroke: css }} strokeWidth="1" strokeDasharray="3 3" fill="none" />}
+                    <rect x={n.x} y={n.y} width={n.w} height={n.h} rx="5" fill={C.panel} {...(on ? { stroke: '#fff' } : { style: { stroke: css } })} strokeWidth="1.2" />
+                    {n.rows.map(([a, b], i) => (
+                      <g key={i} fontSize="10.5" fontFamily="ui-monospace, monospace">
+                        <text x={n.x + 7} y={n.y + 15 + i * 14} fill={b ? C.mut : '#fff'}>{a}</text>
+                        {b && <text x={n.x + n.w - 7} y={n.y + 15 + i * 14} textAnchor="end" fill="#fff" fontWeight="600">{b}</text>}
+                      </g>
+                    ))}
+                  </g>
+                )
+              })}
+
               {frame && <rect data-frame x={Math.min(frame.x0, frame.x)} y={Math.min(frame.y0, frame.y)} width={Math.abs(frame.x - frame.x0)} height={Math.abs(frame.y - frame.y0)} fill="#38bdf8" fillOpacity="0.1" stroke="#38bdf8" strokeDasharray="5 4" />}
               {drag?.kind === 'connect' && unitById[drag.unit] && (() => {
                 const p = outAt(unitById[drag.unit], drag.port)
@@ -1083,6 +1131,10 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
             />
           )}</> : selStream ? (
             <StreamPanel
+              note={v2 ? <StreamNotePanel note={selStream.note} ph={result.converged ? result.streams[selStream.id]?.ph : undefined} components={fs.components} dens={dens} fmt={fmt} others={doc.streams.filter((s) => s.note && s.id !== selStream.id).length}
+                onChange={(n) => setNote(selStream.id, n)}
+                onAll={() => update((f) => ({ ...f, streams: f.streams.map((s) => (s.id === selStream.id ? s : { ...s, note: { ...s.note, show: selStream.note!.show } })) }))}
+                onNone={() => update((f) => ({ ...f, streams: f.streams.map((s) => { const { note: _, ...rest } = s; return rest }) }))} /> : undefined}
               dens={dens}
               stream={selStream}
               auto={phases[selStream.id]}
@@ -1451,8 +1503,8 @@ function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onPlace, o
   )
 }
 
-function StreamPanel({ dens, stream, auto, components, units, result, onChange, onDelete }: {
-  dens: typeof DENS; stream: Stream; auto: Phase; components: string[]; units: Record<string, Unit>
+function StreamPanel({ note, dens, stream, auto, components, units, result, onChange, onDelete }: {
+  note?: React.ReactNode; dens: typeof DENS; stream: Stream; auto: Phase; components: string[]; units: Record<string, Unit>
   result?: StreamResult; onChange: (s: Stream) => void; onDelete: () => void
 }) {
   const f = stream.feed
@@ -1465,6 +1517,7 @@ function StreamPanel({ dens, stream, auto, components, units, result, onChange, 
       <p className="text-xs text-slate-500">
         {stream.from ? `${units[stream.from.unit]?.name} · ${UNIT_TYPES[units[stream.from.unit]?.type]?.outlets[stream.from.port]}` : 'Outside the flowsheet'} → {stream.to ? units[stream.to]?.name : 'leaves the flowsheet'}
       </p>
+      {note}
       <label className="flex flex-col gap-1.5 text-xs text-slate-400">Phase (line colour)
         <select value={stream.phase ?? ''} onChange={(e) => { const { phase: _, ...rest } = stream; onChange(e.target.value ? { ...rest, phase: e.target.value as Phase } : rest) }} className={field}>
           <option value="">Automatic{stream.phase ? '' : `: ${PHASES[auto].label}`}</option>

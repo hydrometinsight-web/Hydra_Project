@@ -143,6 +143,7 @@ export default function MassBalanceGuide() {
           ['Stream table', 'A column for each phase that is present, then g/L in the liquid and kg/h in all phases for every component. ≈ marks a stream from a unit with unconfirmed values.'],
           ['In / out of the plant', 'Includes what is used or formed, what stays in a heap, and make-up of tanks, so both sides agree for every component. Solids are shown without that correction.'],
           ['Unit results', 'Right-click a unit: heat, power, fuel, acid used or formed, make-up.'],
+          ['Figures on a line', <>Right-click a line and pick what to show under <B>Show on the line</B>: flow, % solids, SG, pH, g/L or kg/h of a metal, or your own text. A box appears next to the line; drag it where you want it. <B>Show the same on every line</B> repeats it for the whole plant.</>],
           ['Line colours', 'Aqueous blue, organic orange, solids and slurry brown, gas grey and dashed. You can change one in the settings of a stream; the balance does not depend on it.'],
         ]} />
       </Sec>

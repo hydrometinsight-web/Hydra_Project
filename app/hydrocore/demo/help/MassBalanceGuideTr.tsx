@@ -147,6 +147,7 @@ export default function MassBalanceGuideTr() {
           ['Solids SG, Pulp, Pulp SG', 'Kuru katının yoğunluğu, sıvı ile katının toplam hacmi ve bu karışımın yoğunluğu.'],
           ['In / out of the plant', 'Harcanan veya oluşan, yığında kalan ve tankların tamamladığı dahildir; bu yüzden iki taraf her bileşende eşittir. Katılar bu düzeltme olmadan gösterilir.'],
           ['Ünite sonuçları', 'Üniteye sağ tıkla: ısı, güç, yakıt, harcanan veya oluşan asit, tamamlama.'],
+          ['Hat üstünde veriler', <>Hatta sağ tıkla ve <B>Show on the line</B> altında gösterilecekleri seç: debi, % katı, SG, pH, bir metalin g/L veya kg/h değeri ya da kendi metnin. Hattın yanında bir kutu çıkar; istediğin yere sürükle. <B>Show the same on every line</B> bunu bütün tesiste tekrarlar.</>],
           ['Çizgi renkleri', 'Sulu mavi, organik turuncu, katı ve pülp kahverengi, gaz gri ve kesikli. Rengi akımın ayarından değiştirebilirsin; denge buna bağlı değildir.'],
         ]} />
       </Sec>
