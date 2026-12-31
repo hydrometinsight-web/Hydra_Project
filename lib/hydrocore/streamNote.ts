@@ -62,10 +62,11 @@ const hits = (a: Rect, b: Rect) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b
 export function noteSpot(at: { x: number; y: number }, w: number, h: number, solid: Rect[], lines: { x: number; y: number }[][]): [number, number] {
   const segs = lines.flatMap((p) => p.slice(1).map((q, i): Rect => ({ x: Math.min(p[i].x, q.x) - 2, y: Math.min(p[i].y, q.y) - 2, w: Math.abs(q.x - p[i].x) + 4, h: Math.abs(q.y - p[i].y) + 4 })))
   let best: [number, number] = [4, 14], low = Infinity
-  for (const dy of [14, -h - 20, 40, -h - 46, 70, -h - 76, 110, -h - 116, 160, -h - 166]) for (const dx of [4, 40, -40, 80, -80, -w - 8, 130, -w - 60]) {
+  for (let k = 0; k < 54; k++) for (const dx of [4, 40, -40, 80, -80, -w - 8, 130, -w - 60]) {
+    const gap = 14 + 6 * (k >> 1), dy = k % 2 ? -h - gap - 4 : gap
     const r: Rect = { x: at.x + dx, y: at.y + dy, w, h }
     if (r.y < 4 || r.x < 4) continue
-    const cost = solid.filter((q) => hits(r, q)).length * 1000 + segs.filter((q) => hits(r, q)).length * 120 + Math.abs(dx - 4) * 0.4 + Math.abs(dy < 0 ? dy + h : dy)
+    const cost = solid.filter((q) => hits(r, q)).length * 1000 + segs.filter((q) => hits(r, q)).length * 120 + Math.abs(dx - 4) * 0.6 + gap * 1.2
     if (cost < low) { low = cost; best = [dx, dy] }
   }
   return best

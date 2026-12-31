@@ -41,6 +41,7 @@ const UW = 150
 const UH = 72
 /** Width of the arrow tag of a feed or product. */
 const TW = 184
+const HEAD = 20 // coloured top of a box with figures of a stream
 const isTag = (u: Unit) => u.type === 'feed' || u.type === 'product'
 const widthOf = (u: Unit) => (isTag(u) ? TW : UW)
 /** Size of the equipment pictures on the canvas. */
@@ -290,13 +291,13 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
     return { paths, ends, spots, d: drawStreams(Object.fromEntries(Object.entries(paths).map(([k, p]) => [k, [ends[k][0], ...p.slice(1, -1), ...(tails[k] ?? [ends[k][1]])]]))) }
   }, [vs.units, vs.streams, phases, pictures, moving]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The boxes with figures next to the lines; those without a place of their own look for room
+  // The boxes with figures next to the lines, with the number and name of the stream on top; those without a place of their own look for room
   const notes = useMemo(() => {
     const solid: Rect[] = vs.units.map((u) => ({ x: u.x - 4, y: u.y - (isTag(u) ? 0 : 22), w: widthOf(u) + 8, h: UH + (isTag(u) ? 6 : 58) })), paths = Object.values(lines.paths)
     const list = vs.streams.flatMap((s) => {
       const spot = lines.spots[s.id], rows = s.note && spot ? noteRows(s.note, v2 && !result.converged ? undefined : result.streams[s.id]?.ph, fs.components, dens, fmt) : []
       if (!rows.length) return []
-      const a = Math.max(...rows.map((r) => (r[1] ? r[0].length : 0))), w = Math.ceil(Math.max(...rows.map((r) => (r[1] ? a + 2 + r[1].length : r[0].length))) * 6.35) + 14, h = rows.length * 14 + 9
+      const a = Math.max(...rows.map((r) => (r[1] ? r[0].length : 0))), w = Math.ceil(Math.max(...rows.map((r) => (r[1] ? a + 2 + r[1].length : r[0].length)), Math.min(26, s.name.length) + 4) * 6.35) + 16, h = rows.length * 14.5 + HEAD + 9
       return [{ s, spot, rows, w, h, own: s.note!.at }]
     })
     // Numbers of the lines, and boxes that were placed by hand, are in the way of the others
@@ -976,20 +977,24 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
 
               {/* Figures next to the lines */}
               {notes.map((n) => {
-                const css = PHASES[phases[n.id]].css, on = sel?.kind === 'stream' && sel.id === n.id, px = n.spot.x + 17, py = n.spot.y
-                // A thin line leads to the number of the stream once the box stands away from it
-                const ex = Math.max(n.x, Math.min(px, n.x + n.w)), ey = Math.max(n.y, Math.min(py, n.y + n.h)), far = Math.hypot(ex - px, ey - py) > 26
+                // A thin line leads to the number of the stream once the box stands away from it; it runs under the boxes
+                const px = n.spot.x + 17, py = n.spot.y, ex = Math.max(n.x, Math.min(px, n.x + n.w)), ey = Math.max(n.y, Math.min(py, n.y + n.h)), gap = Math.hypot(ex - px, ey - py)
+                return gap > 26 && <path key={`lead${n.id}`} d={`M${px + ((ex - px) * 9) / gap} ${py + ((ey - py) * 9) / gap}L${ex} ${ey}`} style={{ stroke: PHASES[phases[n.id]].css }} strokeWidth="1" strokeDasharray="3 3" fill="none" pointerEvents="none" />
+              })}
+              {notes.map((n) => {
+                const css = PHASES[phases[n.id]].css, on = sel?.kind === 'stream' && sel.id === n.id
                 return (
                   <g key={`note${n.id}`} data-note={n.id} role="group" aria-label={`Figures of ${n.name}`} className="cursor-move"
                     onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); const p = toSvg(e); dragNo.current++; selStreamId(n.id); setDrag({ kind: 'note', id: n.id, dx: p.x - (n.x - n.spot.x), dy: p.y - (n.y - n.spot.y) }) }}
                     onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(null); selStreamId(n.id); openPanel() }}
                     onDoubleClick={() => { selStreamId(n.id); openPanel() }}>
-                    {far && <path d={`M${px} ${py}L${ex} ${ey}`} style={{ stroke: css }} strokeWidth="1" strokeDasharray="3 3" fill="none" />}
-                    <rect x={n.x} y={n.y} width={n.w} height={n.h} rx="5" fill={C.panel} {...(on ? { stroke: '#fff' } : { style: { stroke: css } })} strokeWidth="1.2" />
+                    <rect x={n.x} y={n.y} width={n.w} height={n.h} rx="7" fill={C.panel} stroke={on ? '#fff' : C.line} strokeWidth={on ? 1.6 : 1} />
+                    <path d={`M${n.x} ${n.y + HEAD}v${7 - HEAD}q0 -7 7 -7h${n.w - 14}q7 0 7 7v${HEAD - 7}z`} style={{ fill: css }} />
+                    <text x={n.x + 8} y={n.y + 14} fill={C.bg} fontSize="11" fontWeight="700">{`${no[n.id] + 1}  ${n.name.length > 26 ? `${n.name.slice(0, 25)}…` : n.name}`}</text>
                     {n.rows.map(([a, b], i) => (
                       <g key={i} fontSize="10.5" fontFamily="ui-monospace, monospace">
-                        <text x={n.x + 7} y={n.y + 15 + i * 14} fill={b ? C.mut : '#fff'}>{a}</text>
-                        {b && <text x={n.x + n.w - 7} y={n.y + 15 + i * 14} textAnchor="end" fill="#fff" fontWeight="600">{b}</text>}
+                        <text x={n.x + 8} y={n.y + HEAD + 15 + i * 14.5} fill={b ? C.mut : '#fff'}>{a}</text>
+                        {b && <text x={n.x + n.w - 8} y={n.y + HEAD + 15 + i * 14.5} textAnchor="end" fill="#fff" fontWeight="600">{b}</text>}
                       </g>
                     ))}
                   </g>
