@@ -1,6 +1,6 @@
 import { sanitizeInfo, type ProjectInfo } from './projectInfo'
 import { acidOf, saltOf } from './unitPars'
-import type { Aims } from './leachDesign'
+import type { AimAs, Aims } from './leachDesign'
 import { settle, solvePhases, type Phases, type PhaseTotals, type UnitInfo, type Check } from './balance'
 // HydroCore flowsheet model and steady-state mass balance.
 //
@@ -471,12 +471,14 @@ function cleanFeed(raw: unknown, components: string[]): Feed {
   }
 }
 const num = (v: unknown) => typeof v === 'number' && isFinite(v)
+// As in leachDesign.ts, which needs this file first
+const WAYS = { solids: ['pct', 'ls', 'gl'], ion: ['gls', 'mol', 'gl'], acid: ['kgt', 'gl', 'need'], ox: ['kgt', 'need'] } as const
 /** Conditions a leach tank is kept at. */
 function cleanAims(raw: unknown): Aims | undefined {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const list = (['solids', 'ion', 'acid', 'ox'] as const).flatMap((k) => {
     const a = o[k] as { v?: unknown; by?: unknown; as?: unknown } | undefined
-    return a && num(a.v) && (a.v as number) >= 0 ? [[k, { v: Math.min(5000, a.v as number), by: str(a.by, 40), ...(k === 'solids' ? { as: a.as === 'ls' || a.as === 'gl' ? a.as : 'pct' as const } : {}) }] as const] : []
+    return a && num(a.v) && (a.v as number) >= 0 ? [[k, { v: Math.min(5000, a.v as number), by: str(a.by, 40), ...((WAYS[k] as readonly unknown[]).includes(a.as) ? { as: a.as as AimAs } : {}) }] as const] : []
   })
   return list.length ? Object.fromEntries(list) as Aims : undefined
 }

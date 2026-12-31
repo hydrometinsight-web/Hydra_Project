@@ -44,7 +44,7 @@ export function Opt({ value, start, label, onChange, open, min = 0, max }: { val
 }
 
 /** What the unit does, as an engineer would give it. */
-export function UnitSettings({ unit, components, fmt, onChange, onAdd, leach, design }: { leach?: LeachInfo; design?: React.ReactNode; unit: Unit; components: string[]; fmt: Fmt; onChange: (u: Unit) => void; onAdd: (c: string) => void }) {
+export function UnitSettings({ unit, components, fmt, onChange, onAdd, leach, design, results }: { leach?: LeachInfo; design?: React.ReactNode; results?: React.ReactNode; unit: Unit; components: string[]; fmt: Fmt; onChange: (u: Unit) => void; onAdd: (c: string) => void }) {
   const pars = parsOf(unit), { U } = fmt, acid = acidOf(components), open = openOf(unit, components, leach && { used: {}, leach }), tank = isLeachTank(unit)
   // A leach lists what its solids bring; the rest is one click away
   const [every, setEvery] = useState(false), inSolids = (c: string) => (leach && leach.inn.sol > 0 ? leach.inn.ms[components.indexOf(c)] > 0 : !isAnion(c))
@@ -54,9 +54,9 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd, leach, de
   const toUi = (p: Par, v?: number) => (v === undefined ? undefined : p.unit === 'flow' ? r6(U.flowOut(v)) : r6(v)), fromUi = (p: Par, v?: number) => (v !== undefined && p.unit === 'flow' ? U.flowIn(v) : v)
   const ions = components.some(isAnion)
   const one = pars.filter((p) => !p.per && !((p.k === 'an' || p.k === 'gs') && !ions) && !(p.k === 'hx' && !acid) && !(p.k === 'gang' && !acid) && !((p.k === 'ac' || p.k === 'hs') && !acid)), sx = unit.type.startsWith('sx_'), stages = sx ? parValue(unit, pars[0]) ?? 1 : 1, many = pars.filter((p) => p.per && !((p.k === 'rx' || p.k === 'h2') && !components.some((c) => p.only!(c))))
-  const line = (p: Par) => (
+  const line = (p: Par, _i?: number, _l?: Par[], short = false) => (
     <label key={p.k} className="grid grid-cols-[1fr_84px] items-center gap-x-3 text-xs text-slate-300">
-      <span>{p.label}{unitOf(p) && <span className="text-slate-500">, {unitOf(p)}</span>}{p.hint && <span className="block text-[11px] leading-snug text-slate-500">{p.hint}</span>}</span>
+      <span>{p.label}{unitOf(p) && <span className="text-slate-500">, {unitOf(p)}</span>}{p.hint && !short && <span className="block text-[11px] leading-snug text-slate-500">{p.hint}</span>}</span>
       <Opt label={p.label} value={toUi(p, unit.par?.[p.k])} start={toUi(p, parValue({ par: undefined }, p))} min={p.min} max={p.max} open={isOpen(p)} onChange={(v) => set(p.k, fromUi(p, v))} />
     </label>
   )
@@ -79,11 +79,13 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd, leach, de
           </fieldset>
         )
       }
-  const group = (title: string, ks: string[]) => <fieldset className={`${box} flex flex-col gap-2.5`}><legend className="px-1 text-xs font-semibold text-slate-200">{title}</legend>{one.filter((p) => ks.includes(p.k)).map(line)}</fieldset>
+  const group = (title: string, ks: string[], short = false) => <fieldset className={`${box} flex flex-col gap-2.5`}><legend className="px-1 text-xs font-semibold text-slate-200">{title}</legend>{one.filter((p) => ks.includes(p.k)).map((p) => line(p, 0, [], short))}</fieldset>
+  // The main view of a leach tank holds what is decided first; a starting value further down opens the rest
+  const MAIN = ['ext', 'tout', 'tau', 'gang'], [more, setMore] = useState(() => tank && open.some((q) => !MAIN.includes(q.p.k)))
   if (!pars.length) return <p className="text-xs leading-relaxed text-slate-500">{UNIT_TYPES[unit.type].hint} It mixes what enters and has nothing to set.</p>
   return (
     <section aria-label="Settings" className="flex flex-col gap-3">
-      <p className="text-xs leading-relaxed text-slate-500">{UNIT_TYPES[unit.type].hint}</p>
+      {!tank && <p className="text-xs leading-relaxed text-slate-500">{UNIT_TYPES[unit.type].hint}</p>}
       {open.length > 0 && (
         <div className="flex items-center gap-2 rounded-md border border-amber-400/60 bg-amber-400/10 px-2.5 py-2 text-xs text-amber-200">
           <span className="flex-1">{open.length === 1 ? 'One setting is' : `${open.length} settings are`} still a starting value, marked in orange.</span>
@@ -92,17 +94,26 @@ export function UnitSettings({ unit, components, fmt, onChange, onAdd, leach, de
       )}
       {sx && <div className={box}>{line(pars[0])}</div>}
       {tank ? (
-        <div className="grid items-start gap-3 [@container(min-width:500px)]:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-3">{design}{group('Temperature and density', ['tout', 'sg', 'rl'])}</div>
-          <div className="flex min-w-0 flex-col gap-3">{many.map(fields)}{group('Acid and gangue', ['hx', 'gang', 'gs', 'loss'])}{group('Tank size', ['tau', 'nt', 'fill'])}</div>
-        </div>
+        <>
+          {design}
+          <div className="grid items-start gap-3 [@container(min-width:500px)]:grid-cols-2">{many.filter((p) => p.k === 'ext').map(fields)}{group('Tank', ['tout', 'tau', 'gang'], true)}</div>
+          {results}
+          <details open={more} onToggle={(e) => setMore(e.currentTarget.open)} className={box}>
+            <summary className="cursor-pointer text-xs font-semibold text-slate-200">More settings<span className="font-normal text-slate-500">: hydrogen, reagent used up, residue, density, tank row</span></summary>
+            <div className="mt-3 grid items-start gap-3 [@container(min-width:500px)]:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-3">{many.filter((p) => p.k !== 'ext').map(fields)}{group('Tank row', ['nt', 'fill'])}</div>
+              <div className="flex min-w-0 flex-col gap-3">{group('Acid and residue', ['hx', 'gs', 'loss'])}{group('Density', ['sg', 'rl'])}</div>
+            </div>
+            <div className="mt-3"><FromCalc unit={unit} components={components} onApply={(par) => onChange({ ...unit, par: { ...unit.par, ...par } })} /></div>
+          </details>
+        </>
       ) : many.map(fields)}
       {!tank && one.length > 0 && (
         <div className={`${box} flex flex-col gap-2.5`}>
-          {one.filter((p) => !(sx && p.k === 'n')).map(line)}
+          {one.filter((p) => !(sx && p.k === 'n')).map((p) => line(p))}
         </div>
       )}
-      <FromCalc unit={unit} components={components} onApply={(par) => onChange({ ...unit, par: { ...unit.par, ...par } })} />
+      {!tank && <FromCalc unit={unit} components={components} onApply={(par) => onChange({ ...unit, par: { ...unit.par, ...par } })} />}
     </section>
   )
 }
@@ -219,7 +230,7 @@ export function UnitResults({ unit, result, components, fmt, fs }: { unit: Unit;
   const rows: [string, string][] = []
   const s = fs?.streams.find((q) => q.from?.unit === unit.id), ph = s && result.streams[s.id]?.ph
   if (i.leach && fs && isLeachTank(unit)) {
-    const l = i.leach, dens = { ...DENS, ...(fs.dens ?? {}) }, rho = rhoOf(fs, unit), pct = solidsAs(l, 'pct', rho), ls = solidsAs(l, 'ls', rho), acid = acidOf(components), ion = leachIon(components), get = (k: 'ion' | 'acid') => aimNow(k, l, components, 'pct', rho)
+    const l = i.leach, dens = { ...DENS, ...(fs.dens ?? {}) }, rho = rhoOf(fs, unit), pct = solidsAs(l, 'pct', rho), ls = solidsAs(l, 'ls', rho), acid = acidOf(components), ion = leachIon(components), get = (k: 'ion' | 'acid') => aimNow(k, l, components, 'gl', rho)
     if (pct !== undefined && ls !== undefined) rows.push(['Solids at the start', `${num(pct)} %, L/S ${num(ls)}`])
     if (ph) { const p = pulp(ph, dens); rows.push(['Slurry out', `${num(U.flowOut(p.vol))} ${U.flowUnit}, SG ${d2(p.sg)}`], ['Solids in the slurry', `${num(solidsPct(ph, dens))} %`]) }
     const free = get('acid'), tot = ion ? get('ion') : undefined, pH = ph && pHOf(ph, components)
@@ -239,7 +250,10 @@ export function UnitResults({ unit, result, components, fmt, fs }: { unit: Unit;
   }
   const table = i.sx && <SxSummary unit={unit} sx={i.sx} components={components} num={num} />
   if (!rows.length) return table ?? null
-  return <>{table}<div aria-label="Results" className="rounded-lg bg-[#111c33] p-3 font-mono text-xs"><div className="mb-1.5 font-sans text-xs font-semibold text-slate-300">Results</div><div className="grid gap-x-8 [@container(min-width:500px)]:grid-cols-2">{rows.map(([a, b]) => <Row key={a} a={a} b={b} />)}</div></div></>
+  const show = (l: typeof rows) => <div className="grid gap-x-8 [@container(min-width:500px)]:grid-cols-2">{l.map(([a, b]) => <Row key={a} a={a} b={b} />)}</div>
+  // A leach tank shows what a design is judged by; the rest is one click away
+  const main = i.leach && isLeachTank(unit) ? (a: string) => /^(Slurry out|Free |Total |Volume|Heat )| in the liquor$/.test(a) : () => true, rest = rows.filter(([a]) => !main(a))
+  return <>{table}<div aria-label="Results" className="rounded-lg bg-[#111c33] p-3 font-mono text-xs"><div className="mb-1.5 font-sans text-xs font-semibold text-slate-300">Results</div>{show(rows.filter(([a]) => main(a)))}{rest.length > 0 && <details className="mt-1.5"><summary className="cursor-pointer font-sans text-slate-400 hover:text-white">All results</summary><div className="mt-1.5">{show(rest)}</div></details>}</div></>
 }
 
 /** Heat, fuel and electricity of the whole plant, in one line. */

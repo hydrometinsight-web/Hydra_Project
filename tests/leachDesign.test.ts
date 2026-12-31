@@ -36,11 +36,25 @@ test('solids, chloride, free acid and oxidant are held together', () => {
   assert.equal(holdAims(f), f)
 })
 
+test('acid and H2O2 per tonne, and chloride at the start', () => {
+  const f = holdAims(plant({ solids: { v: 25, by: 'water', as: 'pct' }, acid: { v: 120, by: 'hcl', as: 'kgt' }, ox: { v: 12, by: 'perox', as: 'kgt' }, ion: { v: 3, by: 'salt', as: 'mol' } })), s = states(f)
+  for (const k of ['solids', 'ion', 'acid', 'ox'] as const) assert.ok(s[k]!.ok, `${k}: ${s[k]!.text}`)
+  // 1 t/h of solids: 120 kg/h HCl, 12 kg/h H2O2, 3 m3/h of liquor with 3 mol/L Cl
+  near(flow(f, 'hcl') * 437, 120); near(flow(f, 'perox') * 333, 12)
+  near(flow(f, 'salt') * 300 + (120 * 35.45) / 36.461, 3 * 3 * 35.45, 1e-3)
+  near(flow(f, 'water') + flow(f, 'salt') + flow(f, 'hcl') + flow(f, 'perox'), 3, 1e-3)
+  const kgt = holdAims(plant({ solids: { v: 25, by: 'water', as: 'pct' }, ox: { v: 8, by: 'perox', as: 'kgt' }, acid: { v: 2, by: 'hcl', as: 'need' }, ion: { v: 100, by: 'salt', as: 'gls' } }))
+  near(flow(kgt, 'perox') * 333, 8); near(flow(kgt, 'hcl') * 437, 2 * (36.461 * ((2 * 10) / 63.546 + 0.45 / 107.868) + 20), 1e-3); assert.ok(states(kgt).ion!.ok)
+  // The way it is given is kept when saved; a figure from before there was a choice keeps its meaning
+  assert.equal(sanitizeFlowsheet(JSON.parse(JSON.stringify(f))).units.find((u) => u.id === 'L')!.aims!.ox!.as, 'kgt')
+  assert.ok(Math.abs(states(holdAims(plant({ acid: { v: 20, by: 'hcl' } }))).acid!.now! - 20) < 0.05)
+})
+
 test('an acid feed that starts from nothing is found, and what cannot be held is said', () => {
   assert.ok(states(holdAims(plant({ acid: { v: 20, by: 'hcl' } }, {}, 0))).acid!.ok)
-  assert.match(states(holdAims(plant({ solids: { v: 70, by: 'water', as: 'pct' } }))).solids!.text!, /Out of reach/)
+  assert.match(states(holdAims(plant({ solids: { v: 70, by: 'water', as: 'pct' } }))).solids!.text!, /Too much liquor: 0.65 m³\/h enters without water, and only 0.429 fits/)
   assert.match(states(holdAims(plant({ ion: { v: 150, by: 'water' } }))).ion!.text!, /weaker/)
-  assert.match(states(holdAims(plant({ solids: { v: 20, by: 'hcl', as: 'pct' }, acid: { v: 20, by: 'hcl' } }))).acid!.text!, /already holds/)
+  assert.match(states(holdAims(plant({ solids: { v: 20, by: 'hcl', as: 'pct' }, acid: { v: 20, by: 'hcl' } }))).acid!.text!, /already sets/)
   assert.match(states(holdAims(plant({ acid: { v: 20, by: 'gone' } }))).acid!.text!, /Choose the feed/)
 })
 

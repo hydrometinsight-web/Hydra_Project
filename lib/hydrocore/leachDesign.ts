@@ -7,8 +7,14 @@ import type { LeachInfo } from './balance'
 
 export type AimKind = 'solids' | 'ion' | 'acid' | 'ox'
 export type SolidsAs = 'pct' | 'ls' | 'gl'
-/** v: the figure to hold; by: the feed whose flow changes; as: how the solids are given. */
-export type Aim = { v: number; by: string; as?: SolidsAs }
+/** How each figure can be given. solids: wt %, m³/t, g/L. ion: g/L or mol/L at the start, g/L at the end. acid: kg/t of solids, g/L free at the end, times the use. ox: kg/t, times the need. */
+export const WAYS = { solids: ['pct', 'ls', 'gl'], ion: ['gls', 'mol', 'gl'], acid: ['kgt', 'gl', 'need'], ox: ['kgt', 'need'] } as const
+export type AimAs = (typeof WAYS)[AimKind][number]
+/** Without `as`: what the figure meant before there was a choice. */
+const PLAIN: Record<AimKind, AimAs> = { solids: 'pct', ion: 'gl', acid: 'gl', ox: 'need' }
+export const wayOf = (kind: AimKind, a?: Pick<Aim, 'as'>): AimAs => a?.as ?? PLAIN[kind]
+/** v: the figure to hold; by: the feed whose flow changes; as: how the figure is given. */
+export type Aim = { v: number; by: string; as?: AimAs }
 export type Aims = Partial<Record<AimKind, Aim>>
 export const AIM_KINDS: AimKind[] = ['solids', 'ion', 'acid', 'ox']
 
@@ -25,6 +31,7 @@ export function leachIon(components: string[]): string | undefined {
   const a = acidOf(components), ion = a === 'HCl' ? 'Cl' : a === 'H2SO4' ? 'SO4' : undefined
   return ion ? components.find((c) => anionName(c) === ion) ?? ion : components.find((c) => /^(Cl|SO4)$/.test(anionName(c) ?? ''))
 }
+export const ionM = (components: string[]) => (anionName(leachIon(components) ?? '') === 'SO4' ? 96.06 : 35.45)
 /** g/L of that ion in a feed or liquor, the part held by the acid included. */
 export function ionOf(conc: (c: string) => number, components: string[]): number {
   const ion = leachIon(components), a = acidOf(components), s = saltOf(components, a), per = s?.per ?? (a === 'HCl' ? 35.45 / 36.461 : a === 'H2SO4' ? 96.06 / 98.079 : 0)
@@ -48,10 +55,13 @@ export function solidsAs(l: LeachInfo, as: SolidsAs, rho: number): number | unde
 const liquorFor = (v: number, as: SolidsAs, rho: number) => (as === 'pct' ? (v > 0 ? (100 - v) / v / rho : Infinity) : as === 'ls' ? v : v > 0 ? 1000 / v : Infinity)
 
 /** What a condition is now; undefined when it cannot be told. */
-export function aimNow(kind: AimKind, l: LeachInfo | undefined, components: string[], as: SolidsAs, rho: number): number | undefined {
+export function aimNow(kind: AimKind, l: LeachInfo | undefined, components: string[], as: AimAs, rho: number): number | undefined {
   if (!l) return undefined
-  if (kind === 'solids') return solidsAs(l, as, rho)
-  if (kind === 'ox') { const n = h2o2For(l, components), i = components.indexOf('H2O2'); return n > 0 ? (i < 0 ? 0 : l.inn.m[i] / n) : undefined }
+  if (kind === 'solids') return solidsAs(l, as as SolidsAs, rho)
+  const kg = (c?: string) => l.inn.m[components.indexOf(c ?? '')] ?? 0, part = (x: number, y: number) => (y > 0 ? x / y : undefined)
+  if (kind === 'ox') return as === 'kgt' ? part(kg('H2O2') * 1000, l.inn.sol) : part(kg('H2O2'), h2o2For(l, components))
+  if (kind === 'acid' && as !== 'gl') return as === 'kgt' ? part(kg(acidOf(components)) * 1000, l.inn.sol) : part(kg(acidOf(components)), l.acid.metals + l.acid.gangue)
+  if (kind === 'ion' && as !== 'gl') return l.inn.aq > 0 ? ionOf((c) => kg(c) / l.inn.aq, components) / (as === 'mol' ? ionM(components) : 1) : undefined
   if (!(l.out.aq > 0)) return undefined
   const gl = (c: string) => { const i = components.indexOf(c); return i < 0 ? 0 : l.out.m[i] / l.out.aq }
   if (kind === 'ion') return ionOf(gl, components)
@@ -63,13 +73,17 @@ function pull(kind: AimKind, f: Feed, aim: Aim, components: string[], rho: numbe
   if (f.liquid === 'org' || f.gas !== undefined) return 0
   if (kind === 'solids') return 1
   if (kind === 'ox') return f.conc.H2O2 ?? 0
-  return (kind === 'ion' ? ionOf((c) => f.conc[c] ?? 0, components) : strengthOf(f, components)) - aim.v
+  if (kind === 'acid' && wayOf(kind, aim) !== 'gl') return f.conc[acidOf(components) ?? ''] ?? 0
+  return kind === 'ion' ? ionOf((c) => f.conc[c] ?? 0, components) - aim.v * (aim.as === 'mol' ? ionM(components) : 1) : strengthOf(f, components) - aim.v
 }
 /** Too much of it, in m³ of liquor or kg/h: close to a straight line in the flows. */
 function off(kind: AimKind, aim: Aim, l: LeachInfo, components: string[], rho: number): number {
-  if (kind === 'solids') return l.inn.aq - (l.inn.sol / 1000) * liquorFor(aim.v, aim.as ?? 'pct', rho)
-  if (kind === 'ox') return (l.inn.m[components.indexOf('H2O2')] ?? 0) - aim.v * h2o2For(l, components)
-  return ((aimNow(kind, l, components, 'pct', rho) ?? 0) - aim.v) * l.out.aq - (kind === 'acid' ? l.acid.short : 0)
+  if (kind === 'solids') return l.inn.aq - (l.inn.sol / 1000) * liquorFor(aim.v, (aim.as ?? 'pct') as SolidsAs, rho)
+  const as = wayOf(kind, aim), kg = (c?: string) => l.inn.m[components.indexOf(c ?? '')] ?? 0, acid = kg(acidOf(components)), t = l.inn.sol / 1000
+  if (kind === 'ox') return kg('H2O2') - aim.v * (as === 'kgt' ? t : h2o2For(l, components))
+  if (kind === 'acid' && as !== 'gl') return acid - aim.v * (as === 'kgt' ? t : l.acid.metals + l.acid.gangue)
+  if (kind === 'ion' && as !== 'gl') return ((aimNow(kind, l, components, as, rho) ?? 0) - aim.v) * (as === 'mol' ? ionM(components) : 1) * l.inn.aq
+  return ((aimNow(kind, l, components, 'gl', rho) ?? 0) - aim.v) * l.out.aq - (kind === 'acid' ? l.acid.short : 0)
 }
 
 /** Feeds whose flow reaches the tank: connected to it, or by way of tanks, mixers and pumps. */
@@ -105,8 +119,8 @@ function jobsOf(fs: Flowsheet): { jobs: Job[]; stuck: Record<string, string> } {
     const aim = isLeachTank(u) ? u.aims?.[kind] : undefined
     if (!aim) continue
     const key = `${u.id}:${kind}`, feed = feedsInto(fs, u.id).find((q) => q.id === aim.by), rho = rhoOf(fs, u)
-    if (!feed?.feed) { stuck[key] = 'Choose the feed that holds it.'; continue }
-    if (used.has(feed.id)) { stuck[key] = `${feed.name} already holds another condition. Choose a different feed.`; continue }
+    if (!feed?.feed) { stuck[key] = 'Choose the feed that sets it.'; continue }
+    if (used.has(feed.id)) { stuck[key] = `${feed.name} already sets another figure. Choose a different feed.`; continue }
     const slope = pull(kind, feed.feed, aim, fs.components, rho)
     if (!(slope > 0)) { stuck[key] = kind === 'ox' ? `${feed.name} holds no H2O2.` : `${feed.name} is weaker than the figure to hold, so it cannot reach it.`; continue }
     used.add(feed.id); jobs.push({ u, kind, aim, feed, slope })
@@ -119,6 +133,7 @@ export const hasAims = (fs: Flowsheet) => fs.units.some((u) => u.aims && AIM_KIN
 /** Which condition sets the flow of a feed. */
 export const heldBy = (fs: Flowsheet, feed: string) => { const j = jobsOf(fs).jobs.find((q) => q.feed.id === feed); return j ? { u: j.u, kind: j.kind } : undefined }
 
+const r3 = (v: number) => String(Number(v.toPrecision(3)))
 const close = (now: number | undefined, v: number, fine = 2e-3) => now !== undefined && Math.abs(now - v) <= fine * Math.max(1e-3, Math.abs(v))
 
 /** Sets the flows of the feeds that hold a condition. The flowsheet comes back as it was when its balance does not close. */
@@ -175,11 +190,11 @@ export function aimStates(fs: Flowsheet, r: BalanceResult, u: Unit): Partial<Rec
   return Object.fromEntries(AIM_KINDS.flatMap((k): [AimKind, AimState][] => {
     const aim = u.aims?.[k]
     if (!aim) return []
-    const now = aimNow(k, l, fs.components, aim.as ?? 'pct', rhoOf(fs, u)), why = stuck[`${u.id}:${k}`], j = jobs.find((q) => q.u.id === u.id && q.kind === k)
+    const now = aimNow(k, l, fs.components, wayOf(k, aim), rhoOf(fs, u)), why = stuck[`${u.id}:${k}`], j = jobs.find((q) => q.u.id === u.id && q.kind === k)
     if (why) return [[k, { ok: false, now, text: why }]]
     if (close(now, aim.v)) return [[k, { ok: true, now }]]
-    if (now === undefined) return [[k, { ok: false, text: k === 'solids' ? 'Connect the solids to the tank first.' : k === 'ox' ? 'No metal here needs an oxidant.' : 'The tank receives no liquor yet.' }]]
-    return [[k, { ok: false, now, text: j && !(j.feed.feed!.flow > 0) ? `Out of reach: the other feeds already bring ${k === 'solids' ? 'too much liquor' : 'too much'}, even without ${j.feed.name}.` : 'Not met together with the other conditions.' }]]
+    if (now === undefined) return [[k, { ok: false, text: k === 'solids' ? 'Connect the solids to the tank first.' : k === 'ox' ? 'Nothing here to relate the H2O2 to.' : 'The tank receives no liquor yet.' }]]
+    return [[k, { ok: false, now, text: k === 'solids' && l && j && !(j.feed.feed!.flow > 0) ? `Too much liquor: ${r3(l.inn.aq)} m³/h enters without ${j.feed.name}, and only ${r3((l.inn.sol / 1000) * liquorFor(aim.v, (aim.as ?? 'pct') as SolidsAs, rhoOf(fs, u)))} fits. Lower another feed or the solids.` : j && !(j.feed.feed!.flow > 0) ? `Out of reach: the other feeds already bring ${k === 'solids' ? 'too much liquor' : 'too much'}, even without ${j.feed.name}.` : 'Not met together with the other conditions.' }]]
   }))
 }
 

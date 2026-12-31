@@ -1066,7 +1066,7 @@ export default function FlowsheetEditor({ id, initialName, initial, settings = D
             ) : <UnitPanel
               unit={selUnit}
               components={fs.components}
-              body={v2 ? <>{selUnit.type.startsWith('sx_') && <UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} />}{selUnit.type === 'precip' && selUnit.equip !== 'cementation' && <div className="mb-3 flex flex-col"><FromPh key={`${selUnit.id}ph`} unit={selUnit} fs={doc} result={result} fmt={fmt} onApply={(par) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === selUnit.id ? { ...x, par: { ...x.par, ...par } } : x)) }))} /></div>}<UnitSettings key={selUnit.id} unit={selUnit} components={fs.components} fmt={fmt} leach={result.converged ? result.units?.[selUnit.id]?.leach : undefined} design={isLeachTank(selUnit) ? <LeachDesign unit={selUnit} fs={doc} result={result} fmt={fmt} full={full} onAims={(a) => setAims(selUnit.id, () => a)} onNew={(k, q, a) => addHolder(selUnit.id, k, q, a)} /> : undefined} onAdd={(c) => update((f) => withComponent(f, c))} onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))} />{!selUnit.type.startsWith('sx_') && <UnitResults fs={doc} unit={selUnit} result={result} components={fs.components} fmt={fmt} />}</> : undefined}
+              body={v2 ? <>{selUnit.type.startsWith('sx_') && <UnitResults unit={selUnit} result={result} components={fs.components} fmt={fmt} />}{selUnit.type === 'precip' && selUnit.equip !== 'cementation' && <div className="mb-3 flex flex-col"><FromPh key={`${selUnit.id}ph`} unit={selUnit} fs={doc} result={result} fmt={fmt} onApply={(par) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === selUnit.id ? { ...x, par: { ...x.par, ...par } } : x)) }))} /></div>}<UnitSettings key={selUnit.id} unit={selUnit} components={fs.components} fmt={fmt} leach={result.converged ? result.units?.[selUnit.id]?.leach : undefined} results={isLeachTank(selUnit) ? <UnitResults fs={doc} unit={selUnit} result={result} components={fs.components} fmt={fmt} /> : undefined} design={isLeachTank(selUnit) ? <LeachDesign unit={selUnit} fs={doc} result={result} fmt={fmt} full={full} onAims={(a) => setAims(selUnit.id, () => a)} onNew={(k, q, a) => addHolder(selUnit.id, k, q, a)} /> : undefined} onAdd={(c) => update((f) => withComponent(f, c))} onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))} />{!selUnit.type.startsWith('sx_') && !isLeachTank(selUnit) && <UnitResults fs={doc} unit={selUnit} result={result} components={fs.components} fmt={fmt} />}</> : undefined}
               onChange={(u) => update((f) => ({ ...f, units: f.units.map((x) => (x.id === u.id ? u : x)) }))}
               inputs={<UnitInputs
                 key={selUnit.id}
@@ -1353,7 +1353,7 @@ function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onPlace, o
   onAdd: (what: string) => void; onPoints: (n: number) => void; onPlace: (stream: string, at: NonNullable<InletSpot>) => void; onInlet: (stream: string, n: number | undefined) => void; onFlow: (feed: string, flow: number) => void; onOpen: (feed: string) => void; onRemove: (stream: string) => void
 }) {
   const [what, setWhat] = useState('new:feed')
-  const [active, setActive] = useState('')
+  const [active, setActive] = useState(''), [placing, setPlacing] = useState(!isLeachTank(unit))
   const list = inletList(unit), extra = unit.inlets?.length ?? 0, picture = unitIcon(unit.type, unit.equip)
   const coming = fs.streams.flatMap((s, i) => (s.to === unit.id ? [{ s, i, src: fs.units.find((u) => u.id === s.from?.unit) }] : []))
   const free = fs.units.filter((u) => u.id !== unit.id && u.type !== 'product').flatMap((u) => UNIT_TYPES[u.type].outlets.flatMap((o, k) => (fs.streams.some((s) => s.from?.unit === u.id && s.from.port === k) ? [] : [{ v: `out:${u.id}:${k}`, t: u.type === 'feed' ? u.name : `${u.name}: ${o}` }])))
@@ -1398,10 +1398,11 @@ function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onPlace, o
             <div className="flex items-center gap-2">
               <span title={PHASES[phases[s.id]].label} className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PHASES[phases[s.id]].css }} />
               <span className="min-w-0 flex-1 truncate text-slate-200" title={s.name}>{i + 1}. {src && src.type !== 'feed' ? `${s.name}, from ${src.name}` : src?.name ?? s.name}</span>
+              {!placing && <span className="shrink-0 font-mono text-slate-400">{flows[s.id] ? amount([flows[s.id]]) : ''}</span>}
               {src?.type === 'feed' && <button type="button" onClick={() => onOpen(src.id)} className="shrink-0 text-[#38bdf8] hover:underline">Details</button>}
               <button type="button" aria-label={`Disconnect ${s.name}`} title="Disconnect; the block stays" onClick={() => onRemove(s.id)} className="h-5 w-5 shrink-0 rounded text-slate-400 hover:bg-white/10 hover:text-red-300">×</button>
             </div>
-            <div className="flex items-center gap-2 text-slate-400">
+            {placing && <div className="flex items-center gap-2 text-slate-400">
               {src?.type === 'feed' && !src.feed?.solids && src.feed?.gas === undefined && !heldBy(fs, src.id) ? <><span className="w-20"><NumIn label={`${src.name} flow ${U.flowUnit}`} value={r6(U.flowOut(src.feed?.flow ?? 0))} onChange={(v) => onFlow(src.id, U.flowIn(v))} /></span><span>{U.flowUnit}</span></> : <span className="font-mono">{flows[s.id] ? amount([flows[s.id]]) : ''}</span>}
               {list.length > 1 && (
                 <select aria-label={`Connection point of ${s.name}`} value={s.inlet !== undefined && list.some((q) => q.n === s.inlet) ? s.inlet : ''} onChange={(e) => onInlet(s.id, e.target.value === '' ? undefined : Number(e.target.value))} className={`${field} ml-auto !w-36`}>
@@ -1409,11 +1410,11 @@ function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onPlace, o
                   {list.map((q) => <option key={q.n} value={q.n}>{nameOf(q.n)}</option>)}
                 </select>
               )}
-            </div>
+            </div>}
           </div>
         )
       })}
-      {picture && cur && (
+      {placing && picture && cur && (
         <figure className="flex flex-col gap-1.5">
           <figcaption className="text-xs text-slate-400">{canPlace ? <>Click where <b className="font-semibold text-slate-200">{cur.src?.type === 'feed' ? cur.src.name : cur.s.name}</b> should enter.</> : `All ${MAX_EXTRA_INLETS} added points are in use. Pick one of the points shown.`}</figcaption>
           <svg viewBox="-8 -4 176 132" onClick={place} role="img" aria-label="Connection points on the equipment" className="mx-auto block w-full max-w-[360px] cursor-crosshair rounded-md border border-[#1f2b45] bg-[#0b1220]">
@@ -1439,12 +1440,13 @@ function UnitInputs({ unit, fs, phases, flows, full, onAdd, onPoints, onPlace, o
         </select>
         <button type="button" disabled={full && pick.startsWith('new:')} onClick={() => { setActive(''); onAdd(pick) }} className="h-9 shrink-0 rounded-md bg-[#93D419] px-3 text-sm font-semibold text-[#0b1220] hover:brightness-110 disabled:opacity-40">Add input</button>
       </div>
-      <div className="flex items-center gap-2 text-xs text-slate-400">
+      {!placing && coming.length > 0 && <button type="button" onClick={() => setPlacing(true)} className="self-start text-xs text-slate-400 underline hover:text-white">Change flows and where they enter</button>}
+      {placing && <div className="flex items-center gap-2 text-xs text-slate-400">
         <span className="flex-1">Extra connection points</span>
         <button type="button" aria-label="Remove a connection point" disabled={extra === 0} onClick={() => onPoints(extra - 1)} className="h-7 w-7 rounded-md border border-[#1f2b45] text-slate-200 hover:bg-white/5 disabled:opacity-40">−</button>
         <span className="w-4 text-center font-mono text-slate-200">{extra}</span>
         <button type="button" aria-label="Add a connection point" disabled={extra >= MAX_EXTRA_INLETS} onClick={() => onPoints(extra + 1)} className="h-7 w-7 rounded-md border border-[#1f2b45] text-slate-200 hover:bg-white/5 disabled:opacity-40">+</button>
-      </div>
+      </div>}
     </section>
   )
 }
